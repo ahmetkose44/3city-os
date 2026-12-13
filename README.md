@@ -1,3 +1,104 @@
 # 3City OS
 
-Malatya Büyükşehir, Battalgazi ve Yeşilyurt belediyeleri için akıllı şehir işletim sistemi.
+Malatya Büyükşehir Belediyesi (platform sahibi), Battalgazi ve Yeşilyurt belediyeleri (kiracılar) için akıllı şehir işletim sistemi. Bu depo ürünün **ilk çalışan sürümüdür (v0.1)**: gerçek 3D Malatya haritası üzerinde su, hava ve trafik, deprem ve acil durum modülleri, vatandaş uyarıları, iki aşamalı onay ve değiştirilemez denetim kaydı.
+
+> **Önemli:** Harita, binalar, yollar, ilçe ve mahalle sınırları **gerçek** veridir. Sensör ölçümleri, DMA'lar, itfaiye istasyonları, olaylar ve vatandaş aboneleri **temsilidir (mock)** ve ekranda sarı **TEMSİLİ** etiketiyle işaretlidir. Gerçek kaynaklar bağlandıkça bu etiketler kalkar.
+
+![Komuta panosu](docs/img/komuta.jpg)
+
+## Çalıştırma (5 dakika)
+
+Bilgisayarda yalnızca [Docker Desktop](https://www.docker.com/products/docker-desktop/) gerekir.
+
+```bash
+git clone https://github.com/ahmetkose44/3city-os.git
+cd 3city-os
+docker compose up --build
+```
+
+İlk açılış birkaç dakika sürer (veritabanı kurulur, 74.114 bina yüklenir, 48 saatlik geçmiş veri üretilir). Sonra:
+
+| Adres | Ne var |
+| --- | --- |
+| http://localhost:8080 | **Komuta panosu** (3D harita, modüller) |
+| http://localhost:8000/docs | API belgeleri (deneyebileceğiniz arayüz) |
+| http://localhost:8025 | Gönderilen uyarı e-postaları (Mailpit test kutusu) |
+
+Durdurmak için `Ctrl+C`, verileri tamamen silip sıfırdan başlamak için `docker compose down -v`.
+
+## Panoda neler var
+
+- **Gerçek 3D Malatya:** Overture Maps / OpenStreetMap'ten 74.114 bina hacmi, yol ağı, Karakaya ve su yüzeyleri, 113 mahalle ve iki ilçenin gerçek sınırları, AWS arazi modeliyle dağlar ve vadiler. Binalar yüksekliğe, deprem risk sınıfına veya kullanıma göre renklenir; mahalleler nüfus yoğunluğu, riskli yapı payı veya deprem senaryosu hasarına göre boyanır. Her nesnenin üzerine gelince bilgi, tıklayınca ayrıntı ve grafik açılır. 2D/3D geçişi ve kamera döndürme var.
+- **Üç belediye tek platformda:** Üst çubuktan Büyükşehir, Battalgazi veya Yeşilyurt seçilir. İlçe yalnızca kendi verisini görür (veritabanı seviyesinde satır güvenliği). Su, ulaşım ve itfaiye işlemleri 5216 sayılı Kanun gereği Büyükşehir yetkisindedir: ilçe bunları önerirse Büyükşehir Kent Operasyon Merkezi kuyruğuna talep olarak düşer.
+- **Komuta:** Anlık göstergeler, uyarılar, 24 saatlik PM10 grafiği, Battalgazi ve Yeşilyurt karşılaştırması.
+- **Su:** DMA bazında gelir getirmeyen su, gece minimum debisi (MNF) ile kaçak tahmini, 48 saatlik debi grafiği, basınç düşürme senaryosu (FAVAD yöntemi ile yıllık m³ ve TL tasarrufu, 2 bar hizmet sınırı kontrolü).
+- **Hava ve trafik:** İstasyonlarda ulusal HKİ sınıfları, 48 saatlik PM10/PM2.5/NO₂, kavşak hizmet düzeyleri (HCM), uyarlanabilir sinyal planının TL ve CO₂ faydası. Plan onaylanınca kavşak gecikmeleri gerçekten düşer (kapalı döngü gösterimi).
+- **Deprem ve acil:** Olay yaşam döngüsü, en yakın istasyondan sevk önerisi, itfaiye 8 dakika kapsaması ve en iyi yeni istasyon yeri, deprem senaryosu (Pütürge, Erkenek, Malatya Fayı), AFAD'dan gerçek son depremler.
+- **Vatandaş uyarıları:** Hazır şablonlar (deprem, su kesintisi, hava kirliliği, yangın, sel), mahalle seçimi, kanal seçimi (SMS, belediye uygulaması bildirimi, e-posta), hedef kitle sayısı. Uyarı ikinci bir yetkili onaylayınca gönderilir ve uluslararası CAP 1.2 iletisi üretilir. Otomatik kurallar: Malatya'ya 100 km içinde M4+ deprem veya PM10 > 100 olunca sistem uyarı taslağını kendiliğinden onaya düşürür.
+- **Onay ve denetim:** Kritik her işlem (sinyal planı, basınç, sevk, toplu uyarı) iki farklı kişinin onayından geçer. Her adım SHA-256 zincirli, silinemez denetim kaydına yazılır; "Zinciri doğrula" düğmesi bütünlüğü kontrol eder.
+
+![Deprem senaryosu](docs/img/deprem.jpg)
+
+**Deneme senaryosu:** Battalgazi'ye geçin, Vatandaş uyarıları ekranından "Planlı su kesintisi" uyarısını Kernek için onaya gönderin. Sonra üst çubukta rolü "Vardiya amiri", kullanıcı adını başka bir isim yapın, Onay ve denetim ekranından onaylayın. Birkaç saniye içinde uyarı gönderilir; e-postaları http://localhost:8025 adresinde görürsünüz.
+
+## Veri kaynakları
+
+| Veri | Durum | Kaynak |
+| --- | --- | --- |
+| Binalar, yollar, su yüzeyleri, ilçe ve mahalle sınırları | Gerçek | Overture Maps 2026-11-18.0 (OpenStreetMap, ODbL) |
+| Arazi yüksekliği | Gerçek | AWS Terrain Tiles (Mapzen), tarayıcı doğrudan çeker |
+| Son depremler | Gerçek | AFAD açık olay servisi (internet yoksa temsili depremler gösterilir) |
+| 2025 ilçe nüfusları | Gerçek | TÜİK ADNKS (mahallelere dağılımı temsili) |
+| HKİ, HCM, FAVAD, IWA, CAP 1.2 | Gerçek yöntem | Ulusal ve uluslararası standartlar |
+| Sensör ölçümleri, DMA'lar, istasyonlar, olaylar, aboneler, bina risk sınıfları | **Temsili** | `services/api/app/seed.py`, `app/feeds/mock_feed.py` |
+| Deprem hasar modeli | **Kaba gösterim** | OpenQuake ile değiştirilecek |
+
+## Mimari
+
+```
+apps/web/            Komuta panosu: React + TypeScript + MapLibre GL (3D bina, arazi, vektör karo)
+services/api/        Çekirdek API (Python FastAPI). Modüler monolit: her klasör bir servise karşılık gelir
+  app/routers/       geo, live, water, mobility, emergency, actions, alerts, audit, ngsi-ld
+  app/domain/        Hesap yöntemleri (su dengesi, FAVAD, HKİ, LOS, kapsama, deprem) ve birim testleri
+  app/feeds/         TEMSİLİ sensör akışı (gerçek SCADA / IoT bağlanınca kalkar)
+  app/integrations/  AFAD deprem akışı
+  app/notify/        Vatandaş uyarıları: SMS, push, e-posta kanalları, CAP 1.2, otomatik kurallar
+data/sql-migrations/ PostgreSQL + PostGIS + TimescaleDB şeması, satır düzeyi güvenlik, denetim zinciri
+data/geo/            Malatya coğrafi verisi (Overture Maps)
+scripts/overture/    Coğrafi veriyi Overture'dan yeniden üretme betikleri
+docs/                Mimari karar kayıtları (ADR) ve yol haritası
+```
+
+Docker servisleri: `db` (PostgreSQL 16 + PostGIS + TimescaleDB), `seed` (ilk yükleme), `api`, `mock-feed`, `notifier`, `mailpit`, `web` (nginx).
+
+Dış sistemler için **NGSI-LD** uç noktası hazır: `GET /ngsi-ld/v1/entities?type=AirQualityObserved` (başlık `NGSILD-Tenant: yesilyurt`). Üretimde bu uç FIWARE Orion-LD'ye taşınacak.
+
+## Geliştirici notları
+
+```bash
+# Sadece veritabanını docker'da, gerisini yerelde çalıştırmak için
+docker compose up -d db mailpit
+cd services/api && pip install -e ".[dev]"
+GEO_DIR=../../data/geo python -m app.seed
+uvicorn app.main:app --reload            # API :8000
+python -m app.feeds.mock_feed            # ayrı terminalde
+python -m app.notify.worker              # ayrı terminalde
+pytest                                   # birim testleri
+cd ../../apps/web && npm install && npm run dev   # pano :5173
+```
+
+Ayarlar için `.env.example` dosyasını `.env` olarak kopyalayın (SMS sağlayıcısı, birim maliyetler, otomatik uyarı eşiği).
+
+## Bu sürümde olmayanlar (sıradaki işler)
+
+- **Giriş sistemi:** Şimdilik kullanıcı ve rol üst çubuktan seçiliyor (geliştirme modu). Sırada Keycloak ile e-Devlet / kurumsal giriş.
+- **Gerçek veri bağlantıları:** MASKİ SCADA, Çevre Bakanlığı hava istasyonları, belediye trafik sinyal sistemi, itfaiye sevk sistemi, TÜİK mahalle nüfusları, yapı envanteri. Her biri için kurum protokolü gerekir.
+- **Gerçek SMS ve uygulama bildirimi:** Kanallar hazır, sağlayıcı (ör. Netgsm, İleti Merkezi) ve belediye uygulamasının Firebase projesi seçilince bağlanır. Şimdilik SMS ve bildirimler kayda yazılıyor.
+- **Simülasyon motorları:** EPANET/WNTR (su), SUMO (trafik), OpenQuake (deprem) şu anki basit hesapların yerini alacak.
+- **AI Mayor Copilot**, mobil saha uygulaması, Omniverse komuta duvarı, Kubernetes kurulumu.
+
+Ayrıntılı yol haritası: [docs/yol-haritasi.md](docs/yol-haritasi.md).
+
+## Lisans ve atıf
+
+Harita verisi © OpenStreetMap katkıcıları (ODbL) ve Overture Maps Foundation. Arazi: AWS Terrain Tiles / Mapzen.

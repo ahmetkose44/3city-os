@@ -1,0 +1,122 @@
+import { useEffect, useMemo, useState } from 'react'
+import { getSession, setSession, type Any, type FC } from './api'
+import Detail from './Detail'
+import { usePoll } from './hooks'
+import MapView, { BUILDING_USE, RISK, type BuildingMode, type ChoroMode, type Layers } from './MapView'
+import Alerts from './panels/Alerts'
+import Approvals from './panels/Approvals'
+import Command, { useKpis } from './panels/Command'
+import Emergency from './panels/Emergency'
+import Mobility from './panels/Mobility'
+import Water from './panels/Water'
+
+const VIEWS = [
+  ['command', 'Komuta', '◎'], ['water', 'Su', '💧'], ['mobility', 'Hava ve trafik', '🚦'],
+  ['emergency', 'Deprem ve acil', '🚒'], ['alerts', 'Vatandaş uyarıları', '📣'], ['approvals', 'Onay ve denetim', '✔'],
+] as const
+type View = (typeof VIEWS)[number][0]
+const TENANTS: [string, string, string | null][] = [['malatya-bb', 'Malatya Büyükşehir', null], ['battalgazi', 'Battalgazi', 'bg'], ['yesilyurt', 'Yeşilyurt', 'ys']]
+const ROLES: [string, string][] = [['kom', 'KOM operatörü'], ['amir', 'Vardiya amiri'], ['baskan', 'Belediye Başkanı'], ['itfaiye', 'İtfaiye amiri'], ['su', 'Su idaresi'], ['cevre', 'Çevre birimi']]
+const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğunluğu'], ['risk', 'Riskli yapı payı'], ['quake', 'Deprem hasarı (senaryo)']]
+
+export default function App() {
+  const [s, setS] = useState(getSession())
+  const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
+  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false })
+  const [bMode, setBMode] = useState<BuildingMode>('use')
+  const [choro, setChoro] = useState<ChoroMode>('none')
+  const [sel, setSel] = useState<{ kind: string; props: Any } | null>(null)
+  const [quake, setQuake] = useState<Any>(null)
+  const [focus, setFocus] = useState<[number, number] | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const [clock, setClock] = useState(new Date())
+
+  const t = s.tenant
+  const districts = usePoll<FC>('/api/v1/geo/districts', t, 0).data
+  const neighborhoods = usePoll<FC>('/api/v1/geo/neighborhoods', t, 0).data
+  const assets = usePoll<FC>('/api/v1/assets', t, 30000).data
+  const incidents = usePoll<FC>('/api/v1/emergency/incidents', t, 20000)
+  const quakes = usePoll<FC>('/api/v1/emergency/earthquakes', t, 60000).data
+  const coverage = usePoll<Any>(view === 'emergency' ? '/api/v1/emergency/coverage' : null, t, 0).data
+  const kpis = useKpis(t)
+
+  useEffect(() => { location.hash = view; kpis.reload() }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const on = () => { const v = location.hash.slice(1) as View; if (VIEWS.some(x => x[0] === v)) setView(v) }
+    addEventListener('hashchange', on)
+    return () => removeEventListener('hashchange', on)
+  }, [])
+  useEffect(() => { const i = setInterval(() => setClock(new Date()), 1000); return () => clearInterval(i) }, [])
+  useEffect(() => { if (view === 'emergency') setLayers(l => ({ ...l, coverage: true })) }, [view])
+  const notify = (m: string) => { setToast(m); setTimeout(() => setToast(null), 4500) }
+  const update = (patch: Partial<typeof s>) => { const n = { ...s, ...patch }; setSession(n); setS(n); setSel(null); setQuake(null) }
+  const onQuake = (r: Any) => { setQuake(r); setChoro('quake') }
+
+  const overlays = useMemo(() => ({
+    districts: districts ?? undefined, neighborhoods: neighborhoods ?? undefined, assets: assets ?? undefined,
+    incidents: incidents.data ?? undefined, quakes: quakes ?? undefined,
+    coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
+    quakeResult: quake, focus,
+  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus])
+
+  return (
+    <div className="app">
+      <header className="top">
+        <div className="brand"><span className="logo">3C</span><div><b>3City OS</b><small>Malatya Kent Operasyon Merkezi</small></div></div>
+        <div className="tenants" role="tablist">
+          {TENANTS.map(([id, name]) => <button key={id} className={t === id ? 'on' : ''} onClick={() => update({ tenant: id })}>{name}</button>)}
+        </div>
+        <div className="who">
+          <select value={s.role} onChange={e => update({ role: e.target.value })} title="Rol (geliştirme modu)">{ROLES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          <input value={s.user} onChange={e => update({ user: e.target.value })} title="Kullanıcı adı (geliştirme modu, Keycloak gelince kalkar)" />
+        </div>
+        <span className="mockbadge" title="Sensör değerleri, DMA'lar, istasyonlar ve olaylar temsilidir. Harita, binalar, sınırlar gerçektir.">TEMSİLİ SENSÖR VERİSİ</span>
+        <span className="clock">{clock.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul' })}</span>
+      </header>
+
+      <nav className="rail">
+        {VIEWS.map(([id, name, icon]) => (
+          <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)} title={name}>
+            <span>{icon}</span><small>{name}</small>
+            {id === 'approvals' && kpis.data?.approvals_pending > 0 && <em>{kpis.data.approvals_pending}</em>}
+          </button>
+        ))}
+      </nav>
+
+      <main className="stage">
+        <MapView overlays={overlays} layers={layers} buildingMode={bMode} choro={choro}
+          onSelect={f => setSel(f)} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
+        <div className="layers card">
+          <h4>Katmanlar</h4>
+          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['coverage', 'İtfaiye 8 dk kapsama']] as [keyof Layers, string][]).map(([k, label]) => (
+            <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{label}</label>
+          ))}
+          <h4>Bina rengi</h4>
+          <div className="seg">{([['height', 'Yükseklik'], ['risk', 'Risk'], ['use', 'Kullanım']] as [BuildingMode, string][]).map(([k, l]) => <button key={k} className={bMode === k ? 'on' : ''} onClick={() => setBMode(k)}>{l}</button>)}</div>
+          <Legend mode={bMode} />
+          <h4>Mahalle renklendirme</h4>
+          <select value={choro} onChange={e => setChoro(e.target.value as ChoroMode)}>{CHORO.map(([k, l]) => <option key={k} value={k} disabled={k === 'quake' && !quake}>{l}</option>)}</select>
+          {choro !== 'none' && <div className="ramp" data-mode={choro}><span>düşük</span><span>yüksek</span></div>}
+        </div>
+        <Detail sel={sel} onClose={() => setSel(null)} />
+        {toast && <div className="toast">{toast}</div>}
+      </main>
+
+      <aside className="panel">
+        <h2>{VIEWS.find(v => v[0] === view)![1]} <small>{TENANTS.find(x => x[0] === t)![1]}</small></h2>
+        {view === 'command' && <Command tenant={t} kpis={kpis.data} assets={assets} incidents={incidents.data} go={v => setView(v as View)} focus={setFocus} />}
+        {view === 'water' && <Water tenant={t} focus={setFocus} notify={notify} />}
+        {view === 'mobility' && <Mobility tenant={t} notify={notify} />}
+        {view === 'emergency' && <Emergency tenant={t} incidents={incidents.data} reloadIncidents={incidents.reload} quakes={quakes} coverage={coverage} onQuake={onQuake} focus={setFocus} notify={notify} />}
+        {view === 'alerts' && <Alerts tenant={t} neighborhoods={neighborhoods} notify={notify} />}
+        {view === 'approvals' && <Approvals tenant={t} role={s.role} user={s.user} notify={notify} />}
+      </aside>
+    </div>
+  )
+}
+
+function Legend({ mode }: { mode: BuildingMode }) {
+  if (mode === 'height') return <div className="ramp" data-mode="height"><span>3 m</span><span>70 m+</span></div>
+  const items = mode === 'risk' ? RISK.map(r => [r[1], r[2]]) : BUILDING_USE.map(b => [b[1], b[2]])
+  return <ul className="legend-list">{items.map(([l, c]) => <li key={l}><i style={{ background: c }} />{l}</li>)}</ul>
+}

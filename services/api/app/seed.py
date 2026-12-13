@@ -1,0 +1,283 @@
+"""Veritabanını ilk kez doldurur: gerçek coğrafi veri + TEMSİLİ (mock) varlıklar.
+
+Çalıştırma: python -m app.seed   (yönetici bağlantısıyla, RLS'i atlar)
+Tekrar çalıştırmak güvenlidir: veri varsa atlanır. Sıfırlamak için: python -m app.seed --reset-mock
+"""
+import gzip
+import hashlib
+import io
+import json
+import os
+import sys
+
+import psycopg
+
+from . import config
+
+CLASS_CODES = {0: None, 1: "apartments", 2: "school", 3: "mosque", 4: "industrial", 5: "hospital",
+               6: "commercial", 7: "house", 8: "shelter", 9: "public"}
+DISTRICT_TENANT = {"bg": "battalgazi", "ys": "yesilyurt"}
+DISTRICT_BY_NUM = {1: "bg", 2: "ys"}
+# 2025 ADNKS ilçe nüfusları ve kentsel pay varsayımı (kentsel pay TEMSİLİ)
+DISTRICT_POP = {"ys": 374827, "bg": 309779}
+URBAN_SHARE = {"ys": 0.80, "bg": 0.85}
+
+
+def geo_path(name: str) -> str:
+    return os.path.join(config.GEO_DIR, name)
+
+
+def load_json(name: str):
+    p = geo_path(name)
+    opener = gzip.open if p.endswith(".gz") else open
+    with opener(p, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def nb_id(d: str, i: int) -> str:
+    return f"urn:ngsi-ld:3city:Neighborhood:{DISTRICT_TENANT[d]}:{i}"
+
+
+def stable_rand(key: str) -> float:
+    """Tekrarlanabilir 0-1 sayı (mock değerler her kurulumda aynı olsun)."""
+    return int(hashlib.sha1(key.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+
+
+def decode_buildings(data):
+    """Kompakt bina biçimini çözer: [h, k*2+e, d, m, x0, y0, dx1, dy1, ...]"""
+    ox, oy = data["o"]
+    s = data["s"]
+    for b in data["b"]:
+        h, ke, d, m = b[0], b[1], b[2], b[3]
+        xs, ys_ = b[4::2], b[5::2]
+        x = y = 0
+        ring = []
+        for dx, dy in zip(xs, ys_):
+            x += dx
+            y += dy
+            ring.append((ox + x / s, oy + y / s))
+        if len(ring) < 3:
+            continue
+        if ring[0] != ring[-1]:
+            ring.append(ring[0])
+        if len(ring) < 4:
+            continue
+        yield {"h": float(h), "k": CLASS_CODES.get(ke // 2), "e": bool(ke % 2),
+               "d": DISTRICT_BY_NUM.get(d), "m": m, "ring": ring}
+
+
+def risk_class(b, idx: int) -> str:
+    """TEMSİLİ yapı risk sınıfı. Gerçekte yapı envanteri ve ruhsat yılından gelir."""
+    r = stable_rand(f"bld{idx}")
+    if b["h"] >= 30:  # yüksek yapılar çoğunlukla yeni
+        return "A" if r < 0.7 else "B"
+    return "A" if r < 0.22 else "B" if r < 0.45 else "C" if r < 0.8 else "D"
+
+
+def seed_geo(cur):
+    cur.execute("SELECT count(*) FROM district")
+    if cur.fetchone()[0]:
+        print("Coğrafi veri zaten yüklü, atlanıyor.")
+        return
+    print("İlçe sınırları...")
+    for f in load_json("districts.geojson")["features"]:
+        d = f["properties"]["d"]
+        cur.execute("INSERT INTO district VALUES (%s,%s,%s, ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(%s),4326)))",
+                    (d, DISTRICT_TENANT[d], f["properties"]["n"], json.dumps(f["geometry"])))
+    print("Mahalle sınırları...")
+    nbs = load_json("neighborhoods.geojson")["features"]
+    for f in nbs:
+        p = f["properties"]
+        cur.execute("INSERT INTO neighborhood (id, tenant_id, name, area_km2, geom) VALUES "
+                    "(%s,%s,%s,%s, ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(%s),4326))))",
+                    (nb_id(p["d"], p["i"]), DISTRICT_TENANT[p["d"]], p["n"], p.get("a"), json.dumps(f["geometry"])))
+    nb_by_index = {f["properties"]["i"]: f["properties"] for f in nbs}
+
+    print("Binalar (74 bin civarı)...")
+    buf = io.StringIO()
+    n = 0
+    for idx, b in enumerate(decode_buildings(load_json("buildings.compact.json.gz"))):
+        nbp = nb_by_index.get(b["m"])
+        nid = nb_id(nbp["d"], nbp["i"]) if nbp else None
+        tenant = DISTRICT_TENANT.get(b["d"]) if b["d"] else None
+        wkt = "POLYGON((" + ",".join(f"{x:.6f} {y:.6f}" for x, y in b["ring"]) + "))"
+        buf.write("\t".join([tenant or "\\N", nid or "\\N", b["k"] or "\\N", f"{b['h']:.1f}",
+                             "t" if b["e"] else "f", risk_class(b, idx), "SRID=4326;" + wkt]) + "\n")
+        n += 1
+    buf.seek(0)
+    with cur.copy("COPY building (tenant_id, neighborhood_id, class, height_m, height_estimated, risk_class, geom) "
+                  "FROM STDIN") as cp:
+        cp.write(buf.read())
+    print(f"  {n} bina")
+    # Taban alanı ağırlığı: bina alanını SQL'de hesaplayıp kat sayısıyla çarp
+    cur.execute("""
+        SELECT neighborhood_id, sum(ST_Area(geom::geography) * greatest(1, round(height_m/3.0))) AS fa
+        FROM building WHERE neighborhood_id IS NOT NULL AND coalesce(class,'apartments') IN ('apartments','house')
+        GROUP BY 1""")
+    fa = dict(cur.fetchall())
+    print("Mahalle nüfusları (TEMSİLİ: konut kat alanından dağıtılır, TÜİK ile değişecek)...")
+    for d in ("bg", "ys"):
+        ids = [nb_id(d, p["i"]) for p in nb_by_index.values() if p["d"] == d]
+        tot = sum(fa.get(i, 0) for i in ids) or 1
+        urban = DISTRICT_POP[d] * URBAN_SHARE[d]
+        for i in ids:
+            cur.execute("UPDATE neighborhood SET population=%s WHERE id=%s", (round(urban * fa.get(i, 0) / tot), i))
+
+    print("Yollar...")
+    buf = io.StringIO()
+    for f in load_json("roads.geojson.gz")["features"]:
+        g = f["geometry"]
+        lines = [g["coordinates"]] if g["type"] == "LineString" else g["coordinates"]
+        for ln in lines:
+            if len(ln) < 2:
+                continue
+            wkt = "LINESTRING(" + ",".join(f"{x} {y}" for x, y in ln) + ")"
+            name = (f["properties"].get("n") or "\\N").replace("\t", " ")
+            buf.write(f"{f['properties']['c']}\t{name}\tSRID=4326;{wkt}\n")
+    buf.seek(0)
+    with cur.copy("COPY road (class, name, geom) FROM STDIN") as cp:
+        cp.write(buf.read())
+    print("Su yüzeyleri...")
+    for f in load_json("water.geojson")["features"]:
+        cur.execute("INSERT INTO water_body (subtype, name, geom) VALUES (%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326))",
+                    (f["properties"].get("s"), f["properties"].get("n"), json.dumps(f["geometry"])))
+
+
+# ----------------------------------------------------------------------------------------------
+# TEMSİLİ (mock) saha varlıkları. Konumlar gerçek mahalle merkezlerine yerleştirilir, ama
+# varlıkların kendisi (sensör, DMA, istasyon...) uydurmadır. Gerçek envanter geldikçe silinir.
+# ----------------------------------------------------------------------------------------------
+DMAS = [  # id, ad, mahalleler, ortalama giriş m³/sa, gece kaçağı m³/sa, ort. basınç bar, bağlantı, yeni şebeke
+    ("DMA-01", "Tecde", ["Tecde", "Bostanbaşı"], 420, 118, 5.2, 9800, False),
+    ("DMA-02", "Yakınca", ["Yakınca", "Gedik"], 310, 62, 4.6, 7400, True),
+    ("DMA-03", "Çavuşoğlu", ["Çavuşoğlu", "Turgut Özal"], 380, 131, 5.8, 8900, False),
+    ("DMA-04", "Dilek–Üniversite", ["Üniversite", "Yarımcahan"], 290, 58, 4.4, 6100, True),
+    ("DMA-05", "Kernek–Konak", ["Kernek", "Konak"], 350, 96, 5.0, 8200, False),
+]
+TANKS = [("T-1", "Depo T-1 Yeşilyurt", "Çilesiz", 20000), ("T-2", "Depo T-2 Merkez", "Kiltepe", 30000),
+         ("T-3", "Depo T-3 Battalgazi", "Hidayet", 15000)]
+AQ_STATIONS = [("A1", "Merkez", "Saray", 62), ("A2", "Yeşilyurt", "Çilesiz", 48), ("A3", "Battalgazi", "Battalgazi", 55),
+               ("A4", "Bostanbaşı", "Bostanbaşı", 76), ("A5", "Kuzey", "Karakavak", 58),
+               ("A6", "İnönü Üniversitesi", "Üniversite", 39)]
+JUNCTIONS = [("J1", "Merkez Kavşağı (İnönü Cd.)", "Saray", 2400, 52), ("J2", "Turgut Özal Bulvarı", "Turgut Özal", 1900, 41),
+             ("J3", "Battalgazi ayrımı", "Hidayet", 1500, 36), ("J4", "Kuzey Çevre Yolu batı", "Karakavak", 1700, 29),
+             ("J5", "Kuzey Çevre Yolu merkez", "Yıldıztepe", 2100, 47), ("J6", "İnönü Cd. batı", "İnönü", 1300, 24),
+             ("J7", "Elazığ yönü çıkışı", "Fırat", 1600, 33), ("J8", "Yeşilyurt girişi", "Çilesiz", 1100, 22)]
+FIRE_STATIONS = [("S1", "Merkez İtfaiye", "Saray", 9, 42), ("S2", "Yeşilyurt Grup", "Çilesiz", 5, 24),
+                 ("S3", "Battalgazi Grup", "Battalgazi", 5, 22), ("S4", "Kuzey Grup", "Karakavak", 4, 18)]
+ASSEMBLY = [("TA-1", "Kernek", 6000), ("TA-2", "Turgut Özal", 9000), ("TA-3", "Üniversite", 12000),
+            ("TA-4", "Hidayet", 7000), ("TA-5", "Tecde", 5000), ("TA-6", "Saray", 10000)]
+INCIDENTS = [  # tip, başlık, açıklama, şiddet, aşama, mahalle, ek atanan ilçe
+    ("fire", "Konut yangını", "3. kat balkon yangını, ihbar 112 üzerinden", 3, "assigned", "Kernek", None),
+    ("pipe_burst", "Ana hat patlağı", "Ø300 dökme demir hat, cadde su altında", 3, "verified", "Konak", "battalgazi"),
+    ("traffic", "Zincirleme kaza", "Kuzey Çevre Yolu, 3 araç", 2, "responding", "Karakavak", None),
+    ("air", "PM10 eşik aşımı", "Isınma kaynaklı, inversiyon bekleniyor", 2, "detected", "Bostanbaşı", None),
+]
+
+
+def seed_mock(cur):
+    cur.execute("SELECT count(*) FROM asset")
+    if cur.fetchone()[0]:
+        print("Mock varlıklar zaten yüklü, atlanıyor.")
+        return
+    cur.execute("SELECT name, id, tenant_id, ST_X(ST_PointOnSurface(geom)), ST_Y(ST_PointOnSurface(geom)) "
+                "FROM neighborhood")
+    nb = {}
+    for name, nid, tenant, x, y in cur.fetchall():
+        nb.setdefault(name, (nid, tenant, x, y))
+
+    def at(name, key):
+        nid, tenant, x, y = nb[name]
+        # küçük, tekrarlanabilir kayma: aynı mahalledeki varlıklar üst üste binmesin
+        return nid, tenant, x + (stable_rand(key + "x") - 0.5) * 0.004, y + (stable_rand(key + "y") - 0.5) * 0.003
+
+    def district_of(tenant):
+        return {"battalgazi": "bg", "yesilyurt": "ys"}[tenant]
+
+    def add(aid, typ, owner, district, name, props, x, y):
+        cur.execute("INSERT INTO asset (id, type, tenant_id, district_code, name, props, is_mock, geom) "
+                    "VALUES (%s,%s,%s,%s,%s,%s::jsonb,true, ST_SetSRID(ST_MakePoint(%s,%s),4326))",
+                    (aid, typ, owner, district, name, json.dumps(props, ensure_ascii=False), x, y))
+
+    for did, name, cells, q, leak, p, conns, new in DMAS:
+        pts = [at(c, did + c) for c in cells]
+        x = sum(pt[2] for pt in pts) / len(pts)
+        y = sum(pt[3] for pt in pts) / len(pts)
+        districts = sorted({district_of(pt[1]) for pt in pts})
+        add(f"urn:ngsi-ld:WaterNetwork:maski:{did}", "WaterNetwork", "malatya-bb", districts[0], f"{did} {name}",
+            {"code": did, "neighborhoods": cells, "districts": districts, "inflow_avg_m3_h": q,
+             "leak_m3_h": leak, "pressure_avg_bar": p, "critical_node_offset_bar": 1.1,
+             "connections": conns, "new_network_ebrd": new}, x, y)
+    for tid, name, cell, cap in TANKS:
+        _, t, x, y = at(cell, tid)
+        add(f"urn:ngsi-ld:Tank:maski:{tid}", "Tank", "malatya-bb", district_of(t), name, {"capacity_m3": cap}, x, y)
+    for sid, name, cell, base in AQ_STATIONS:
+        _, t, x, y = at(cell, sid)
+        add(f"urn:ngsi-ld:AirQualityObserved:malatya:{sid}", "AirQualityObserved", "malatya-bb", district_of(t),
+            f"Hava istasyonu {name}", {"code": sid, "pm10_base": base}, x, y)
+    for jid, name, cell, vol, delay in JUNCTIONS:
+        _, t, x, y = at(cell, jid)
+        add(f"urn:ngsi-ld:TrafficFlowObserved:malatya:{jid}", "TrafficFlowObserved", "malatya-bb", district_of(t),
+            name, {"code": jid, "volume_base": vol, "delay_base": delay}, x, y)
+    for sid, name, cell, vehicles, crew in FIRE_STATIONS:
+        _, t, x, y = at(cell, sid)
+        add(f"urn:ngsi-ld:3city:FireStation:{sid}", "FireStation", "malatya-bb", district_of(t), name,
+            {"code": sid, "vehicles": vehicles, "crew_per_shift": crew}, x, y)
+    for aid, cell, cap in ASSEMBLY:
+        _, t, x, y = at(cell, aid)
+        add(f"urn:ngsi-ld:3city:AssemblyArea:{aid}", "AssemblyArea", t, district_of(t), f"Toplanma alanı {aid} ({cell})",
+            {"capacity_people": cap}, x, y)
+    for k, (typ, title, desc, sev, state, cell, extra) in enumerate(INCIDENTS, start=1):
+        nid, t, x, y = at(cell, f"inc{k}")
+        assignees = sorted({t, "malatya-bb"} | ({extra} if extra else set()))
+        cur.execute("INSERT INTO incident (id, tenant_id, assignees, type, title, description, severity, state, is_mock, "
+                    "geom, neighborhood_id, opened_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,true, "
+                    "ST_SetSRID(ST_MakePoint(%s,%s),4326), %s, now() - make_interval(mins => %s))",
+                    (f"urn:ngsi-ld:3city:Incident:OLY-{2040 + k}", t, assignees, typ, f"{title} · {cell}", desc, sev,
+                     state, x, y, nid, 10 + k * 17))
+    seed_subscribers(cur)
+    print("Mock varlıklar, olaylar ve aboneler yüklendi.")
+
+
+FIRST = ["Ayşe", "Mehmet", "Fatma", "Ali", "Zeynep", "Mustafa", "Elif", "Hüseyin", "Emine", "İbrahim", "Hatice", "Yusuf"]
+LAST = ["Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Aydın", "Özdemir", "Arslan", "Doğan", "Kılıç", "Aslan", "Koç"]
+
+
+def seed_subscribers(cur):
+    """TEMSİLİ uyarı aboneleri: her 1000 kişiye 1 kayıt. Telefonlar +90555000xxxx, e-postalar example.com."""
+    cur.execute("SELECT id, tenant_id, population FROM neighborhood WHERE population > 0 ORDER BY id")
+    k = 0
+    for nid, tenant, pop in cur.fetchall():
+        for _ in range(max(1, pop // 1000)):
+            k += 1
+            r = stable_rand(f"sub{k}")
+            chans = ["sms", "push", "email"] if r < 0.35 else ["sms", "push"] if r < 0.7 else ["sms"] if r < 0.9 else ["email"]
+            name = f"{FIRST[k % len(FIRST)]} {LAST[(k * 7) % len(LAST)]}"
+            cur.execute("INSERT INTO subscriber (tenant_id, neighborhood_id, full_name, phone, email, push_token, channels, "
+                        "consent_at, is_mock) VALUES (%s,%s,%s,%s,%s,%s,%s, now() - interval '30 days', true)",
+                        (tenant, nid, name, f"+90555{k:07d}", f"abone{k}@example.com" if "email" in chans else None,
+                         f"demo-device-{k}" if "push" in chans else None, chans))
+
+
+def reset_mock(cur):
+    cur.execute("DELETE FROM alert_delivery")
+    cur.execute("DELETE FROM subscriber WHERE is_mock")
+    cur.execute("DELETE FROM observation WHERE source = 'mock'")
+    cur.execute("DELETE FROM incident WHERE is_mock")
+    cur.execute("DELETE FROM asset WHERE is_mock")
+    cur.execute("DELETE FROM control_setting")
+
+
+def main():
+    with psycopg.connect(config.ADMIN_DATABASE_URL, autocommit=False) as conn:
+        with conn.cursor() as cur:
+            if "--reset-mock" in sys.argv:
+                reset_mock(cur)
+            seed_geo(cur)
+            seed_mock(cur)
+        conn.commit()
+    print("Seed tamamlandı.")
+
+
+if __name__ == "__main__":
+    main()

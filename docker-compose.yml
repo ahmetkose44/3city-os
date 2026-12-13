@@ -1,0 +1,86 @@
+# 3City OS yerel geliştirme ortamı
+# Çalıştırma:  docker compose up --build    →  http://localhost:8080
+name: 3city-os
+
+services:
+  db:
+    image: timescale/timescaledb-ha:pg16          # PostgreSQL 16 + PostGIS + TimescaleDB
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: threecity
+    volumes:
+      - dbdata:/home/postgres/pgdata
+      - ./data/sql-migrations:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d threecity"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  seed:                                          # gerçek coğrafi veri + TEMSİLİ varlıklar (bir kez)
+    build: ./services/api
+    command: ["python", "-m", "app.seed"]
+    environment: &apienv
+      DATABASE_URL: postgresql://app_user:app_user_dev_password@db:5432/threecity
+      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/threecity
+      GEO_DIR: /data/geo
+      AFAD_ENABLED: ${AFAD_ENABLED:-1}
+      MOCK_INTERVAL_S: ${MOCK_INTERVAL_S:-30}
+      WATER_UNIT_COST_TL: ${WATER_UNIT_COST_TL:-12}
+      VALUE_OF_TIME_TL_H: ${VALUE_OF_TIME_TL_H:-150}
+      # Bildirim kanalları (bkz. services/api/app/notify/channels.py)
+      SMS_PROVIDER: ${SMS_PROVIDER:-log}
+      PUSH_PROVIDER: ${PUSH_PROVIDER:-log}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      ALERT_AUTO_SEND_QUAKE_M: ${ALERT_AUTO_SEND_QUAKE_M:-}
+    volumes:
+      - ./data/geo:/data/geo:ro
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  mock-feed:                                     # TEMSİLİ sensör akışı + AFAD gerçek deprem akışı
+    build: ./services/api
+    command: ["python", "-m", "app.feeds.mock_feed"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  notifier:                                      # vatandaş uyarıları: SMS / push / e-posta + otomatik kurallar
+    build: ./services/api
+    command: ["python", "-m", "app.notify.worker"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+      mailpit: { condition: service_started }
+    restart: unless-stopped
+
+  mailpit:                                       # geliştirme e-posta kutusu: gönderilen uyarılar → http://localhost:8025
+    image: axllent/mailpit:latest
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025"
+
+  api:
+    build: ./services/api
+    environment: *apienv
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  web:
+    build: ./apps/web
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  dbdata:

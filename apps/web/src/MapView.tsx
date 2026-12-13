@@ -1,0 +1,290 @@
+// Gerçek 3D Malatya: Overture/OSM bina hacimleri (API vektör karoları), AWS arazi modeli,
+// gerçek ilçe ve mahalle sınırları; üzerine canlı varlıklar, olaylar, depremler ve senaryo sonuçları.
+import * as maplibregl from 'maplibre-gl'
+import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from 'maplibre-gl'
+// MapLibre 6 işçisini paketleyiciye açıkça ver (üretim derlemesinde göreli yol çalışmıyor)
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import { useEffect, useRef, useState } from 'react'
+import type { Any, FC } from './api'
+
+export type BuildingMode = 'height' | 'risk' | 'use'
+export type ChoroMode = 'none' | 'density' | 'risk' | 'quake'
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean }
+
+export type Overlays = {
+  districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
+  coverage?: { stations: Any[]; recommended?: Any }
+  quakeResult?: { neighborhoods: Any[]; fault_line: number[][] } | null
+  focus?: [number, number] | null
+}
+
+maplibregl.setWorkerUrl(workerUrl)
+
+const ORIGIN = typeof window !== 'undefined' ? window.location.origin : ''
+const START = { center: [38.312, 38.352] as [number, number], zoom: 13.4, pitch: 62, bearing: -22 }
+
+// Koyu tema kategorik ve durum renkleri (styles.css ile aynı)
+export const C = {
+  s1: '#338ced', s2: '#e76624', s3: '#00a888', s4: '#d28e05', s5: '#e24d8b', s6: '#0aac23', s7: '#9887ef', s8: '#eb6263',
+  good: '#0aac23', warning: '#fbb315', serious: '#f18a59', critical: '#dc3c3d',
+}
+export const BUILDING_USE: [string, string, string][] = [
+  ['apartments', 'Konut (apartman)', C.s1], ['house', 'Müstakil konut', C.s3], ['commercial', 'Ticari', C.s2],
+  ['industrial', 'Sanayi', C.s7], ['school', 'Okul', C.s4], ['hospital', 'Sağlık', C.s8], ['mosque', 'İbadet', C.s5],
+  ['public', 'Kamu', C.s6],
+]
+export const RISK: [string, string, string][] = [
+  ['A', 'A · 2018 sonrası / yeni', C.good], ['B', 'B · güçlendirilmiş', '#7fb8f0'], ['C', 'C · orta risk', C.serious], ['D', 'D · yüksek risk', C.critical],
+]
+const BLUE = ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd']
+
+function buildingColor(mode: BuildingMode): Any {
+  if (mode === 'risk') return ['match', ['get', 'risk'], ...RISK.flatMap(r => [r[0], r[2]]), '#666']
+  if (mode === 'use') return ['match', ['coalesce', ['get', 'class'], 'apartments'], ...BUILDING_USE.flatMap(r => [r[0], r[2]]), '#7a7a7a']
+  return ['interpolate', ['linear'], ['get', 'h'], 3, BLUE[0], 8, BLUE[1], 14, BLUE[2], 20, BLUE[3], 30, BLUE[4], 45, BLUE[5], 70, BLUE[6]]
+}
+
+function choroPaint(mode: ChoroMode): Any {
+  if (mode === 'density') return ['interpolate', ['linear'], ['coalesce', ['get', 'density'], 0], 0, '#0e3d7e', 5000, '#2370cd', 15000, '#6aabf1', 30000, '#cce3fd']
+  if (mode === 'risk') return ['interpolate', ['linear'], ['coalesce', ['get', 'risky_share'], 0], 0.3, '#4a1d0a', 0.5, '#a3430f', 0.65, '#e76624', 0.8, '#ffc49e']
+  // Senaryodaki en yüksek ağır hasar oranına göre normalize edilmiş (0-1)
+  if (mode === 'quake') return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'heavy'], 0], 0, '#2a1416', 0.25, '#6b1d1f', 0.5, '#b3282a', 0.75, '#eb6263', 1, '#ffc2c2']
+  return '#000'
+}
+
+function circlePoly(lon: number, lat: number, km: number, n = 64) {
+  const pts = []
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2
+    pts.push([lon + (km / (111.32 * Math.cos((lat * Math.PI) / 180))) * Math.cos(a), lat + (km / 110.57) * Math.sin(a)])
+  }
+  return { type: 'Polygon', coordinates: [pts] }
+}
+
+const EMPTY: FC = { type: 'FeatureCollection', features: [] }
+
+export default function MapView({ overlays, layers, buildingMode, choro, onSelect, tenantDistrict }: {
+  overlays: Overlays; layers: Layers; buildingMode: BuildingMode; choro: ChoroMode
+  onSelect: (f: { kind: string; props: Any; lngLat: [number, number] } | null) => void
+  tenantDistrict: string | null
+}) {
+  const el = useRef<HTMLDivElement>(null)
+  const map = useRef<maplibregl.Map | null>(null)
+  const [ready, setReady] = useState(false)
+  const [is3d, setIs3d] = useState(true)
+  const [rotating, setRotating] = useState(false)
+  const hoverPopup = useRef<maplibregl.Popup | null>(null)
+  const onSelectRef = useRef(onSelect)
+  onSelectRef.current = onSelect
+
+  useEffect(() => {
+    const m = new maplibregl.Map({
+      container: el.current!,
+      ...START,
+      maxPitch: 80,
+      attributionControl: { compact: true, customAttribution: 'Overture Maps · © OpenStreetMap katkıcıları (ODbL) · Arazi: AWS Terrain Tiles' },
+      style: {
+        version: 8,
+        glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
+        sky: { 'sky-color': '#0b1220', 'horizon-color': '#1d2a44', 'fog-color': '#0b0b0b', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.3, 'atmosphere-blend': 0.6 },
+        light: { anchor: 'viewport', color: '#ffffff', intensity: 0.35, position: [1.4, 210, 40] },
+        sources: {
+          dem: { type: 'raster-dem', tiles: ['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 14 },
+          dem2: { type: 'raster-dem', tiles: ['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 14 },
+          buildings: { type: 'vector', tiles: [`${ORIGIN}/api/v1/geo/tiles/buildings/{z}/{x}/{y}.pbf`], minzoom: 13, maxzoom: 16 },
+          roads: { type: 'vector', tiles: [`${ORIGIN}/api/v1/geo/tiles/roads/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 16 },
+          water: { type: 'vector', tiles: [`${ORIGIN}/api/v1/geo/tiles/water/{z}/{x}/{y}.pbf`], minzoom: 6, maxzoom: 14 },
+        },
+        layers: [
+          { id: 'bg', type: 'background', paint: { 'background-color': '#11141b' } },
+          { id: 'hillshade', type: 'hillshade', source: 'dem2', paint: { 'hillshade-exaggeration': 0.55, 'hillshade-shadow-color': '#05070b', 'hillshade-highlight-color': '#3a4560', 'hillshade-accent-color': '#1a2030' } },
+          { id: 'water-fill', type: 'fill', source: 'water', 'source-layer': 'water', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#12395e', 'fill-opacity': 0.9 } },
+          { id: 'water-line', type: 'line', source: 'water', 'source-layer': 'water', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#1f5f96', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 16, 3] } },
+        ],
+      },
+    })
+    map.current = m
+    m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
+    m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
+    m.on('load', () => {
+      m.setTerrain({ source: 'dem', exaggeration: 1.35 })
+      const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation'].forEach(gj)
+
+      m.addLayer({ id: 'nb-choro', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': '#000', 'fill-opacity': 0 } })
+      m.addLayer({ id: 'nb-fill', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': '#9dc8f7', 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.16, 0] } })
+      m.addLayer({ id: 'nb-line', type: 'line', source: 'neighborhoods', paint: { 'line-color': '#7d8bb0', 'line-opacity': 0.45, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.4, 16, 1.4] } })
+      m.addLayer({ id: 'roads-minor', type: 'line', source: 'roads', 'source-layer': 'roads', filter: ['!', ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'rail']]]], minzoom: 13,
+        paint: { 'line-color': '#3a4256', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 17, 4] } })
+      m.addLayer({ id: 'roads-major', type: 'line', source: 'roads', 'source-layer': 'roads', filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]],
+        paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], '#e7a74c', 'primary', '#c9a46a', '#8e8d86'], 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 16, 6] } })
+      m.addLayer({ id: 'rail', type: 'line', source: 'roads', 'source-layer': 'roads', filter: ['==', ['get', 'class'], 'rail'], paint: { 'line-color': '#9a9aa8', 'line-width': 1.4, 'line-dasharray': [3, 2] } })
+      m.addLayer({ id: 'district-line', type: 'line', source: 'districts', paint: { 'line-color': ['match', ['get', 'id'], 'bg', C.s2, C.s3], 'line-width': 2.5, 'line-dasharray': [4, 2], 'line-opacity': 0.9 } })
+      m.addLayer({ id: 'coverage-fill', type: 'fill', source: 'coverage', paint: { 'fill-color': C.s6, 'fill-opacity': 0.09 } })
+      m.addLayer({ id: 'coverage-line', type: 'line', source: 'coverage', paint: { 'line-color': C.s6, 'line-width': 1.5, 'line-opacity': 0.7 } })
+      m.addLayer({ id: 'newstation-line', type: 'line', source: 'newstation', paint: { 'line-color': C.warning, 'line-width': 2, 'line-dasharray': [2, 2] } })
+      m.addLayer({ id: 'buildings-3d', type: 'fill-extrusion', source: 'buildings', 'source-layer': 'buildings', minzoom: 13,
+        paint: { 'fill-extrusion-color': buildingColor('height'), 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.92, 'fill-extrusion-vertical-gradient': true } })
+      m.addLayer({ id: 'faults', type: 'line', source: 'faults', paint: { 'line-color': C.critical, 'line-width': 3.5, 'line-dasharray': [3, 2] } })
+      m.addLayer({ id: 'quakes', type: 'circle', source: 'quakes', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['get', 'magnitude'], 1, 4, 3, 9, 5, 18, 7, 32], 'circle-color': C.s8, 'circle-opacity': 0.35,
+        'circle-stroke-color': C.s8, 'circle-stroke-width': 1.5, 'circle-pitch-alignment': 'map' } })
+      m.addLayer({ id: 'assets', type: 'circle', source: 'assets', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 10],
+        'circle-color': ['match', ['get', 'type'], 'AirQualityObserved', C.s3, 'TrafficFlowObserved', C.s4, 'WaterNetwork', C.s1, 'Tank', '#6aabf1', 'FireStation', C.s8, 'AssemblyArea', C.s6, '#999'],
+        'circle-stroke-width': 2.5,
+        'circle-stroke-color': ['match', ['coalesce', ['get', 'level'], 'none'], 'ok', C.good, 'warn', C.warning, 'crit', C.critical, '#0b0b0b'] } })
+      m.addLayer({ id: 'incidents-halo', type: 'circle', source: 'incidents', paint: { 'circle-radius': 14, 'circle-color': C.critical, 'circle-opacity': 0.25, 'circle-stroke-width': 0 } })
+      m.addLayer({ id: 'incidents', type: 'circle', source: 'incidents', paint: {
+        'circle-radius': 8, 'circle-color': ['match', ['get', 'type'], 'fire', C.critical, 'pipe_burst', C.s1, 'traffic', C.warning, 'air', C.s3, C.serious],
+        'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } })
+      m.addLayer({ id: 'nb-labels', type: 'symbol', source: 'neighborhoods', minzoom: 13.5, layout: {
+        'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-padding': 6 },
+        paint: { 'text-color': '#c9d2e6', 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.5 } })
+      m.addLayer({ id: 'asset-labels', type: 'symbol', source: 'assets', minzoom: 14.5, layout: {
+        'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.4], 'text-anchor': 'top' },
+        paint: { 'text-color': '#efefef', 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.5 } })
+
+      // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
+      hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
+      let hoveredNb: string | number | undefined
+      const interactive = ['incidents', 'assets', 'quakes', 'buildings-3d', 'nb-fill']
+      m.on('mousemove', (e: MapMouseEvent) => {
+        const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
+        m.getCanvas().style.cursor = f ? 'pointer' : ''
+        if (hoveredNb !== undefined) m.setFeatureState({ source: 'neighborhoods', id: hoveredNb }, { hover: false })
+        hoveredNb = undefined
+        if (!f) { hoverPopup.current!.remove(); return }
+        if (f.layer.id === 'nb-fill') {
+          hoveredNb = f.id
+          if (hoveredNb !== undefined) m.setFeatureState({ source: 'neighborhoods', id: hoveredNb }, { hover: true })
+        }
+        hoverPopup.current!.setLngLat(e.lngLat).setHTML(tooltipHtml(f)).addTo(m)
+      })
+      m.on('click', (e: MapMouseEvent) => {
+        const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
+        if (!f) { onSelectRef.current(null); return }
+        const kind = f.layer.id === 'nb-fill' ? 'neighborhood' : f.layer.id === 'buildings-3d' ? 'building' : f.layer.id.replace(/s$/, '')
+        onSelectRef.current({ kind, props: { ...f.properties, id: f.properties.id ?? f.id }, lngLat: [e.lngLat.lng, e.lngLat.lat] })
+      })
+      setReady(true)
+    })
+    // Olay noktalarında nabız animasyonu
+    let raf = 0
+    const pulse = (t: number) => {
+      if (m.getLayer('incidents-halo')) {
+        const k = (t % 1600) / 1600
+        m.setPaintProperty('incidents-halo', 'circle-radius', 10 + k * 22)
+        m.setPaintProperty('incidents-halo', 'circle-opacity', 0.45 * (1 - k))
+      }
+      raf = requestAnimationFrame(pulse)
+    }
+    raf = requestAnimationFrame(pulse)
+    return () => { cancelAnimationFrame(raf); m.remove() }
+  }, [])
+
+  // Veri katmanlarını güncelle
+  useEffect(() => {
+    const m = map.current
+    if (!ready || !m) return
+    const set = (id: string, data: Any) => (m.getSource(id) as GeoJSONSource | undefined)?.setData(data ?? EMPTY)
+    set('districts', overlays.districts)
+    set('neighborhoods', overlays.neighborhoods)
+    set('assets', overlays.assets && { ...overlays.assets, features: overlays.assets.features.map(f => ({ ...f, properties: { ...f.properties, level: f.properties.status?.level } })) })
+    set('incidents', overlays.incidents)
+    set('quakes', overlays.quakes)
+    const cov = overlays.coverage
+    set('coverage', cov && { type: 'FeatureCollection', features: cov.stations.map(s => ({ type: 'Feature', properties: { name: s.name }, geometry: circlePoly(s.lon, s.lat, s.radius_km) })) })
+    set('newstation', cov?.recommended && { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: circlePoly(cov.recommended.lon, cov.recommended.lat, cov.stations[0]?.radius_km ?? 3.3) }] })
+    const q = overlays.quakeResult
+    set('faults', q && { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: q.fault_line } }] })
+    m.removeFeatureState({ source: 'neighborhoods' })
+    const maxR = Math.max(1e-6, ...(q?.neighborhoods ?? []).map(n => n.heavy_ratio))
+    q?.neighborhoods.forEach(n => m.setFeatureState({ source: 'neighborhoods', id: n.id }, { heavy: n.heavy_ratio / maxR }))
+  }, [ready, overlays])
+
+  useEffect(() => {
+    const m = map.current
+    if (!ready || !m) return
+    m.setPaintProperty('buildings-3d', 'fill-extrusion-color', buildingColor(buildingMode))
+    m.setPaintProperty('nb-choro', 'fill-color', choroPaint(choro))
+    m.setPaintProperty('nb-choro', 'fill-opacity', choro === 'none' ? 0 : 0.62)
+    const vis = (id: string, on: boolean) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
+    vis('buildings-3d', layers.buildings)
+    ;['roads-minor', 'roads-major', 'rail'].forEach(l => vis(l, layers.roads))
+    ;['water-fill', 'water-line'].forEach(l => vis(l, layers.water))
+    ;['nb-labels', 'asset-labels'].forEach(l => vis(l, layers.labels))
+    vis('assets', layers.assets)
+    ;['incidents', 'incidents-halo'].forEach(l => vis(l, layers.incidents))
+    vis('quakes', layers.quakes)
+    ;['coverage-fill', 'coverage-line', 'newstation-line'].forEach(l => vis(l, layers.coverage))
+  }, [ready, buildingMode, choro, layers])
+
+  // Kiracı değişince ilçeye uç
+  useEffect(() => {
+    const m = map.current
+    if (!ready || !m || !overlays.districts) return
+    const f = overlays.districts.features.find(f => f.properties.id === tenantDistrict)
+    if (!f) { m.flyTo({ ...START, duration: 1800 }); return }
+    const b = new maplibregl.LngLatBounds()
+    f.geometry.coordinates.flat(2).forEach((c: [number, number]) => b.extend(c))
+    m.fitBounds(b, { padding: 60, pitch: 50, duration: 1800 })
+  }, [ready, tenantDistrict, overlays.districts])
+
+  useEffect(() => {
+    const m = map.current
+    if (ready && m && overlays.focus) m.flyTo({ center: overlays.focus, zoom: 15.5, pitch: 60, duration: 1400 })
+  }, [ready, overlays.focus])
+
+  useEffect(() => {
+    const m = map.current
+    if (!rotating || !m) return
+    let raf = 0
+    const spin = () => { m.setBearing(m.getBearing() + 0.08); raf = requestAnimationFrame(spin) }
+    raf = requestAnimationFrame(spin)
+    return () => cancelAnimationFrame(raf)
+  }, [rotating])
+
+  const toggle3d = () => {
+    const m = map.current!
+    const next = !is3d
+    setIs3d(next)
+    m.easeTo({ pitch: next ? 62 : 0, bearing: next ? -22 : 0, duration: 900 })
+    m.setTerrain(next ? { source: 'dem', exaggeration: 1.35 } : null)
+  }
+
+  return (
+    <div className="map-wrap">
+      <div ref={el} className="map" />
+      <div className="map-tools">
+        <button onClick={toggle3d} className={is3d ? 'on' : ''}>{is3d ? '3D' : '2D'}</button>
+        <button onClick={() => setRotating(r => !r)} className={rotating ? 'on' : ''} title="Kamerayı döndür">⟳</button>
+        <button onClick={() => map.current?.flyTo({ ...START, duration: 1500 })} title="Başlangıç görünümü">⌂</button>
+      </div>
+    </div>
+  )
+}
+
+function esc(s: unknown) {
+  return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+}
+const USE_TR = Object.fromEntries(BUILDING_USE.map(b => [b[0], b[1]]))
+function tooltipHtml(f: MapGeoJSONFeature) {
+  const p = f.properties as Any
+  switch (f.layer.id) {
+    case 'buildings-3d':
+      return `<b>${esc(USE_TR[p.class] ?? 'Bina')}</b><br>${Math.round(p.h)} m${p.est ? ' (tahmini)' : ''} · risk sınıfı ${esc(p.risk)} <small>(temsili)</small>`
+    case 'nb-fill':
+      return `<b>${esc(p.name)}</b><br>${Number(p.population ?? 0).toLocaleString('tr-TR')} kişi <small>(temsili)</small> · ${Number(p.buildings ?? 0).toLocaleString('tr-TR')} bina`
+    case 'incidents':
+      return `<b>${esc(p.title)}</b><br>${esc(p.state_tr)} · şiddet ${esc(p.severity)}/4`
+    case 'quakes':
+      return `<b>M${esc(p.magnitude)} · ${esc(p.location)}</b><br>${esc(p.source === 'afad' ? 'AFAD (gerçek)' : 'temsili')}`
+    default: {
+      const v = typeof p.values === 'string' ? JSON.parse(p.values) : p.values ?? {}
+      const st = typeof p.status === 'string' ? JSON.parse(p.status) : p.status
+      const main = v.pm10 != null ? `PM10 ${Math.round(v.pm10)} µg/m³` : v.delay != null ? `Gecikme ${Math.round(v.delay)} sn` : v.flow != null ? `Debi ${Math.round(v.flow)} m³/sa` : v.level_pct != null ? `Doluluk %${Math.round(v.level_pct)}` : ''
+      return `<b>${esc(p.name)}</b><br>${esc(main)} ${st ? `· ${esc(st.label)}` : ''}`
+    }
+  }
+}
