@@ -20,7 +20,7 @@ import Decision from './panels/Decision'
 import Mgmt from './panels/Mgmt'
 
 const VIEWS = [
-  ['command', 'Komuta', '◎'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'],
+  ['command', 'Komuta', '◎'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'], ['tenders', 'İhale takibi', '📑'],
   ['water', 'Su', '💧'], ['mobility', 'Hava ve trafik', '🚦'], ['transit', 'Ulaşım', '🚌'], ['infra', 'Altyapı', '⚡'], ['ops', 'Kent işletmesi', '🏗'],
   ['emergency', 'Deprem ve acil', '🚒'], ['complaints', 'İhbar ve şikâyet', '☎'], ['field', 'Saha ekipleri', '📱'],
   ['social', 'Nüfus ve sosyal', '👥'], ['media', 'Medya takibi', '📰'],
@@ -84,7 +84,7 @@ export default function App() {
     if (view === 'infra') setLayers(l => ({ ...l, infra: true, works: true, poi: false, complaints: false }))
     if (view === 'ops') setLayers(l => ({ ...l, works: true, poi: false, complaints: false }))
     if (view === 'transit') setLayers(l => ({ ...l, transit: true, vehicles: true, poi: false, complaints: false }))
-    if (view !== 'mgmt') setZoning(null)
+    if (view !== 'mgmt' && view !== 'tenders') setZoning(null)
   }, [view])
   const notify = (m: string) => { setToast(m); setTimeout(() => setToast(null), 4500) }
   const update = (patch: Partial<typeof s>) => { const n = { ...s, ...patch }; setSession(n); setS(n); setSel(null); setQuake(null) }
@@ -150,7 +150,7 @@ export default function App() {
         <h2>{VIEWS.find(v => v[0] === view)![1]} <small>{TENANTS.find(x => x[0] === t)![1]}</small></h2>
         {view === 'command' && <Command tenant={t} kpis={kpis.data} assets={assets} incidents={incidents.data} go={v => setView(v as View)} focus={setFocus} />}
         {view === 'decision' && <Decision tenant={t} go={v => setView(v as View)} />}
-        {view === 'mgmt' && <Mgmt tenant={t} go={v => setView(v as View)} focus={setFocus} onZoning={setZoning} />}
+        {(view === 'mgmt' || view === 'tenders') && <Mgmt initial={view === 'tenders' ? 'tenders' : 'assistant'} tenant={t} go={v => setView(v as View)} focus={setFocus} onZoning={setZoning} />}
         {view === 'transit' && <Transit tenant={t} fleet={fleet} lines={transit?.lines} focus={setFocus} />}
         {view === 'infra' && <Infra tenant={t} nets={nets} setNets={setNets} infra={infra} focus={setFocus} />}
         {view === 'ops' && <Ops tenant={t} fleet={fleet} focus={setFocus} />}

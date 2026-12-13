@@ -42,6 +42,33 @@ CONTRACTS = [  # iş, yüklenici (anonim), bedel M TL, zaman ilerlemesi, fiziki 
     ("Akıllı kavşak sistemi (24 kavşak)", "Yüklenici G", 58, 0.4, 0.42, -6, 0),
     ("Atık su arıtma kapasite artışı", "Yüklenici H", 540, 0.35, 0.29, 12, 0),
 ]
+TENDER_STAGES = ["Planlandı", "İlan edildi", "Teklifler açıldı", "Değerlendirmede", "Kesinleşen karar", "Sözleşme imzalandı"]
+TENDERS = [  # İKN, iş, birim, tür, usul, yaklaşık maliyet M TL, aşama, teklif sayısı, en düşük teklif M TL, ilan, teklif, sözleşme (TEMSİLİ)
+    ("2026/1184", "Kış dönemi yol tuzu alımı (8.000 ton)", "Fen İşleri", "Mal alımı", "Açık ihale", 46, 5, 6, 39.8, "15 Eki", "02 Kas", "20 Kas"),
+    ("2026/1201", "Battalgazi kreş ve gençlik merkezi ek işleri", "Battalgazi Fen İşleri", "Yapım", "Açık ihale", 28, 3, 4, 26.1, "21 Kas", "10 Ara", None),
+    ("2026/1215", "Akıllı durak ve yolcu bilgi ekranı (120 adet)", "Ulaşım Hizmetleri", "Mal alımı", "Açık ihale", 34, 2, 2, 33.9, "25 Kas", "12 Ara", None),
+    ("2026/1222", "Su sayacı yenileme (25.000 adet, MASKİ)", "MASKİ", "Mal alımı", "Açık ihale", 61, 1, None, None, "01 Ara", "24 Ara", None),
+    ("2026/1230", "Asfalt plenti yıllık bakım", "Fen İşleri", "Hizmet alımı", "Pazarlık (21/b)", 12, 4, 3, 9.4, "28 Kas", "08 Ara", None),
+    ("2026/1236", "Kent geneli LED aydınlatma dönüşümü 1. etap", "Fen İşleri", "Yapım", "Açık ihale", 88, 1, None, None, "05 Ara", "06 Oca", None),
+    ("2027/0012", "Çöp toplama araçları kiralama (24 araç)", "Temizlik İşleri", "Hizmet alımı", "Açık ihale", 74, 0, None, None, "Oca (plan)", None, None),
+    ("2027/0019", "Deprem sonrası okul güçlendirme projeleri", "Destek Hizmetleri", "Danışmanlık", "Belli istekliler", 18, 0, None, None, "Şub (plan)", None, None),
+]
+
+
+def tender_risks(est: float, bids: int | None, low: float | None, method: str) -> list[str]:
+    """Rekabet ve fiyat riskleri (kural tabanlı; EKAP verisiyle çalışır)."""
+    r = []
+    if bids is not None and bids <= 2:
+        r.append("2 veya daha az teklif: rekabet zayıf")
+    if low and low / est > 0.97:
+        r.append(f"en düşük teklif yaklaşık maliyete çok yakın (%{100 * low / est:.0f})")
+    if low and low / est < 0.6:
+        r.append("aşırı düşük teklif: açıklama istenmeli")
+    if "pazarlık" in method.lower():
+        r.append("pazarlık usulü: gerekçe belgesi kontrol edilmeli")
+    return r
+
+
 PERMIT_FUNNEL = [("Başvuru", 64), ("Ön inceleme", 41), ("Eksik evrak", 23), ("Teknik onay", 37), ("Ruhsat (bu yıl)", 212),
                  ("İskân (bu yıl)", 148)]
 FLEET_SPECS = {"hizmet": ("Hizmet aracı", 26, 180), "zabita": ("Zabıta aracı", 11, 90), "itfaiye": ("İtfaiye aracı", 38, 140),
@@ -74,7 +101,16 @@ def tenders(me: Identity = Ident):
     rows = [{"name": n, "contractor": y, "value_m_tl": b, "time_pct": tp, "physical_pct": pp, "overrun_pct": ov, "isg": isg,
              "spi": round(pp / tp, 2), "score": contract_score(tp, pp, ov, isg)} for n, y, b, tp, pp, ov, isg in CONTRACTS]
     rows.sort(key=lambda r: r["score"])
-    return {"contracts": rows, "total_m_tl": sum(r["value_m_tl"] for r in rows), "behind": sum(r["spi"] < 0.9 for r in rows),
+    pipe = [{"ikn": k, "name": n, "unit": u, "type": t, "method": y, "estimate_m_tl": e, "stage": st, "stage_name": TENDER_STAGES[st],
+             "bids": b, "lowest_m_tl": lo, "announced": a1, "bid_date": a2, "contract_date": a3, "risks": tender_risks(e, b, lo, y)}
+            for k, n, u, t, y, e, st, b, lo, a1, a2, a3 in TENDERS]
+    with_bids = [p for p in pipe if p["bids"] is not None]
+    pipeline = {"stages": TENDER_STAGES, "tenders": pipe, "total_m_tl": sum(p["estimate_m_tl"] for p in pipe),
+                "in_progress": sum(1 <= p["stage"] < 5 for p in pipe), "risky": sum(bool(p["risks"]) for p in pipe),
+                "avg_bids": round(sum(p["bids"] for p in with_bids) / max(1, len(with_bids)), 1),
+                "source": "EKAP (ilan, teklif, sonuç) ve belediyenin ihale birimi kayıtları. İhaleler TEMSİLİ. Sözleşme "
+                          "imzalanan iş yüklenici performans tablosuna geçer."}
+    return {"pipeline": pipeline, "contracts": rows, "total_m_tl": sum(r["value_m_tl"] for r in rows), "behind": sum(r["spi"] < 0.9 for r in rows),
             "overrun_10": sum(r["overrun_pct"] > 10 for r in rows), "isg_total": sum(r["isg"] for r in rows), "mock": True,
             "method": "Puan = 100 × fiziki/zaman − keşif artışı × 0,8 − İSG olayı × 6. Kaynak: EKAP, hakediş, yapı denetim raporları"}
 
@@ -174,6 +210,8 @@ def city_snapshot(me: Identity) -> dict:
         "memnuniyet_en_dusuk": [dict(r) for r in low], "medya_24s": dict(media),
         "butce_uyarilari": [f"{t}: {m}" for s, t, m, _ in BUDGET_RULES if s != "info"],
         "ihale_en_dusuk": [f"{r['name']} ({r['contractor']}) puan {r['score']}" for r in tenders(me)["contracts"][:3]],
+        "ihale_riskleri": [f"{t[0]} {t[1]} ({TENDER_STAGES[t[6]]}): " + "; ".join(tender_risks(t[5], t[7], t[8], t[4]))
+                           for t in TENDERS if tender_risks(t[5], t[7], t[8], t[4])],
         "gelisler": {"bugun_gelen_yolcu": arr["pax_today"], "son_haber": arr["news"][:3]},
         "not": "Sensör, sefer, bütçe ve ihale değerleri TEMSİLİ; binalar ve sınırlar gerçek.",
     }

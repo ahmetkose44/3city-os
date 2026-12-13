@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from app.domain import decision as D
 from app.routers.city import arrivals_at, conflicts, salt_need
-from app.routers.mgmt import contract_score, rule_brief
+from app.routers.mgmt import TENDERS, contract_score, rule_brief, tender_risks
 
 
 def test_priority_parts_sum_to_score():
@@ -78,3 +78,12 @@ def test_contract_score_and_rule_brief():
             "yol": {"acil_tamirat": [], "kazi_cakismasi": []}, "memnuniyet_en_dusuk": [], "butce_uyarilari": ["a", "b"]}
     txt = rule_brief(snap)
     assert "T-1 %30" in txt and "4000 ton" in txt
+
+
+def test_tender_risks():
+    assert tender_risks(34, 2, 33.9, "Açık ihale") == ["2 veya daha az teklif: rekabet zayıf",
+                                                       "en düşük teklif yaklaşık maliyete çok yakın (%100)"]
+    assert tender_risks(46, 6, 39.8, "Açık ihale") == []
+    assert any("aşırı düşük" in r for r in tender_risks(100, 5, 50, "Açık ihale"))
+    assert any("pazarlık" in r for r in tender_risks(12, 3, 9.4, "Pazarlık (21/b)"))
+    assert len(TENDERS) == 8

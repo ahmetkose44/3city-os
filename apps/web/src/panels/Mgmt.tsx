@@ -7,12 +7,13 @@ import { usePoll } from '../hooks'
 import { n0, n1 } from '../format'
 import { Kpi, Mock, Pill, Section, Tabs } from '../ui'
 
-type M = 'budget' | 'tenders' | 'zoning' | 'satisfaction' | 'fleet' | 'assistant'
-const MODS: [M, string][] = [['assistant', 'Başkanlık asistanı'], ['budget', 'Bütçe ve harcama'], ['tenders', 'İhale ve yüklenici'], ['zoning', 'İmar ve yapı'], ['satisfaction', 'Memnuniyet'], ['fleet', 'Filo ve yakıt']]
+export type M = 'budget' | 'tenders' | 'zoning' | 'satisfaction' | 'fleet' | 'assistant'
+const MODS: [M, string][] = [['assistant', 'Başkanlık asistanı'], ['budget', 'Bütçe ve harcama'], ['tenders', 'İhale takibi ve yüklenici'], ['zoning', 'İmar ve yapı'], ['satisfaction', 'Memnuniyet'], ['fleet', 'Filo ve yakıt']]
 const lv = (s: string) => (s === 'crit' ? 'crit' : s === 'warn' ? 'warn' : 'ok')
 
-export default function Mgmt({ tenant, go, focus, onZoning }: { tenant: string; go: (v: string) => void; focus: (c: [number, number]) => void; onZoning: (fc: Any) => void }) {
-  const [m, setM] = useState<M>('assistant')
+export default function Mgmt({ tenant, go, focus, onZoning, initial = 'assistant' }: { tenant: string; go: (v: string) => void; focus: (c: [number, number]) => void; onZoning: (fc: Any) => void; initial?: M }) {
+  const [m, setM] = useState<M>(initial)
+  useEffect(() => setM(initial), [initial])
   return (
     <>
       <Tabs items={MODS} value={m} onChange={v => { setM(v); if (v !== 'zoning') onZoning(null) }} />
@@ -86,15 +87,31 @@ function Budget({ tenant }: { tenant: string }) {
 function Tenders({ tenant }: { tenant: string }) {
   const d = usePoll<Any>('/api/v1/mgmt/tenders', tenant, 0).data
   if (!d) return null
+  const p = d.pipeline
   return (
     <>
+      <div className="kpis">
+        <Kpi label="Takipteki ihale" value={n0(p.tenders.length)} sub={`yaklaşık maliyet ${n0(p.total_m_tl)} M TL`} />
+        <Kpi label="Süreci devam eden" value={n0(p.in_progress)} sub="ilandan karara" />
+        <Kpi label="Riskli işaretli" value={n0(p.risky)} sub="inceleme önerilir" level={p.risky ? 'warn' : undefined} />
+        <Kpi label="Ortalama teklif" value={n1(p.avg_bids)} sub="teklif açılanlarda" />
+      </div>
+      <Section title="İhale süreci takibi" right={<Mock />} note={p.source}>
+        <table className="tbl"><thead><tr><th>İhale</th><th>Usul · tür</th><th>Yaklaşık maliyet</th><th>Aşama</th></tr></thead><tbody>
+          {p.tenders.map((x: Any) => <tr key={x.ikn}><td>{x.name}<small>{x.ikn} · {x.unit} · ilan {x.announced}{x.bid_date ? ` · teklif ${x.bid_date}` : ''}{x.contract_date ? ` · sözleşme ${x.contract_date}` : ''}</small>
+            {x.risks.map((r: string) => <small key={r} className="lv-warn">▲ {r}</small>)}</td>
+            <td>{x.method}<small>{x.type}</small></td>
+            <td>{n0(x.estimate_m_tl)} M TL{x.lowest_m_tl != null && <small>en düşük {n1(x.lowest_m_tl)} M · {x.bids} teklif</small>}</td>
+            <td style={{ minWidth: 110 }}><span className="steps">{p.stages.map((st: string, i: number) => <i key={st} title={st} className={i <= x.stage ? 'on' : ''} />)}</span><small>{x.stage_name}</small></td></tr>)}
+        </tbody></table>
+      </Section>
       <div className="kpis">
         <Kpi label="Devam eden sözleşme" value={n0(d.contracts.length)} sub={`${n0(d.total_m_tl)} M TL`} />
         <Kpi label="Geride kalan" value={n0(d.behind)} sub="fiziki < zaman" level={d.behind ? 'warn' : undefined} />
         <Kpi label="Keşif artışı %10 üstü" value={n0(d.overrun_10)} sub="ek bütçe riski" />
         <Kpi label="İSG olayı" value={n0(d.isg_total)} sub="bu yıl" />
       </div>
-      <Section title="Sözleşmeler (en düşük puan üstte)" right={<Mock />} note={`${d.method}. Yükleniciler anonimleştirildi.`}>
+      <Section title="Sözleşmesi devam eden işler ve yüklenici performansı" right={<Mock />} note={`${d.method}. Yükleniciler anonimleştirildi.`}>
         <table className="tbl"><thead><tr><th>İş</th><th>Bedel</th><th>Süre / iş</th><th>Keşif</th><th>Puan</th></tr></thead><tbody>
           {d.contracts.map((r: Any) => <tr key={r.name}><td>{r.name}<small>{r.contractor}</small></td><td>{n0(r.value_m_tl)} M</td>
             <td style={{ minWidth: 110 }}><small>%{n0(r.time_pct * 100)} süre · %{n0(r.physical_pct * 100)} iş</small>
