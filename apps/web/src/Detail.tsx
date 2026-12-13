@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, blobUrl, type Any } from './api'
 import { LineChart } from './charts'
 import { n0, n1 } from './format'
-import { BUILDING_USE, POI_CATS, RISK } from './MapView'
+import { BUILDING_USE, POI_CATS, RISK, VEHICLE_KINDS } from './MapView'
 import { Mock } from './ui'
 
 const parse = (v: unknown) => (typeof v === 'string' ? (() => { try { return JSON.parse(v) } catch { return v } })() : v)
@@ -93,6 +93,38 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
           <p>Durum: <b>{({ available: 'Müsait', en_route: 'Yolda', on_site: 'Sahada', off_duty: 'Mesai dışı' } as Record<string, string>)[p.status] ?? p.status}</b></p>
           <p>{p.active} aktif iş · son 24 saatte {p.done_24h} çözüm</p>{p.current_job && <p>Şu anki iş: {p.current_job}</p>}</>
       )}
+      {sel.kind === 'vehicle' && (() => {
+        const k = VEHICLE_KINDS.find(v => v[0] === p.kind)
+        const tr = p.kind === 'tram' || p.kind === 'bus'
+        return <><small className="kind" style={{ color: k?.[2] }}>● {k?.[1]} {p.is_mock && <Mock />}</small><h3>{p.name}</h3>
+          <code className="urn">{p.id} · {p.plate}</code>
+          {tr && <p>Hat: <b>{p.line_name}</b></p>}
+          <div className="vals">
+            <div><span>Durum</span><b style={{ fontSize: 14 }}>{p.status}</b><small /></div>
+            <div><span>Hız</span><b>{n0(p.speed_kmh)}</b><small>km/sa</small></div>
+            {tr && <div><span>Doluluk</span><b>%{n0(p.load_pct)}</b><small /></div>}
+            {tr && <div><span>Gecikme</span><b>{n1(p.delay_min)}</b><small>dk</small></div>}
+            {p.kind === 'tuzlama' && <div><span>Kalan tuz</span><b>{n1(p.salt_t)}</b><small>ton</small></div>}
+            <div><span>Bugün</span><b>{n1(p.km_today)}</b><small>km</small></div>
+            {p.fuel_pct != null && <div><span>Yakıt</span><b>%{n0(p.fuel_pct)}</b><small /></div>}
+          </div>
+          {p.next_stop && <p>Sonraki durak: <b>{p.next_stop}</b></p>}
+          <p className="note">Konum 3 saniyede bir yenilenir. Gerçek kurulumda araç takip (GPS/AVL) ve toplu taşımada GTFS-Realtime akışından gelir.</p></>
+      })()}
+      {sel.kind === 'work' && (
+        <><small className="kind">{({ urgent: 'Ani tamirat', planned: 'Planlı yol çalışması', permit: 'AYKOME kazı izni' } as Record<string, string>)[p.kind]} {p.is_mock && <Mock />}</small>
+          <h3>{p.work}</h3><code className="urn">{p.id}</code>
+          <p>{p.road_name} · {p.owner_org}</p><p>{p.starts_on} → {p.ends_on}{p.kind !== 'permit' && <> · ilerleme <b>%{n0(p.progress * 100)}</b></>}</p></>
+      )}
+      {sel.kind === 'transit-line' && (
+        <><small className="kind">Toplu taşıma hattı {p.is_mock ? <Mock /> : '(güzergâh gerçek, OSM)'}</small><h3 style={{ color: p.color }}>{p.name}</h3>
+          <p>{n1(p.km)} km · {p.vehicles} araç · ortalama gecikme {n1(p.avg_delay_min)} dk · doluluk %{n0(p.avg_load_pct)}</p></>
+      )}
+      {sel.kind === 'transit-stop' && <><small className="kind">Durak</small><h3>{p.name || 'Durak'}</h3><p>{p.line_id} hattı</p></>}
+      {(sel.kind === 'infra-point' || sel.kind === 'infra-line') && (
+        <><small className="kind">Altyapı · OpenStreetMap (gerçek)</small><h3>{p.name || 'Adsız tesis'}</h3><code className="urn">{p.kind}</code></>
+      )}
+      {sel.kind === 'zoning' && <><small className="kind">İmar denetimi <Mock /></small><h3>{p.title}</h3><p>Uydu/drone değişim tespiti; saha kontrolü bekliyor.</p></>}
       {sel.kind === 'quake' && (
         <><small className="kind">Deprem · {p.source === 'afad' ? 'AFAD (gerçek)' : <Mock />}</small><h3>M{n1(p.magnitude)} · {p.location}</h3>
           <p>Derinlik {n1(p.depth_km)} km</p></>

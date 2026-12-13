@@ -28,6 +28,8 @@ services:
       GEO_DIR: /data/geo
       AFAD_ENABLED: ${AFAD_ENABLED:-1}
       MOCK_INTERVAL_S: ${MOCK_INTERVAL_S:-30}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}          # başkanlık asistanı (boşsa kural tabanlı özet)
+      FLEET_INTERVAL_S: ${FLEET_INTERVAL_S:-3}
       WATER_UNIT_COST_TL: ${WATER_UNIT_COST_TL:-12}
       VALUE_OF_TIME_TL_H: ${VALUE_OF_TIME_TL_H:-150}
       # ALO 153 / Beyaz Masa entegrasyonu (bkz. docs/entegrasyon/alo153.md). Üretimde uzun rastgele anahtar verin.
@@ -51,6 +53,14 @@ services:
   mock-feed:                                     # TEMSİLİ sensör akışı + AFAD gerçek deprem akışı
     build: ./services/api
     command: ["python", "-m", "app.feeds.mock_feed"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  fleet:                                         # canlı araç konumları: toplu taşıma, zabıta, itfaiye, hizmet, tuzlama (TEMSİLİ)
+    build: ./services/api
+    command: ["python", "-m", "app.feeds.fleet"]
     environment: *apienv
     depends_on:
       seed: { condition: service_completed_successfully }

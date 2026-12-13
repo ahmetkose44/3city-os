@@ -36,3 +36,32 @@ export function Section({ title, right, children, note }: { title: string; right
 export function Mock() {
   return <span className="mock" title="Bu değer temsili (mock) veridir; gerçek sensör bağlandığında değişecek">TEMSİLİ</span>
 }
+
+// Kaydırıcı: bırakınca değer gönderilir (her piksel hareketinde istek atmamak için)
+export function Slider({ label, value, min, max, step = 1, unit = '', onChange }: {
+  label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void
+}) {
+  return (
+    <label className="slider">
+      <span>{label}</span>
+      <input type="range" min={min} max={max} step={step} defaultValue={value} key={value}
+        onPointerUp={e => onChange(Number((e.target as HTMLInputElement).value))}
+        onKeyUp={e => onChange(Number((e.target as HTMLInputElement).value))}
+        onInput={e => { const out = (e.target as HTMLInputElement).nextElementSibling; if (out) out.textContent = `${(e.target as HTMLInputElement).value}${unit}` }} />
+      <b>{value}{unit}</b>
+    </label>
+  )
+}
+
+// Yığılmış yatay çubuk: bileşenlerin toplamı (ör. öncelik puanı, hizmet süresi aşamaları)
+export function Stack({ parts, total, width = 160 }: { parts: { v: number; c: string; t: string }[]; total: number; width?: number }) {
+  return (
+    <span className="stack" style={{ width }}>
+      {parts.map((p, i) => <i key={i} title={p.t} style={{ width: `${(p.v / (total || 1)) * 100}%`, background: p.c }} />)}
+    </span>
+  )
+}
+
+export function Tabs<T extends string>({ items, value, onChange }: { items: [T, string][]; value: T; onChange: (v: T) => void }) {
+  return <div className="seg tabs">{items.map(([k, l]) => <button key={k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{l}</button>)}</div>
+}

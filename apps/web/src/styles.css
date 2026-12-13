@@ -164,3 +164,28 @@ small { color: var(--ink-2); }
 .phone-frame { width: 340px; height: 640px; border-radius: 34px; border: 10px solid #222; background: #000; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 .phone-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
 .poi-legend label { display: flex; align-items: center; gap: 4px; cursor: pointer; } .poi-legend small { color: var(--ink-2); margin-left: auto; } .poi-legend input { margin: 0 4px 0 0; }
+
+/* --- 2. tur: ulaşım, altyapı, kent işletmesi, karar destek, yönetim 360° --- */
+.slider { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 4.5em; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-2); margin: 4px 0; }
+.slider input { width: 100%; accent-color: var(--accent); }
+.slider b { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.stack { display: inline-flex; gap: 2px; height: 11px; vertical-align: middle; }
+.stack i { display: block; height: 11px; border-radius: 3px; min-width: 2px; }
+.seg.tabs { flex-wrap: wrap; gap: 4px; } .seg.tabs button { flex: 1 1 auto; border-radius: 8px !important; }
+.legend-row { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--ink-2); margin: 6px 0; }
+.legend-row i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.legend-row i.dot { border-radius: 50%; }
+.lvl { display: inline-block; width: 100%; height: 8px; background: #222326; border-radius: 4px; position: relative; overflow: hidden; }
+.lvl > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.lvl > em { position: absolute; top: -2px; width: 2px; height: 12px; background: #efefef; }
+.news { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.news li { display: grid; grid-template-columns: 3.2em 1.6em minmax(0, 1fr); gap: 6px; background: var(--panel-2); border-radius: 10px; padding: 8px 10px; font-size: 12px; }
+.news li time { color: var(--ink-2); font-variant-numeric: tabular-nums; } .news li small { display: block; color: var(--ink-2); margin-top: 2px; }
+.answer { white-space: pre-wrap; background: var(--panel-2); border-radius: 10px; padding: 12px; font-size: 13px; line-height: 1.5; }
+.qgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.qgrid button { text-align: left; white-space: normal; font-size: 12px; padding: 8px; height: auto; }
+.svgchart { width: 100%; height: auto; display: block; }
+.lv-warn { color: var(--warning); } .lv-crit { color: var(--critical); } .lv-ok { color: var(--good); }
+@keyframes blink { 0%, 100% { opacity: 1 } 50% { opacity: .25 } }
+i.blink { animation: blink 1.4s infinite; }
+h4.sub { margin: 12px 0 6px; font-size: 12px; color: var(--ink-2); font-weight: 600; }

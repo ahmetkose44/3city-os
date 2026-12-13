@@ -9,7 +9,7 @@ import type { Any, FC } from './api'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social'
-export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean }
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean }
 
 export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
@@ -18,7 +18,22 @@ export type Overlays = {
   focus?: [number, number] | null
   complaints?: FC; teams?: FC; poi?: FC
   nbValues?: Record<string, number> | null   // sosyal göstergeler: mahalle başına değer (renklendirme)
+  vehicles?: FC; transitLines?: FC; transitStops?: FC; infra?: FC; works?: FC; zoning?: FC
 }
+
+// Canlı araçlar: her tür ayrı renkte yanıp sönen ışık (Ahmet Bey, 2026-12-13)
+export const VEHICLE_KINDS: [string, string, string][] = [
+  ['tram', 'Trambüs', '#00a888'], ['bus', 'Otobüs', '#2fd07a'], ['zabita', 'Zabıta', '#257de0'],
+  ['itfaiye', 'İtfaiye', '#ec4647'], ['hizmet', 'Belediye hizmet', '#f2a600'], ['tuzlama', 'Tuzlama', '#f4f4f4'],
+]
+// Altyapı şebekeleri. Elektrik ve iletişim OSM'den gerçek; su, kanalizasyon, doğalgaz ve fiber kurum verisi gelene kadar
+// yol sınıfına göre şematik (yol ekseninden kaydırılarak çizilir).
+export const NETWORKS: [string, string, string, string[] | null, number][] = [
+  ['elek', 'Elektrik (gerçek, OSM)', '#ec4647', null, 0], ['su', 'İçme suyu ana hat (şematik)', '#3a9fd8', ['trunk', 'primary', 'secondary'], -3],
+  ['kanal', 'Kanalizasyon (şematik)', '#a07852', ['primary', 'secondary', 'tertiary'], 3], ['gaz', 'Doğalgaz (şematik)', '#f2a600', ['primary', 'secondary', 'tertiary'], -6],
+  ['fiber', 'Fiber internet (şematik)', '#8a6fe0', ['primary', 'secondary'], 6], ['ilet', 'İletişim kuleleri (gerçek, OSM)', '#00a888', null, 0],
+]
+const WORK_COLORS: Any = ['match', ['get', 'kind'], 'urgent', '#dc3c3d', 'planned', '#fbb315', 'permit', '#9887ef', '#999']
 
 // Kurum renk kodu (Ahmet Bey, 2026-12-13): okul, sağlık, emniyet, kamu, valilik, belediye, park, ibadethane
 export const POI_CATS: [string, string, string][] = [
@@ -73,8 +88,8 @@ function circlePoly(lon: number, lat: number, km: number, n = 64) {
 
 const EMPTY: FC = { type: 'FeatureCollection', features: [] }
 
-export default function MapView({ overlays, layers, buildingMode, choro, onSelect, tenantDistrict, poiFilter }: {
-  overlays: Overlays; layers: Layers; buildingMode: BuildingMode; choro: ChoroMode; poiFilter: string[]
+export default function MapView({ overlays, layers, buildingMode, choro, onSelect, tenantDistrict, poiFilter, infraNets = [] }: {
+  overlays: Overlays; layers: Layers; buildingMode: BuildingMode; choro: ChoroMode; poiFilter: string[]; infraNets?: string[]
   onSelect: (f: { kind: string; props: Any; lngLat: [number, number] } | null) => void
   tenantDistrict: string | null
 }) {
@@ -114,12 +129,13 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       },
     })
     map.current = m
+    ;(window as Any).__3cmap = m // test ve hata ayıklama için
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi'].forEach(gj)
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning'].forEach(gj)
 
       // Başlangıçta da durum (feature-state) okuyan ifade: sabit renkten bu ifadeye sonradan geçmek MapLibre'de hata veriyor
       m.addLayer({ id: 'nb-choro', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': choroPaint('social'), 'fill-opacity': 0 } })
@@ -160,10 +176,37 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.addLayer({ id: 'poi-labels', type: 'symbol', source: 'poi', minzoom: 15.5, layout: {
         'text-field': ['coalesce', ['get', 'name'], ''], 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
         paint: { 'text-color': ['match', ['get', 'category'], ...POI_CATS.flatMap(c => [c[0], c[2]]), '#ccc'] as Any, 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.4 } })
+      // Altyapı: şematik şebekeler (yol katmanından), gerçek enerji hatları ve tesisler
+      NETWORKS.filter(n => n[3]).forEach(([k, , color, classes, off]) => m.addLayer({ id: `net-${k}`, type: 'line', source: 'roads', 'source-layer': 'roads', minzoom: 11,
+        filter: ['in', ['get', 'class'], ['literal', classes]], layout: { visibility: 'none', 'line-cap': 'round' },
+        paint: { 'line-color': color, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 16, 2.6], 'line-offset': ['interpolate', ['linear'], ['zoom'], 11, off * 0.3, 16, off], 'line-dasharray': k === 'kanal' ? [2, 1.5] : [1, 0] } }))
+      m.addLayer({ id: 'infra-lines', type: 'line', source: 'infra', filter: ['==', ['geometry-type'], 'LineString'], layout: { visibility: 'none' },
+        paint: { 'line-color': ['match', ['get', 'kind'], 'pl', '#ec4647', 'pi', '#f2a600', '#999'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 16, 3], 'line-opacity': 0.9 } })
+      m.addLayer({ id: 'infra-points', type: 'circle', source: 'infra', filter: ['all', ['==', ['geometry-type'], 'Point'], ['!=', ['get', 'kind'], 'pt']], layout: { visibility: 'none' },
+        paint: { 'circle-radius': ['match', ['get', 'kind'], ['ss', 'pp', 'dam'], 7, 5], 'circle-color': ['match', ['get', 'kind'], 'ss', '#ff8a80', 'pp', '#ff5252', 'gen', '#ffd54f', 'ct', '#00a888', 'dam', '#3a9fd8', 'rs', '#9a9aa8', 'bs', '#2fd07a', 'sig', '#fbb315', '#ccc'],
+          'circle-stroke-color': '#0b0b0b', 'circle-stroke-width': 1.5 } })
+      m.addLayer({ id: 'infra-towers', type: 'circle', source: 'infra', minzoom: 13.5, filter: ['==', ['get', 'kind'], 'pt'], layout: { visibility: 'none' },
+        paint: { 'circle-radius': 2, 'circle-color': '#ec4647' } })
+      // Toplu taşıma hatları ve durakları
+      m.addLayer({ id: 'transit-lines', type: 'line', source: 'transit-lines', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'mode'], 'tram', 2.5, 1.4], 16, ['match', ['get', 'mode'], 'tram', 6, 3.5]], 'line-opacity': 0.75 } })
+      m.addLayer({ id: 'transit-stops', type: 'circle', source: 'transit-stops', minzoom: 13, paint: { 'circle-radius': 3.5, 'circle-color': '#0b0b0b', 'circle-stroke-color': '#efefef', 'circle-stroke-width': 1.5 } })
+      // Yol bakım-onarım, AYKOME kazı izinleri, kaçak yapı şüpheleri
+      m.addLayer({ id: 'works', type: 'circle', source: 'works', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 10], 'circle-color': WORK_COLORS, 'circle-stroke-color': '#0b0b0b', 'circle-stroke-width': 2 } })
+      m.addLayer({ id: 'zoning', type: 'circle', source: 'zoning', paint: { 'circle-radius': 9, 'circle-color': 'rgba(220,60,61,0.25)', 'circle-stroke-color': '#dc3c3d', 'circle-stroke-width': 2.5 } })
       m.addLayer({ id: 'incidents-halo', type: 'circle', source: 'incidents', paint: { 'circle-radius': 14, 'circle-color': C.critical, 'circle-opacity': 0.25, 'circle-stroke-width': 0 } })
       m.addLayer({ id: 'incidents', type: 'circle', source: 'incidents', paint: {
         'circle-radius': 8, 'circle-color': ['match', ['get', 'type'], 'fire', C.critical, 'pipe_burst', C.s1, 'traffic', C.warning, 'air', C.s3, C.serious],
         'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } })
+      // Canlı araçlar: hale yanıp söner, çekirdek her zaman görünür
+      m.addLayer({ id: 'vehicles-halo', type: 'circle', source: 'vehicles', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 9, 16, 20], 'circle-blur': 0.5,
+        'circle-color': ['match', ['get', 'kind'], ...VEHICLE_KINDS.flatMap(v => [v[0], v[2]]), '#fff'] as Any,
+        'circle-opacity': ['match', ['get', 'kind'], 'itfaiye', 0.5, 0.5] } })
+      m.addLayer({ id: 'vehicles', type: 'circle', source: 'vehicles', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8],
+        'circle-color': ['match', ['get', 'kind'], ...VEHICLE_KINDS.flatMap(v => [v[0], v[2]]), '#fff'] as Any,
+        'circle-stroke-color': '#0b0b0b', 'circle-stroke-width': 1 } })
       m.addLayer({ id: 'nb-labels', type: 'symbol', source: 'neighborhoods', minzoom: 13.5, layout: {
         'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-padding': 6 },
         paint: { 'text-color': '#c9d2e6', 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.5 } })
@@ -174,7 +217,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
       hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
       let hoveredNb: string | number | undefined
-      const interactive = ['incidents', 'teams', 'complaints', 'assets', 'quakes', 'poi', 'buildings-3d', 'nb-fill']
+      const interactive = ['vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
         m.getCanvas().style.cursor = f ? 'pointer' : ''
@@ -203,6 +246,11 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
         m.setPaintProperty('incidents-halo', 'circle-radius', 10 + k * 22)
         m.setPaintProperty('incidents-halo', 'circle-opacity', 0.45 * (1 - k))
       }
+      if (m.getLayer('vehicles-halo')) {
+        // Tür başına farklı yanıp sönme fazı: itfaiye hızlı, diğerleri yavaş
+        const ph = (ms: number, off = 0) => 0.1 + 0.85 * Math.max(0, Math.sin(((t + off) % ms) / ms * Math.PI * 2))
+        m.setPaintProperty('vehicles-halo', 'circle-opacity', ['match', ['get', 'kind'], 'itfaiye', ph(700), 'zabita', ph(900, 300), 'tuzlama', ph(1500, 500), 'hizmet', ph(1700, 200), ph(2200)])
+      }
       raf = requestAnimationFrame(pulse)
     }
     raf = requestAnimationFrame(pulse)
@@ -222,6 +270,12 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     set('complaints', overlays.complaints)
     set('teams', overlays.teams)
     set('poi', overlays.poi)
+    set('vehicles', overlays.vehicles)
+    set('transit-lines', overlays.transitLines)
+    set('transit-stops', overlays.transitStops)
+    set('infra', overlays.infra)
+    set('works', overlays.works)
+    set('zoning', overlays.zoning)
     const cov = overlays.coverage
     set('coverage', cov && { type: 'FeatureCollection', features: cov.stations.map(s => ({ type: 'Feature', properties: { name: s.name }, geometry: circlePoly(s.lon, s.lat, s.radius_km) })) })
     set('newstation', cov?.recommended && { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: circlePoly(cov.recommended.lon, cov.recommended.lat, cov.stations[0]?.radius_km ?? 3.3) }] })
@@ -256,7 +310,19 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     vis('teams', layers.teams)
     ;['poi', 'poi-labels'].forEach(l => { vis(l, layers.poi); if (m.getLayer(l)) m.setFilter(l, ['in', ['get', 'category'], ['literal', poiFilter]]) })
     ;['coverage-fill', 'coverage-line', 'newstation-line'].forEach(l => vis(l, layers.coverage))
-  }, [ready, buildingMode, choro, layers, poiFilter])
+    ;['vehicles', 'vehicles-halo'].forEach(l => vis(l, layers.vehicles))
+    ;['transit-lines', 'transit-stops'].forEach(l => vis(l, layers.transit))
+    vis('works', layers.works)
+    vis('zoning', layers.works)
+    NETWORKS.filter(n => n[3]).forEach(([k]) => vis(`net-${k}`, layers.infra && infraNets.includes(k)))
+    vis('infra-lines', layers.infra && infraNets.includes('elek'))
+    vis('infra-towers', layers.infra && infraNets.includes('elek'))
+    if (m.getLayer('infra-points')) {
+      vis('infra-points', layers.infra)
+      const kinds = [...(infraNets.includes('elek') ? ['ss', 'pp', 'gen'] : []), ...(infraNets.includes('ilet') ? ['ct'] : []), ...(infraNets.includes('su') ? ['dam'] : []), 'rs', 'bs']
+      m.setFilter('infra-points', ['all', ['==', ['geometry-type'], 'Point'], ['in', ['get', 'kind'], ['literal', kinds]]])
+    }
+  }, [ready, buildingMode, choro, layers, poiFilter, infraNets])
 
   // Kiracı değişince ilçeye uç
   useEffect(() => {
@@ -306,6 +372,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
 function esc(s: unknown) {
   return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 }
+const INFRA_TR: Record<string, string> = { pl: 'Enerji nakil hattı', pt: 'Direk', ss: 'Trafo merkezi', pp: 'Santral', gen: 'Üretim tesisi', ct: 'İletişim kulesi', pi: 'Boru hattı', dam: 'Baraj', rs: 'Raylı sistem istasyonu', bs: 'Otogar', sig: 'Trafik sinyali' }
 const USE_TR = Object.fromEntries(BUILDING_USE.map(b => [b[0], b[1]]))
 function tooltipHtml(f: MapGeoJSONFeature) {
   const p = f.properties as Any
@@ -320,6 +387,23 @@ function tooltipHtml(f: MapGeoJSONFeature) {
       return `<b>${esc(p.id)} · ${esc(p.category_tr ?? p.category)}</b><br>${esc(p.description)}<br><small>${esc(p.status)}${p.team ? ' · ' + esc(p.team) : ''}</small>`
     case 'teams':
       return `<b>${esc(p.name)}</b><br>${esc({ available: 'Müsait', en_route: 'Yolda', on_site: 'Sahada' }[p.status as string] ?? p.status)} · ${esc(p.active)} aktif iş${p.current_job ? '<br><small>' + esc(p.current_job) + '</small>' : ''}`
+    case 'vehicles': {
+      const k = VEHICLE_KINDS.find(v => v[0] === p.kind)
+      const tr = p.kind === 'tram' || p.kind === 'bus'
+      return `<b style="color:${k?.[2]}">● ${esc(p.name)}</b><br>${esc(tr ? p.line_name : k?.[1])} · ${esc(p.status)} · ${esc(p.speed_kmh)} km/sa`
+        + (tr ? `<br><small>doluluk %${esc(p.load_pct)} · ${Number(p.delay_min) > 0.5 ? esc(p.delay_min) + ' dk gecikme' : 'zamanında'}${p.next_stop ? ' · sonraki durak ' + esc(p.next_stop) : ''}</small>` : '')
+        + (p.kind === 'tuzlama' ? `<br><small>kalan tuz ${esc(p.salt_t)} t · bugün ${esc(p.km_today)} km</small>` : '')
+    }
+    case 'transit-lines':
+      return `<b style="color:${esc(p.color)}">${esc(p.name)}</b><br>${esc(p.km)} km · ${esc(p.vehicles)} araç${p.avg_delay_min != null ? ' · ort. gecikme ' + esc(p.avg_delay_min) + ' dk' : ''}${p.is_mock ? ' <small>(temsili hat)</small>' : ''}`
+    case 'transit-stops':
+      return `<b>${esc(p.name || 'Durak')}</b><br><small>${esc(p.line_id)} hattı</small>`
+    case 'works':
+      return `<b>${esc(p.work)}</b><br>${esc(p.road_name)} · ${esc(p.owner_org)}<br><small>${esc({ urgent: 'Ani tamirat', planned: 'Planlı çalışma', permit: 'AYKOME kazı izni' }[p.kind as string])}${p.kind === 'planned' ? ' · %' + Math.round(p.progress * 100) : ''}</small>`
+    case 'zoning':
+      return `<b>${esc(p.title)}</b><br><small>kaçak yapı şüphesi · saha kontrolü bekliyor (temsili)</small>`
+    case 'infra-points': case 'infra-lines':
+      return `<b>${esc(INFRA_TR[p.kind] ?? p.kind)}</b>${p.name ? '<br>' + esc(p.name) : ''}<br><small>OpenStreetMap (gerçek)</small>`
     case 'quakes':
       return `<b>M${esc(p.magnitude)} · ${esc(p.location)}</b><br>${esc(p.source === 'afad' ? 'AFAD (gerçek)' : 'temsili')}`
     default: {

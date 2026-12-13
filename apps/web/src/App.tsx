@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getSession, setSession, type Any, type FC } from './api'
 import Detail from './Detail'
 import { useEventStream, usePoll } from './hooks'
-import MapView, { BUILDING_USE, POI_CATS, RISK, type BuildingMode, type ChoroMode, type Layers } from './MapView'
+import MapView, { BUILDING_USE, POI_CATS, RISK, VEHICLE_KINDS, type BuildingMode, type ChoroMode, type Layers } from './MapView'
 import Alerts from './panels/Alerts'
 import Approvals from './panels/Approvals'
 import Command, { useKpis } from './panels/Command'
@@ -13,9 +13,15 @@ import Field from './panels/Field'
 import Social from './panels/Social'
 import Mobility from './panels/Mobility'
 import Water from './panels/Water'
+import Transit from './panels/Transit'
+import Infra from './panels/Infra'
+import Ops from './panels/Ops'
+import Decision from './panels/Decision'
+import Mgmt from './panels/Mgmt'
 
 const VIEWS = [
-  ['command', 'Komuta', '◎'], ['water', 'Su', '💧'], ['mobility', 'Hava ve trafik', '🚦'],
+  ['command', 'Komuta', '◎'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'],
+  ['water', 'Su', '💧'], ['mobility', 'Hava ve trafik', '🚦'], ['transit', 'Ulaşım', '🚌'], ['infra', 'Altyapı', '⚡'], ['ops', 'Kent işletmesi', '🏗'],
   ['emergency', 'Deprem ve acil', '🚒'], ['complaints', 'İhbar ve şikâyet', '☎'], ['field', 'Saha ekipleri', '📱'],
   ['social', 'Nüfus ve sosyal', '👥'], ['media', 'Medya takibi', '📰'],
   ['alerts', 'Vatandaş uyarıları', '📣'], ['approvals', 'Onay ve denetim', '✔'],
@@ -28,7 +34,9 @@ const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğu
 export default function App() {
   const [s, setS] = useState(getSession())
   const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
-  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true })
+  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false })
+  const [nets, setNets] = useState<string[]>(['elek', 'su', 'kanal', 'gaz', 'fiber', 'ilet'])
+  const [zoning, setZoning] = useState<FC | null>(null)
   const [poiOn, setPoiOn] = useState<string[]>(POI_CATS.map(c => c[0]))
   const [nbValues, setNbValues] = useState<Record<string, number> | null>(null)
   const [bMode, setBMode] = useState<BuildingMode>('use')
@@ -50,6 +58,11 @@ export default function App() {
   const complaints = usePoll<Any>('/api/v1/complaints', t, 15000)
   const teams = usePoll<FC>('/api/v1/complaints/teams', t, 15000)
   const poi = usePoll<FC>('/api/v1/geo/poi', 'all', 0).data
+  // Canlı araçlar (3 sn), toplu taşıma hatları; altyapı ve yol çalışmaları yalnız açıkken
+  const fleet = usePoll<Any>(layers.vehicles || view === 'transit' || view === 'ops' ? '/api/v1/city/fleet' : null, t, 3000).data
+  const transit = usePoll<Any>('/api/v1/city/transit', t, 30000).data
+  const infra = usePoll<Any>(layers.infra || view === 'infra' ? '/api/v1/city/infra' : null, 'all', 0).data
+  const ops = usePoll<Any>(layers.works ? '/api/v1/city/ops' : null, t, 20000).data
   // ALO 153 ve diğer kanallardan gelen kayıt, veritabanına yazıldığı an panoya düşer (SSE); 15 sn'lik yenileme yedektir.
   const refreshTimer = useRef<number | undefined>(undefined)
   const complaintsLive = useEventStream(`/api/v1/complaints/stream?tenant=${t}`, 'complaint', ev => {
@@ -66,6 +79,13 @@ export default function App() {
   }, [])
   useEffect(() => { const i = setInterval(() => setClock(new Date()), 1000); return () => clearInterval(i) }, [])
   useEffect(() => { if (view === 'emergency') setLayers(l => ({ ...l, coverage: true })) }, [view])
+  useEffect(() => {
+    // Bu ekranlarda kurum noktaları ve ihbarlar araçları ve şebekeleri örtmesin (katman panelinden geri açılabilir)
+    if (view === 'infra') setLayers(l => ({ ...l, infra: true, works: true, poi: false, complaints: false }))
+    if (view === 'ops') setLayers(l => ({ ...l, works: true, poi: false, complaints: false }))
+    if (view === 'transit') setLayers(l => ({ ...l, transit: true, vehicles: true, poi: false, complaints: false }))
+    if (view !== 'mgmt') setZoning(null)
+  }, [view])
   const notify = (m: string) => { setToast(m); setTimeout(() => setToast(null), 4500) }
   const update = (patch: Partial<typeof s>) => { const n = { ...s, ...patch }; setSession(n); setS(n); setSel(null); setQuake(null) }
   const onQuake = (r: Any) => { setQuake(r); setChoro('quake') }
@@ -75,7 +95,9 @@ export default function App() {
     incidents: incidents.data ?? undefined, quakes: quakes ?? undefined,
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
     quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: poi ?? undefined, nbValues,
-  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues])
+    vehicles: fleet ?? undefined, transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined,
+    works: ops && { type: 'FeatureCollection', features: [...ops.works.urgent, ...ops.works.planned, ...ops.works.permits].map((w: Any) => ({ type: 'Feature', id: w.id, properties: w, geometry: { type: 'Point', coordinates: [w.lon, w.lat] } })) } as FC,
+  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning])
 
   return (
     <div className="app">
@@ -103,12 +125,13 @@ export default function App() {
 
       <main className="stage">
         <MapView overlays={overlays} layers={layers} buildingMode={bMode} choro={choro} poiFilter={poiOn}
-          onSelect={f => setSel(f)} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
+          onSelect={f => setSel(f)} infraNets={nets} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
         <div className="layers card">
           <h4>Katmanlar</h4>
-          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
+          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları'], ['infra', 'Altyapı şebekeleri'], ['works', 'Yol çalışmaları ve kazılar'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
             <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{label}</label>
           ))}
+          {layers.vehicles && <ul className="legend-list">{VEHICLE_KINDS.map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul>}
           {layers.poi && <ul className="legend-list poi-legend">{POI_CATS.map(([k, l, c]) => (
             <li key={k}><label><input type="checkbox" checked={poiOn.includes(k)} onChange={e => setPoiOn(e.target.checked ? [...poiOn, k] : poiOn.filter(x => x !== k))} /><i style={{ background: c, borderRadius: '50%' }} />{l} <small>{poi ? poi.features.filter(f => f.properties.category === k).length : ''}</small></label></li>
           ))}</ul>}
@@ -126,6 +149,11 @@ export default function App() {
       <aside className="panel">
         <h2>{VIEWS.find(v => v[0] === view)![1]} <small>{TENANTS.find(x => x[0] === t)![1]}</small></h2>
         {view === 'command' && <Command tenant={t} kpis={kpis.data} assets={assets} incidents={incidents.data} go={v => setView(v as View)} focus={setFocus} />}
+        {view === 'decision' && <Decision tenant={t} go={v => setView(v as View)} />}
+        {view === 'mgmt' && <Mgmt tenant={t} go={v => setView(v as View)} focus={setFocus} onZoning={setZoning} />}
+        {view === 'transit' && <Transit tenant={t} fleet={fleet} lines={transit?.lines} focus={setFocus} />}
+        {view === 'infra' && <Infra tenant={t} nets={nets} setNets={setNets} infra={infra} focus={setFocus} />}
+        {view === 'ops' && <Ops tenant={t} fleet={fleet} focus={setFocus} />}
         {view === 'water' && <Water tenant={t} focus={setFocus} notify={notify} />}
         {view === 'mobility' && <Mobility tenant={t} notify={notify} />}
         {view === 'emergency' && <Emergency tenant={t} incidents={incidents.data} reloadIncidents={incidents.reload} quakes={quakes} coverage={coverage} onQuake={onQuake} focus={setFocus} notify={notify} />}

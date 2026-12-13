@@ -353,6 +353,90 @@ def seed_social(cur):
                          x + (r("x") - 0.5) * 0.004, y + (r("y") - 0.5) * 0.003))
 
 
+def road_point(cur, road: str, frac: float):
+    """Gerçek yol üzerinde bir nokta: aynı adlı yol parçalarından birinin ortası."""
+    cur.execute("""SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_LineInterpolatePoint(ST_GeometryN(ST_Multi(geom),1), 0.5) AS p
+                   FROM road WHERE name=%s ORDER BY id OFFSET floor(%s * (SELECT count(*) FROM road WHERE name=%s)) LIMIT 1) q""",
+                (road, frac, road))
+    return cur.fetchone()
+
+
+# Kazı izinleri (AYKOME) ve planlı yol çalışmaları: kurum, iş, cadde, başlangıç ve bitiş günü (bugünden), ilerleme
+WORKS = [
+    ("AYK-118", "malatya-bb", "permit", "Fen İşleri (Büyükşehir)", "Asfalt yenileme", "İnönü Caddesi", 4, 9, 0),
+    ("AYK-121", "malatya-bb", "permit", "Doğalgaz dağıtım şirketi", "Polietilen hat yenileme", "İnönü Caddesi", 26, 40, 0),
+    ("AYK-124", "malatya-bb", "permit", "MASKİ", "İçme suyu ana hat değişimi", "Kışla Caddesi", 12, 30, 0),
+    ("AYK-125", "malatya-bb", "permit", "İnternet altyapı operatörü", "Fiber kanal döşeme", "Kışla Caddesi", 18, 24, 0),
+    ("AYK-130", "malatya-bb", "permit", "Fırat EDAŞ", "Yer altı kablo bakımı", "Turgut Özal Bulvarı", 2, 5, 0),
+    ("AYK-133", "yesilyurt", "permit", "Yeşilyurt Belediyesi", "Kaldırım düzenleme", "Recai Kutan Caddesi", 7, 15, 0),
+    ("YB-201", "malatya-bb", "planned", "Fen İşleri (Büyükşehir)", "Sıcak asfalt serimi", "Turgut Özal Bulvarı", -6, 3, 0.68),
+    ("YB-204", "battalgazi", "planned", "Battalgazi Fen İşleri", "Parke taşı yenileme", "Akpınar Caddesi", -10, 6, 0.55),
+    ("YB-207", "yesilyurt", "planned", "Yeşilyurt Fen İşleri", "Bordür ve kaldırım onarımı", "Fuar Caddesi", -3, 8, 0.2),
+    ("YB-209", "malatya-bb", "planned", "Fen İşleri (Büyükşehir)", "Soğuk asfaltla çukur yaması (kış)", "Sivas Caddesi", -1, 2, 0.4),
+    ("ACL-31", "malatya-bb", "urgent", "MASKİ", "Boru patlağı, yol kazısı", "Kışla Caddesi", 0, 1, 0.3),
+    ("ACL-32", "malatya-bb", "urgent", "Fen İşleri (Büyükşehir)", "Yol çökmesi, şerit kapalı", "Recai Kutan Caddesi", 0, 2, 0.1),
+    ("ACL-33", "battalgazi", "urgent", "Battalgazi Fen İşleri", "Rögar kapağı çökmesi", "Akpınar Caddesi", 0, 1, 0.6),
+]
+
+FLEET = [  # tür, kiracı, sayı, ad öneki
+    ("zabita", "malatya-bb", 4, "Büyükşehir Zabıta"), ("zabita", "battalgazi", 3, "Battalgazi Zabıta"),
+    ("zabita", "yesilyurt", 3, "Yeşilyurt Zabıta"), ("itfaiye", "malatya-bb", 8, "İtfaiye"),
+    ("hizmet", "malatya-bb", 4, "Büyükşehir Fen İşleri"), ("hizmet", "battalgazi", 4, "Battalgazi Temizlik"),
+    ("hizmet", "yesilyurt", 4, "Yeşilyurt Temizlik"), ("tuzlama", "malatya-bb", 8, "Büyükşehir Tuzlama"),
+    ("tuzlama", "battalgazi", 3, "Battalgazi Tuzlama"), ("tuzlama", "yesilyurt", 3, "Yeşilyurt Tuzlama"),
+]
+
+
+def seed_city_ops(cur):
+    cur.execute("SELECT count(*) FROM infra_feature")
+    if cur.fetchone()[0]:
+        return
+    print("Altyapı (OSM: enerji hatları, trafo, santral, kule)...")
+    for f in load_json("infra.geojson")["features"]:
+        cur.execute("INSERT INTO infra_feature (kind, name, geom) VALUES (%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326))",
+                    (f["properties"]["k"], f["properties"].get("n") or None, json.dumps(f["geometry"])))
+    print("Toplu taşıma hatları ve durakları...")
+    for ln in load_json("transit.json"):
+        wkt = "LINESTRING(" + ",".join(f"{x} {y}" for x, y in ln["c"]) + ")"
+        cur.execute("INSERT INTO transit_line VALUES (%s,%s,%s,%s,%s,%s,%s, ST_GeomFromText(%s,4326))",
+                    (ln["id"], ln["n"], ln["t"], ln["col"], ln["km"], ln["veh"], ln["t"] != "tram", wkt))
+        for i, st in enumerate(x for x in ln["s"] if x[4]):
+            cur.execute("INSERT INTO transit_stop VALUES (%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s,%s),4326))",
+                        (ln["id"], i, st[3] or None, st[0], st[1], st[2]))
+        for v in range(ln["veh"]):
+            cur.execute("""INSERT INTO vehicle (id, tenant_id, kind, name, plate, line_id, status, fuel_pct, geom)
+                           VALUES (%s,'malatya-bb',%s,%s,%s,%s,'seferde',%s, ST_SetSRID(ST_MakePoint(%s,%s),4326))""",
+                        (f"{'TB' if ln['t'] == 'tram' else 'OT'}-{ln['id']}-{v + 1}", ln["t"],
+                         f"{'Trambüs' if ln['t'] == 'tram' else 'Otobüs'} {ln['id']} / {v + 1}", f"44 M {1000 + len(ln['id']) * 100 + v}",
+                         ln["id"], 40 + stable_rand(ln["id"] + str(v)) * 55, ln["c"][0][0], ln["c"][0][1]))
+    print("Araç filosu (TEMSİLİ)...")
+    cur.execute("SELECT ST_X(ST_Centroid(ST_Collect(geom))), ST_Y(ST_Centroid(ST_Collect(geom))) FROM district")
+    cx, cy = cur.fetchone()
+    for kind, tenant, n, prefix in FLEET:
+        for i in range(n):
+            vid = f"{kind[:3].upper()}-{tenant[:2].upper()}-{i + 1}"
+            cur.execute("""INSERT INTO vehicle (id, tenant_id, kind, name, plate, status, fuel_pct, salt_t, geom)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s,%s),4326))""",
+                        (vid, tenant, kind, f"{prefix} {i + 1}", f"44 {kind[0].upper()}B {200 + i}", "garajda",
+                         35 + stable_rand(vid) * 60, (6 + stable_rand(vid + "s") * 6) if kind == "tuzlama" else None, cx, cy))
+    print("Kent işletmesi: tuz, asfalt, yol çalışmaları (TEMSİLİ)...")
+    for did, tenant, name, stock, cap, road in [("TZ-BB", "malatya-bb", "Büyükşehir tuz deposu (Yazıhan yolu)", 3800, 6000, "Turgut Özal Bulvarı"),
+                                                ("TZ-BG", "battalgazi", "Battalgazi tuz deposu", 640, 1200, "Akpınar Caddesi"),
+                                                ("TZ-YS", "yesilyurt", "Yeşilyurt tuz deposu", 520, 1000, "Fuar Caddesi")]:
+        x, y = road_point(cur, road, 0.1)
+        cur.execute("INSERT INTO salt_depot VALUES (%s,%s,%s,%s,%s,true, ST_SetSRID(ST_MakePoint(%s,%s),4326))",
+                    (did, tenant, name, stock, cap, x, y))
+    x, y = road_point(cur, "Turgut Özal Bulvarı", 0.9)
+    cur.execute("INSERT INTO asphalt_plant VALUES ('AP-1','malatya-bb','Büyükşehir asfalt plenti',160,420,9800,180,0,true,"
+                "ST_SetSRID(ST_MakePoint(%s,%s),4326))", (x, y))
+    for wid, tenant, kind, org, work, road, a, b, prog in WORKS:
+        x, y = road_point(cur, road, stable_rand(wid))
+        cur.execute("""INSERT INTO road_work (id, tenant_id, kind, owner_org, work, road_name, starts_on, ends_on, progress, geom,
+                       created_at) VALUES (%s,%s,%s,%s,%s,%s, current_date + %s, current_date + %s, %s,
+                       ST_SetSRID(ST_MakePoint(%s,%s),4326), now() - make_interval(mins => %s))""",
+                    (wid, tenant, kind, org, work, road, a, b, prog, x, y, int(stable_rand(wid + "m") * 110)))
+
+
 def reset_mock(cur):
     cur.execute("DELETE FROM complaint_photo")
     cur.execute("DELETE FROM citizen_notice")
@@ -378,6 +462,7 @@ def main():
             seed_mock(cur)
             seed_teams(cur)
             seed_social(cur)
+            seed_city_ops(cur)
         conn.commit()
     print("Seed tamamlandı.")
 
