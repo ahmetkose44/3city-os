@@ -30,6 +30,10 @@ services:
       MOCK_INTERVAL_S: ${MOCK_INTERVAL_S:-30}
       WATER_UNIT_COST_TL: ${WATER_UNIT_COST_TL:-12}
       VALUE_OF_TIME_TL_H: ${VALUE_OF_TIME_TL_H:-150}
+      # ALO 153 / Beyaz Masa entegrasyonu (bkz. docs/entegrasyon/alo153.md). Üretimde uzun rastgele anahtar verin.
+      INTAKE_SECRETS: ${INTAKE_SECRETS:-alo153=dev-alo153-anahtar,beyaz_masa=dev-beyazmasa-anahtar}
+      INTAKE_CODE_MAP: ${INTAKE_CODE_MAP:-1201:su_ariza,1202:su_ariza,1305:temizlik,1410:yol_kaldirim}
+      INTAKE_AUTO_ASSIGN: ${INTAKE_AUTO_ASSIGN:-0}
       # Bildirim kanalları (bkz. services/api/app/notify/channels.py)
       SMS_PROVIDER: ${SMS_PROVIDER:-log}
       PUSH_PROVIDER: ${PUSH_PROVIDER:-log}
@@ -72,6 +76,18 @@ services:
       MEDIA_MAYOR_NAMES: ${MEDIA_MAYOR_NAMES:-}
       BLUESKY_HANDLE: ${BLUESKY_HANDLE:-}
       BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  intake-poller:                                 # yedek yol: çağrı merkezi web kancası gönderemezse API'sini 30 sn'de bir sorgular
+    build: ./services/api
+    command: ["python", "-m", "app.intake.poller"]
+    profiles: ["entegrasyon"]                    # yalnız gerekirse: docker compose --profile entegrasyon up
+    environment:
+      <<: *apienv
+      INTAKE_POLL: ${INTAKE_POLL:-}
+      INTAKE_POLL_INTERVAL_S: ${INTAKE_POLL_INTERVAL_S:-30}
     depends_on:
       seed: { condition: service_completed_successfully }
     restart: unless-stopped

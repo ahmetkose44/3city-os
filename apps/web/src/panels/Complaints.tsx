@@ -1,5 +1,6 @@
 // İhbar ve şikâyet panosu: ALO 153, Beyaz Masa, mobil, web, CİMER, sosyal medya; ekip atama ve çözüm durumu.
 import { useState } from 'react'
+import { usePoll } from '../hooks'
 import { api, type Any, type FC } from '../api'
 import { Bars, LineChart, SERIES } from '../charts'
 import { dt, n0, n1 } from '../format'
@@ -11,12 +12,13 @@ const STEPS = ['received', 'assigned', 'in_progress', 'resolved']
 const STEP_TR = ['Alındı', 'Atandı', 'Çalışılıyor', 'Çözüldü']
 const UNIT_OF: Record<string, string> = { su_ariza: 'su', kanalizasyon: 'su', yol_kaldirim: 'fen', temizlik: 'temizlik', aydinlatma: 'fen', gurultu: 'zabita', zabita: 'zabita', park: 'park', ulasim: 'ulasim', diger: 'fen' }
 
-export default function Complaints({ tenant, data, reload, teams, reloadTeams, neighborhoods, focus, notify }: {
-  tenant: string; data: Any; reload: () => void; teams: FC | null; reloadTeams: () => void; neighborhoods: FC | null
+export default function Complaints({ tenant, live, data, reload, teams, reloadTeams, neighborhoods, focus, notify }: {
+  tenant: string; live: boolean; data: Any; reload: () => void; teams: FC | null; reloadTeams: () => void; neighborhoods: FC | null
   focus: (c: [number, number]) => void; notify: (m: string) => void
 }) {
   const [filter, setFilter] = useState<'open' | 'overdue' | 'all'>('open')
   const [form, setForm] = useState({ channel: 'alo153', category: 'su_ariza', description: '', nb: '', priority: 2 })
+  const health = usePoll<Any>('/api/v1/intake/health', tenant, 30000).data
   if (!data) return <div className="empty">Yükleniyor…</div>
   const s = data.stats, cat = data.catalog
   const list: Any[] = data.complaints.filter((k: Any) => filter === 'all' || (filter === 'open' ? !['resolved', 'rejected'].includes(k.status) : k.sla_breached && !['resolved', 'rejected'].includes(k.status)))
@@ -46,6 +48,19 @@ export default function Complaints({ tenant, data, reload, teams, reloadTeams, n
         <Kpi label="Ort. çözüm süresi" value={`${n1(s.avg_resolve_h)} sa`} sub={`hedefte çözülen %${n1(s.sla_met_pct)}`} level={s.sla_met_pct < 80 ? 'warn' : 'ok'} />
       </div>
 
+      <Section title="Çağrı merkezi bağlantısı" right={<Pill level={live ? 'ok' : 'warn'}>{live ? 'Anlık bağlı' : 'Yeniden bağlanıyor'}</Pill>}
+        note="ALO 153 ve Beyaz Masa yazılımı kaydı açtığı an imzalı web kancasıyla gönderir; kayıt saniyeler içinde bu panoya ve haritaya düşer, en yakın uygun ekip önerilir.">
+        {health?.sources?.length ? (
+          <table className="tbl"><thead><tr><th>Kaynak</th><th>Son kayıt</th><th>24 sa yeni</th><th>Mükerrer</th><th>Reddedilen</th><th>Gecikme (medyan)</th></tr></thead>
+            <tbody>{health.sources.map((h: Any) => (
+              <tr key={h.source_system}><td>{cat.channels[h.source_system] ?? h.source_system} <small>({h.last_transport === 'poll' ? 'çekme' : 'web kancası'})</small></td>
+                <td>{h.seconds_ago < 120 ? `${h.seconds_ago} sn önce` : dt(h.last_seen)}</td><td>{n0(h.created_24h)}</td><td>{n0(h.duplicate_24h)}</td>
+                <td>{h.rejected_24h ? <span className="tag bad" title={h.last_error ?? ''}>{h.rejected_24h}</span> : 0}</td>
+                <td>{h.p50_latency_ms == null ? '–' : `${n1(h.p50_latency_ms / 1000)} sn`}</td></tr>
+            ))}</tbody></table>
+        ) : <small>Henüz entegrasyondan kayıt gelmedi. Tanımlı kaynaklar: {health?.configured?.join(', ') || 'yok'}. Deneme için: <code>docker compose exec api python -m app.intake.simulate</code></small>}
+      </Section>
+
       <Section title="Gelen kayıtlar, son 48 saat" right={<Mock />}>
         <LineChart series={[{ name: 'Yeni kayıt (2 saatlik)', points: data.timeline.map((p: Any) => ({ t: p.t, v: p.n })) }]} unit="kayıt" height={140} />
       </Section>
@@ -66,6 +81,7 @@ export default function Complaints({ tenant, data, reload, teams, reloadTeams, n
         <ul className="incidents">{list.slice(0, 40).map((k: Any) => {
           const i = STEPS.indexOf(k.status)
           const fits = tm.filter(t => t.unit === UNIT_OF[k.category] && (t.tenant_id === k.tenant_id))
+            .sort((a, b) => Number(b.id === k.suggested_team_id) - Number(a.id === k.suggested_team_id))
           return (
             <li key={k.id}>
               <div className="inc-head" onClick={() => { const f = data.map.features.find((f: Any) => f.properties.id === k.id); if (f) focus(f.geometry.coordinates) }}>
@@ -73,12 +89,12 @@ export default function Complaints({ tenant, data, reload, teams, reloadTeams, n
                 {k.sla_breached && <span className="tag bad">süre aşımı</span>}{k.priority === 3 && <span className="tag bad">acil</span>}
                 <small>{n1(k.age_h)} sa</small>
               </div>
-              <small>{k.description} · {k.neighborhood ?? 'konum yok'} · {k.channel_tr} · sorumlu {k.tenant_id}{k.is_mock && <> · <Mock /></>}</small>
+              <small>{k.description} · {k.neighborhood ?? 'konum yok'} · {k.channel_tr}{k.external_id && ` #${k.external_id}`} · sorumlu {k.tenant_id}{k.is_mock && <> · <Mock /></>}</small>
               <ol className="stepper">{STEP_TR.map((s, n) => <li key={s} className={n <= i ? 'done' : ''}>{s}</li>)}</ol>
               {k.team && <small>Ekip: <b>{k.team}</b>{k.resolution_note && ` · ${k.resolution_note}`}</small>}
               {!['resolved', 'rejected'].includes(k.status) && (
                 <div className="row">
-                  {k.status === 'received' && (fits.length ? fits.map(t => <button key={t.id} onClick={() => assign(k.id, t.id)}>{t.name} ata</button>) : <small>Bu kiracıda uygun ekip yok</small>)}
+                  {k.status === 'received' && (fits.length ? fits.map(t => <button key={t.id} className={t.id === k.suggested_team_id ? 'primary' : ''} style={{ marginTop: 0 }} title={t.id === k.suggested_team_id ? 'En yakın uygun ekip' : undefined} onClick={() => assign(k.id, t.id)}>{t.name} ata{t.id === k.suggested_team_id && ' (önerilen)'}</button>) : <small>Bu kiracıda uygun ekip yok</small>)}
                   {k.status === 'assigned' && <button onClick={() => status(k.id, 'in_progress')}>Çalışma başladı</button>}
                   {k.status !== 'received' && <button className="primary" style={{ marginTop: 0 }} onClick={() => status(k.id, 'resolved')}>Çözüldü</button>}
                   <button onClick={() => status(k.id, 'rejected')}>Reddet</button>

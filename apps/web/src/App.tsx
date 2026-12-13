@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getSession, setSession, type Any, type FC } from './api'
 import Detail from './Detail'
-import { usePoll } from './hooks'
+import { useEventStream, usePoll } from './hooks'
 import MapView, { BUILDING_USE, RISK, type BuildingMode, type ChoroMode, type Layers } from './MapView'
 import Alerts from './panels/Alerts'
 import Approvals from './panels/Approvals'
@@ -44,6 +44,13 @@ export default function App() {
   const kpis = useKpis(t)
   const complaints = usePoll<Any>('/api/v1/complaints', t, 15000)
   const teams = usePoll<FC>('/api/v1/complaints/teams', t, 15000)
+  // ALO 153 ve diğer kanallardan gelen kayıt, veritabanına yazıldığı an panoya düşer (SSE); 15 sn'lik yenileme yedektir.
+  const refreshTimer = useRef<number | undefined>(undefined)
+  const complaintsLive = useEventStream(`/api/v1/complaints/stream?tenant=${t}`, 'complaint', ev => {
+    clearTimeout(refreshTimer.current)
+    refreshTimer.current = window.setTimeout(() => { complaints.reload(); teams.reload(); kpis.reload() }, 300)
+    if (ev.op === 'insert' && ev.priority === 3) notify(`Acil ihbar ${ev.id} (${ev.channel === 'alo153' ? 'ALO 153' : ev.channel}) panoya düştü`)
+  })
 
   useEffect(() => { location.hash = view; kpis.reload() }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -113,7 +120,7 @@ export default function App() {
         {view === 'water' && <Water tenant={t} focus={setFocus} notify={notify} />}
         {view === 'mobility' && <Mobility tenant={t} notify={notify} />}
         {view === 'emergency' && <Emergency tenant={t} incidents={incidents.data} reloadIncidents={incidents.reload} quakes={quakes} coverage={coverage} onQuake={onQuake} focus={setFocus} notify={notify} />}
-        {view === 'complaints' && <Complaints tenant={t} data={complaints.data} reload={complaints.reload} teams={teams.data} reloadTeams={teams.reload} neighborhoods={neighborhoods} focus={setFocus} notify={notify} />}
+        {view === 'complaints' && <Complaints tenant={t} live={complaintsLive} data={complaints.data} reload={complaints.reload} teams={teams.data} reloadTeams={teams.reload} neighborhoods={neighborhoods} focus={setFocus} notify={notify} />}
         {view === 'media' && <Media tenant={t} />}
         {view === 'alerts' && <Alerts tenant={t} neighborhoods={neighborhoods} notify={notify} />}
         {view === 'approvals' && <Approvals tenant={t} role={s.role} user={s.user} notify={notify} />}

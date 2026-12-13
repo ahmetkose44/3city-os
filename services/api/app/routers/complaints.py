@@ -38,27 +38,57 @@ class ComplaintIn(BaseModel):
     citizen_ref: str | None = Field(default=None, max_length=80)
 
 
-def create(c, body: ComplaintIn, actor: str, is_mock: bool = False) -> dict:
+def nearest_team(c, unit: str, owner: str, lon: float | None, lat: float | None) -> str | None:
+    """Sorumlu belediyenin o birimdeki ekiplerinden: önce boşta olan, sonra en yakın, sonra en az işi olan."""
+    r = c.execute("""
+        SELECT t.id FROM field_team t WHERE t.unit=%(u)s AND t.tenant_id=%(o)s AND t.status <> 'off_duty'
+        ORDER BY (t.status = 'available') DESC,
+                 CASE WHEN %(x)s::float IS NULL THEN 0
+                      ELSE ST_Distance(t.geom::geography, ST_SetSRID(ST_MakePoint(%(x)s, %(y)s), 4326)::geography) END,
+                 (SELECT count(*) FROM complaint k WHERE k.team_id = t.id AND k.status IN ('assigned','in_progress'))
+        LIMIT 1""", {"u": unit, "o": owner, "x": lon, "y": lat}).fetchone()
+    return r["id"] if r else None
+
+
+def create(c, body: ComplaintIn, actor: str, is_mock: bool = False, *, source_system: str | None = None,
+           external_id: str | None = None, source_created_at=None, address: str | None = None,
+           neighborhood_name: str | None = None, auto_assign: bool = False) -> dict:
     if body.channel not in CHANNELS or body.category not in CATEGORIES:
         raise HTTPException(422, "Geçersiz kanal veya kategori")
-    nb = None
-    if body.lon is not None and body.lat is not None:
+    nb, lon, lat = None, body.lon, body.lat
+    if lon is not None and lat is not None:
         nb = c.execute("SELECT id, tenant_id FROM neighborhood WHERE ST_Contains(geom, ST_SetSRID(ST_MakePoint(%s,%s),4326))",
-                       (body.lon, body.lat)).fetchone()
+                       (lon, lat)).fetchone()
+    elif neighborhood_name:  # çağrı merkezi çoğu zaman yalnız mahalle adı verir: mahallenin iç noktasına konur
+        nb = c.execute("""SELECT id, tenant_id, ST_X(ST_PointOnSurface(geom)) AS x, ST_Y(ST_PointOnSurface(geom)) AS y
+                          FROM neighborhood WHERE lower(name) = lower(%s) OR lower(name) = lower(%s) || ' mahallesi'
+                          ORDER BY population DESC NULLS LAST LIMIT 1""", (neighborhood_name, neighborhood_name)).fetchone()
+        if nb:
+            lon, lat = nb["x"], nb["y"]
     unit, sla_h = CATEGORIES[body.category][1], CATEGORIES[body.category][2]
     owner = "malatya-bb" if unit in METRO_UNITS or not nb else nb["tenant_id"]
     if body.priority == 3:
         sla_h = min(sla_h, 4)
+    team = nearest_team(c, unit, owner, lon, lat)
     cid = "IHB-" + str(c.execute("SELECT nextval('complaint_seq') AS n").fetchone()["n"])
     c.execute("""INSERT INTO complaint (id, tenant_id, channel, category, description, citizen_ref, priority, neighborhood_id,
-                 geom, sla_due, is_mock) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,
-                 CASE WHEN %s::float IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint(%s,%s),4326) END,
-                 now() + make_interval(hours => %s), %s)""",
-              (cid, owner, body.channel, body.category, body.description, body.citizen_ref, body.priority,
-               nb["id"] if nb else None, body.lon, body.lon, body.lat, sla_h, is_mock))
+                 geom, sla_due, is_mock, source_system, external_id, source_created_at, address, suggested_team_id, created_at)
+                 VALUES (%(id)s,%(t)s,%(ch)s,%(cat)s,%(d)s,%(ref)s,%(p)s,%(nb)s,
+                 CASE WHEN %(x)s::float IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint(%(x)s,%(y)s),4326) END,
+                 coalesce(%(sc)s, now()) + make_interval(hours => %(sla)s), %(mock)s, %(ss)s, %(ext)s, %(sc)s, %(addr)s,
+                 %(team)s, coalesce(%(sc)s, now()))""",
+              {"id": cid, "t": owner, "ch": body.channel, "cat": body.category, "d": body.description,
+               "ref": body.citizen_ref, "p": body.priority, "nb": nb["id"] if nb else None, "x": lon, "y": lat,
+               "sla": sla_h, "mock": is_mock, "ss": source_system, "ext": external_id, "sc": source_created_at,
+               "addr": address, "team": team})
     c.execute("INSERT INTO complaint_event (complaint_id, actor, status, note) VALUES (%s,%s,'received',%s)",
-              (cid, actor, CHANNELS[body.channel]))
-    return {"id": cid, "tenant_id": owner, "unit": unit}
+              (cid, actor, CHANNELS[body.channel] + (f" #{external_id}" if external_id else "")))
+    if auto_assign and team:
+        c.execute("UPDATE complaint SET team_id=%s, status='assigned', assigned_at=now() WHERE id=%s", (team, cid))
+        c.execute("UPDATE field_team SET status='en_route', updated_at=now() WHERE id=%s AND status='available'", (team,))
+        c.execute("INSERT INTO complaint_event (complaint_id, actor, status, note) VALUES (%s,'otomatik.yonlendirme','assigned',%s)",
+                  (cid, team))
+    return {"id": cid, "tenant_id": owner, "unit": unit, "suggested_team": team, "assigned": bool(auto_assign and team)}
 
 
 @router.post("", status_code=201)
@@ -76,12 +106,14 @@ def list_complaints(hours: int = Query(72, le=24 * 30), me: Identity = Ident):
     with tenant_tx(me.tenant) as c:
         rows = c.execute("""
             SELECT k.id, k.tenant_id, k.channel, k.category, k.description, k.priority, k.status, k.team_id, t.name AS team,
+                   k.suggested_team_id, st.name AS suggested_team, k.source_system, k.external_id, k.address,
                    n.name AS neighborhood, k.sla_due, k.created_at, k.assigned_at, k.resolved_at, k.resolution_note, k.is_mock,
                    (k.status NOT IN ('resolved','rejected') AND k.sla_due < now())
                      OR (k.resolved_at IS NOT NULL AND k.resolved_at > k.sla_due) AS sla_breached,
                    round(extract(epoch FROM coalesce(k.resolved_at, now()) - k.created_at) / 3600, 1) AS age_h,
                    ST_AsGeoJSON(k.geom, 6) AS geom
-            FROM complaint k LEFT JOIN field_team t ON t.id = k.team_id LEFT JOIN neighborhood n ON n.id = k.neighborhood_id
+            FROM complaint k LEFT JOIN field_team t ON t.id = k.team_id LEFT JOIN field_team st ON st.id = k.suggested_team_id
+            LEFT JOIN neighborhood n ON n.id = k.neighborhood_id
             WHERE k.created_at > now() - make_interval(hours => %s) OR k.status NOT IN ('resolved','rejected')
             ORDER BY (k.status IN ('resolved','rejected')), k.priority DESC, k.created_at DESC LIMIT 300""", (hours,)).fetchall()
         stats = c.execute("""

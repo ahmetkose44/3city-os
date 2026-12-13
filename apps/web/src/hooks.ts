@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api } from './api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, type Any } from './api'
 
 // Belirli aralıklarla yenilenen GET isteği. key değişince (ör. kiracı) yeniden yükler.
 export function usePoll<T>(path: string | null, key: string, ms = 30000) {
@@ -17,4 +17,19 @@ export function usePoll<T>(path: string | null, key: string, ms = 30000) {
     return () => clearInterval(t)
   }, [load, ms])
   return { data, error, reload: load }
+}
+
+// Sunucudan anlık olay akışı (SSE). Bağlantı koparsa tarayıcı kendisi yeniden bağlanır.
+export function useEventStream(path: string, event: string, onEvent: (data: Any) => void) {
+  const [live, setLive] = useState(false)
+  const cb = useRef(onEvent)
+  cb.current = onEvent
+  useEffect(() => {
+    const es = new EventSource(path)
+    es.addEventListener('hello', () => setLive(true))
+    es.addEventListener(event, e => { try { cb.current(JSON.parse((e as MessageEvent).data)) } catch { /* bozuk olay */ } })
+    es.onerror = () => setLive(false)
+    return () => { es.close(); setLive(false) }
+  }, [path, event])
+  return live
 }

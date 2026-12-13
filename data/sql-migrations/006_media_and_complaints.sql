@@ -71,7 +71,7 @@ CREATE TABLE complaint_event (                 -- durum geçmişi
 GRANT SELECT ON media_post, field_team, complaint, complaint_event TO app_user;
 GRANT INSERT, UPDATE ON complaint, field_team TO app_user;
 GRANT INSERT ON complaint_event TO app_user;
-GRANT USAGE ON SEQUENCE complaint_seq TO app_user;
+GRANT USAGE ON SEQUENCE complaint_seq, complaint_event_id_seq TO app_user;
 
 ALTER TABLE complaint ENABLE ROW LEVEL SECURITY;
 CREATE POLICY complaint_rw ON complaint USING (tenant_can_see(tenant_id)) WITH CHECK (tenant_can_see(tenant_id));
