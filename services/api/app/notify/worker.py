@@ -1,7 +1,7 @@
 """Bildirim işçisi: kuyruktaki uyarıları SMS / push / e-posta ile gönderir ve otomatik kuralları çalıştırır.
 
 Otomatik kurallar uyarıyı doğrudan GÖNDERMEZ; iki aşamalı onay kuyruğuna taslak önerir (insan onayı).
-İstisna: ALERT_AUTO_SEND_QUAKE_M ayarlanırsa (ör. 5.0) bu büyüklük ve üstü depremde uyarı onaysız gider.
+İstisna: ALERT_AUTO_SEND_QUAKE_M (docker varsayılanı 5.0, Ahmet Bey'in kararı) ve üstü depremde uyarı onaysız gider.
 Çalıştırma: python -m app.notify.worker
 """
 import json

@@ -36,7 +36,7 @@ services:
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
-      ALERT_AUTO_SEND_QUAKE_M: ${ALERT_AUTO_SEND_QUAKE_M:-}
+      ALERT_AUTO_SEND_QUAKE_M: ${ALERT_AUTO_SEND_QUAKE_M:-5.0}   # Ahmet Bey kararı: M5+ uyarı onaysız gider
       MOCK_COMPLAINTS: ${MOCK_COMPLAINTS:-1}
     volumes:
       - ./data/geo:/data/geo:ro
