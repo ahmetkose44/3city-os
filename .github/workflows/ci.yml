@@ -43,5 +43,10 @@ jobs:
           sleep 2
           grep -q '"op" : "insert"' /tmp/sse.txt
           curl -fs localhost:8080/api/v1/intake/health | tee /dev/stderr | grep -q '"created_24h":2'
+      - name: Nüfus-sosyal, kurum noktaları ve KVKK kilidi
+        run: |
+          curl -fs localhost:8080/api/v1/social/insights | grep -q 'Kış'
+          curl -fs localhost:8080/api/v1/geo/poi | grep -q 'ibadet'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/api/v1/social/access -H 'Content-Type: application/json' -d '{"neighborhood_id":"x","purpose":"Kış ziyareti planı"}')" = 403
       - if: failure()
         run: docker compose logs --tail 80

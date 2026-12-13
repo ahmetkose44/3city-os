@@ -1,9 +1,9 @@
 // Haritada tıklanan varlığın ayrıntı paneli: NGSI-LD kimliği, son değerler, zaman serisi.
 import { useEffect, useState } from 'react'
-import { api, type Any } from './api'
+import { api, blobUrl, type Any } from './api'
 import { LineChart } from './charts'
 import { n0, n1 } from './format'
-import { BUILDING_USE, RISK } from './MapView'
+import { BUILDING_USE, POI_CATS, RISK } from './MapView'
 import { Mock } from './ui'
 
 const parse = (v: unknown) => (typeof v === 'string' ? (() => { try { return JSON.parse(v) } catch { return v } })() : v)
@@ -14,6 +14,21 @@ const ATTR_TR: Record<string, [string, string]> = {
 const TYPE_TR: Record<string, string> = {
   AirQualityObserved: 'Hava kalitesi istasyonu', TrafficFlowObserved: 'Sinyalize kavşak', WaterNetwork: 'Su dağıtım bölgesi (DMA)',
   Tank: 'Su deposu', FireStation: 'İtfaiye istasyonu', AssemblyArea: 'Afet toplanma alanı',
+}
+
+function ProofPhotos({ id }: { id: string }) {
+  const [ph, setPh] = useState<{ url: string; meta: Any }[]>([])
+  useEffect(() => {
+    let urls: string[] = []
+    api.get<Any[]>(`/api/v1/complaints/${id}/photos`).then(async list => {
+      const out = await Promise.all(list.map(async m => ({ url: await blobUrl(`/api/v1/complaints/${id}/photos/${m.id}`), meta: m })))
+      urls = out.map(o => o.url); setPh(out)
+    }).catch(() => setPh([]))
+    return () => urls.forEach(u => URL.revokeObjectURL(u))
+  }, [id])
+  return <div className="proof">{ph.map(({ url, meta }) => (
+    <figure key={meta.id}><img src={url} alt="Kapatma fotoğrafı" /><figcaption>{new Date(meta.taken_at).toLocaleString('tr-TR')} · kayda {meta.distance_m} m · SHA-256 {meta.sha256.slice(0, 10)}…</figcaption></figure>
+  ))}</div>
 }
 
 export default function Detail({ sel, onClose }: { sel: { kind: string; props: Any } | null; onClose: () => void }) {
@@ -66,7 +81,12 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
         <><small className="kind">İhbar / şikâyet {p.is_mock && <Mock />}</small><h3>{p.id} · {p.category_tr ?? p.category}</h3>
           <p>{p.description}</p><p>Durum: <b>{p.status_tr ?? p.status}</b>{p.team && <> · Ekip: <b>{p.team}</b></>}</p>
           <p>{p.neighborhood} · {p.channel_tr ?? p.channel} · sorumlu {p.tenant_id}</p>
-          {p.sla_breached && <p className="lv-crit">Hedef çözüm süresi aşıldı</p>}</>
+          {p.sla_breached && <p className="lv-crit">Hedef çözüm süresi aşıldı</p>}
+          {p.photos > 0 && <ProofPhotos id={p.id} />}</>
+      )}
+      {sel.kind === 'poi' && (
+        <><small className="kind">Kurum noktası · Overture / OSM (gerçek)</small><h3>{p.name || 'Adsız'}</h3>
+          <p>{POI_CATS.find(c => c[0] === p.category)?.[1] ?? p.category}</p></>
       )}
       {sel.kind === 'team' && (
         <><small className="kind">Saha ekibi {p.is_mock && <Mock />}</small><h3>{p.name}</h3>

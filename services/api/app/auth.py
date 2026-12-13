@@ -17,6 +17,8 @@ ROLES = {
     "itfaiye": "İtfaiye amiri",
     "su": "Su idaresi (MASKİ)",
     "cevre": "Çevre birimi",
+    "sosyal": "Sosyal hizmetler uzmanı",
+    "ekip": "Saha ekibi (telefon uygulaması)",
 }
 APPROVER_ROLES = {"amir", "baskan"}
 

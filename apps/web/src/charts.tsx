@@ -89,7 +89,7 @@ export function LineChart({ series, height = 180, unit = '', thresholds = [] }: 
 }
 
 export function Bars({ rows, unit = '', max, format = n1 }: {
-  rows: { label: string; value: number; color?: string; note?: string; status?: string }[]
+  rows: { label: string; value: number; color?: string; note?: string; status?: string; onClick?: () => void }[]
   unit?: string; max?: number; format?: (v: number) => string
 }) {
   const [hover, setHover] = useState<number | null>(null)
@@ -97,7 +97,7 @@ export function Bars({ rows, unit = '', max, format = n1 }: {
   return (
     <div className="bars">
       {rows.map((r, i) => (
-        <div key={r.label} className={`bar-row ${hover === i ? 'hl' : ''}`} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+        <div key={r.label} className={`bar-row ${hover === i ? 'hl' : ''}`} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={r.onClick} style={r.onClick ? { cursor: 'pointer' } : undefined}
           title={`${r.label}: ${format(r.value)} ${unit}${r.note ? ' · ' + r.note : ''}`}>
           <span className="bar-label">{r.label}</span>
           <span className="bar-track"><span className="bar-fill" style={{ width: `${(r.value / m) * 100}%`, background: r.color ?? 'var(--s1)' }} /></span>

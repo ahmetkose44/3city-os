@@ -4,7 +4,7 @@ Entegrasyon noktası: çağrı merkezi / Beyaz Masa yazılımı her yeni kaydı 
 (veya bir web kancası bu ucu çağırır). Vatandaşın adı ve telefonu burada tutulmaz; citizen_ref çağrı
 merkezi kaydına referanstır (KVKK).
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from .. import audit
@@ -18,11 +18,13 @@ CATEGORIES = {
     "aydinlatma": ("Sokak aydınlatma", "fen", 48), "gurultu": ("Gürültü", "zabita", 24),
     "zabita": ("Zabıta (işgal, seyyar)", "zabita", 24), "park": ("Park / bahçe", "park", 72),
     "ulasim": ("Toplu ulaşım", "ulasim", 48), "diger": ("Diğer", "fen", 72),
+    "sosyal_ziyaret": ("Sosyal hizmet ziyareti", "sosyal", 24),
 }  # kod: (ad, birim, hedef çözüm süresi saat) TEMSİLİ SLA'lar, belediye hizmet standartlarıyla güncellenecek
 # 5216: su, kanalizasyon ve toplu ulaşım Büyükşehir'in; diğerleri mahallenin bağlı olduğu ilçenin
 METRO_UNITS = {"su", "ulasim"}
 CHANNELS = {"alo153": "ALO 153", "beyaz_masa": "Beyaz Masa", "web": "Web", "mobil": "Mobil uygulama",
-            "cimer": "CİMER", "sosyal_medya": "Sosyal medya", "e_posta": "E-posta"}
+            "cimer": "CİMER", "sosyal_medya": "Sosyal medya", "e_posta": "E-posta",
+            "sosyal_hizmet": "Sosyal hizmet kaydı"}
 STATUS_TR = {"received": "Alındı", "assigned": "Ekip atandı", "in_progress": "Çalışılıyor", "resolved": "Çözüldü",
              "rejected": "Reddedildi"}
 FLOW = ["received", "assigned", "in_progress", "resolved"]
@@ -52,7 +54,8 @@ def nearest_team(c, unit: str, owner: str, lon: float | None, lat: float | None)
 
 def create(c, body: ComplaintIn, actor: str, is_mock: bool = False, *, source_system: str | None = None,
            external_id: str | None = None, source_created_at=None, address: str | None = None,
-           neighborhood_name: str | None = None, auto_assign: bool = False) -> dict:
+           neighborhood_name: str | None = None, auto_assign: bool = False, owner: str | None = None,
+           social_person_id: str | None = None) -> dict:
     if body.channel not in CHANNELS or body.category not in CATEGORIES:
         raise HTTPException(422, "Geçersiz kanal veya kategori")
     nb, lon, lat = None, body.lon, body.lat
@@ -66,26 +69,26 @@ def create(c, body: ComplaintIn, actor: str, is_mock: bool = False, *, source_sy
         if nb:
             lon, lat = nb["x"], nb["y"]
     unit, sla_h = CATEGORIES[body.category][1], CATEGORIES[body.category][2]
-    owner = "malatya-bb" if unit in METRO_UNITS or not nb else nb["tenant_id"]
+    owner = owner or ("malatya-bb" if unit in METRO_UNITS or not nb else nb["tenant_id"])
     if body.priority == 3:
         sla_h = min(sla_h, 4)
     team = nearest_team(c, unit, owner, lon, lat)
     cid = "IHB-" + str(c.execute("SELECT nextval('complaint_seq') AS n").fetchone()["n"])
     c.execute("""INSERT INTO complaint (id, tenant_id, channel, category, description, citizen_ref, priority, neighborhood_id,
-                 geom, sla_due, is_mock, source_system, external_id, source_created_at, address, suggested_team_id, created_at)
+                 geom, sla_due, is_mock, source_system, external_id, source_created_at, address, suggested_team_id, created_at,
+                 social_person_id)
                  VALUES (%(id)s,%(t)s,%(ch)s,%(cat)s,%(d)s,%(ref)s,%(p)s,%(nb)s,
                  CASE WHEN %(x)s::float IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint(%(x)s,%(y)s),4326) END,
                  coalesce(%(sc)s, now()) + make_interval(hours => %(sla)s), %(mock)s, %(ss)s, %(ext)s, %(sc)s, %(addr)s,
-                 %(team)s, coalesce(%(sc)s, now()))""",
+                 %(team)s, coalesce(%(sc)s, now()), %(sp)s)""",
               {"id": cid, "t": owner, "ch": body.channel, "cat": body.category, "d": body.description,
                "ref": body.citizen_ref, "p": body.priority, "nb": nb["id"] if nb else None, "x": lon, "y": lat,
                "sla": sla_h, "mock": is_mock, "ss": source_system, "ext": external_id, "sc": source_created_at,
-               "addr": address, "team": team})
+               "addr": address, "team": team, "sp": social_person_id})
     c.execute("INSERT INTO complaint_event (complaint_id, actor, status, note) VALUES (%s,%s,'received',%s)",
               (cid, actor, CHANNELS[body.channel] + (f" #{external_id}" if external_id else "")))
     if auto_assign and team:
         c.execute("UPDATE complaint SET team_id=%s, status='assigned', assigned_at=now() WHERE id=%s", (team, cid))
-        c.execute("UPDATE field_team SET status='en_route', updated_at=now() WHERE id=%s AND status='available'", (team,))
         c.execute("INSERT INTO complaint_event (complaint_id, actor, status, note) VALUES (%s,'otomatik.yonlendirme','assigned',%s)",
                   (cid, team))
     return {"id": cid, "tenant_id": owner, "unit": unit, "suggested_team": team, "assigned": bool(auto_assign and team)}
@@ -106,7 +109,8 @@ def list_complaints(hours: int = Query(72, le=24 * 30), me: Identity = Ident):
     with tenant_tx(me.tenant) as c:
         rows = c.execute("""
             SELECT k.id, k.tenant_id, k.channel, k.category, k.description, k.priority, k.status, k.team_id, t.name AS team,
-                   k.suggested_team_id, st.name AS suggested_team, k.source_system, k.external_id, k.address,
+                   k.suggested_team_id, st.name AS suggested_team, k.en_route_at, k.arrived_at,
+                   (SELECT count(*) FROM complaint_photo ph WHERE ph.complaint_id = k.id) AS photos, k.source_system, k.external_id, k.address,
                    n.name AS neighborhood, k.sla_due, k.created_at, k.assigned_at, k.resolved_at, k.resolution_note, k.is_mock,
                    (k.status NOT IN ('resolved','rejected') AND k.sla_due < now())
                      OR (k.resolved_at IS NOT NULL AND k.resolved_at > k.sla_due) AS sla_breached,
@@ -213,3 +217,21 @@ def history(cid: str, me: Identity = Ident):
             raise HTTPException(404, "Kayıt bulunamadı")
         return {"events": c.execute("SELECT ts, actor, status, note FROM complaint_event WHERE complaint_id=%s ORDER BY ts",
                                     (cid,)).fetchall()}
+
+
+@router.get("/{cid}/photos")
+def photos(cid: str, me: Identity = Ident):
+    """Kapatma kanıtı fotoğraflarının bilgileri (konum, saat, kayda uzaklık, özet)."""
+    with tenant_tx(me.tenant) as c:
+        return c.execute("""SELECT p.id, p.team_id, p.taken_at, p.distance_m, p.sha256, p.uploaded_at,
+                                   ST_X(p.geom) AS lon, ST_Y(p.geom) AS lat
+                            FROM complaint_photo p WHERE p.complaint_id=%s ORDER BY p.id""", (cid,)).fetchall()
+
+
+@router.get("/{cid}/photos/{pid}")
+def photo(cid: str, pid: int, me: Identity = Ident):
+    with tenant_tx(me.tenant) as c:
+        r = c.execute("SELECT mime, bytes FROM complaint_photo WHERE complaint_id=%s AND id=%s", (cid, pid)).fetchone()
+    if not r:
+        raise HTTPException(404, "Fotoğraf yok")
+    return Response(bytes(r["bytes"]), media_type=r["mime"], headers={"Cache-Control": "private, max-age=86400"})

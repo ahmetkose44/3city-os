@@ -2,30 +2,35 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getSession, setSession, type Any, type FC } from './api'
 import Detail from './Detail'
 import { useEventStream, usePoll } from './hooks'
-import MapView, { BUILDING_USE, RISK, type BuildingMode, type ChoroMode, type Layers } from './MapView'
+import MapView, { BUILDING_USE, POI_CATS, RISK, type BuildingMode, type ChoroMode, type Layers } from './MapView'
 import Alerts from './panels/Alerts'
 import Approvals from './panels/Approvals'
 import Command, { useKpis } from './panels/Command'
 import Complaints from './panels/Complaints'
 import Media from './panels/Media'
 import Emergency from './panels/Emergency'
+import Field from './panels/Field'
+import Social from './panels/Social'
 import Mobility from './panels/Mobility'
 import Water from './panels/Water'
 
 const VIEWS = [
   ['command', 'Komuta', '◎'], ['water', 'Su', '💧'], ['mobility', 'Hava ve trafik', '🚦'],
-  ['emergency', 'Deprem ve acil', '🚒'], ['complaints', 'İhbar ve şikâyet', '☎'], ['media', 'Medya takibi', '📰'],
+  ['emergency', 'Deprem ve acil', '🚒'], ['complaints', 'İhbar ve şikâyet', '☎'], ['field', 'Saha ekipleri', '📱'],
+  ['social', 'Nüfus ve sosyal', '👥'], ['media', 'Medya takibi', '📰'],
   ['alerts', 'Vatandaş uyarıları', '📣'], ['approvals', 'Onay ve denetim', '✔'],
 ] as const
 type View = (typeof VIEWS)[number][0]
 const TENANTS: [string, string, string | null][] = [['malatya-bb', 'Malatya Büyükşehir', null], ['battalgazi', 'Battalgazi', 'bg'], ['yesilyurt', 'Yeşilyurt', 'ys']]
-const ROLES: [string, string][] = [['kom', 'KOM operatörü'], ['amir', 'Vardiya amiri'], ['baskan', 'Belediye Başkanı'], ['itfaiye', 'İtfaiye amiri'], ['su', 'Su idaresi'], ['cevre', 'Çevre birimi']]
-const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğunluğu'], ['risk', 'Riskli yapı payı'], ['quake', 'Deprem hasarı (senaryo)']]
+const ROLES: [string, string][] = [['kom', 'KOM operatörü'], ['amir', 'Vardiya amiri'], ['baskan', 'Belediye Başkanı'], ['itfaiye', 'İtfaiye amiri'], ['su', 'Su idaresi'], ['cevre', 'Çevre birimi'], ['sosyal', 'Sosyal hizmetler uzmanı']]
+const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğunluğu'], ['risk', 'Riskli yapı payı'], ['quake', 'Deprem hasarı (senaryo)'], ['social', 'Sosyal gösterge (Nüfus ve sosyal ekranından)']]
 
 export default function App() {
   const [s, setS] = useState(getSession())
   const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
-  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true })
+  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true })
+  const [poiOn, setPoiOn] = useState<string[]>(POI_CATS.map(c => c[0]))
+  const [nbValues, setNbValues] = useState<Record<string, number> | null>(null)
   const [bMode, setBMode] = useState<BuildingMode>('use')
   const [choro, setChoro] = useState<ChoroMode>('none')
   const [sel, setSel] = useState<{ kind: string; props: Any } | null>(null)
@@ -44,6 +49,7 @@ export default function App() {
   const kpis = useKpis(t)
   const complaints = usePoll<Any>('/api/v1/complaints', t, 15000)
   const teams = usePoll<FC>('/api/v1/complaints/teams', t, 15000)
+  const poi = usePoll<FC>('/api/v1/geo/poi', 'all', 0).data
   // ALO 153 ve diğer kanallardan gelen kayıt, veritabanına yazıldığı an panoya düşer (SSE); 15 sn'lik yenileme yedektir.
   const refreshTimer = useRef<number | undefined>(undefined)
   const complaintsLive = useEventStream(`/api/v1/complaints/stream?tenant=${t}`, 'complaint', ev => {
@@ -68,8 +74,8 @@ export default function App() {
     districts: districts ?? undefined, neighborhoods: neighborhoods ?? undefined, assets: assets ?? undefined,
     incidents: incidents.data ?? undefined, quakes: quakes ?? undefined,
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
-    quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined,
-  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data])
+    quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: poi ?? undefined, nbValues,
+  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues])
 
   return (
     <div className="app">
@@ -96,18 +102,21 @@ export default function App() {
       </nav>
 
       <main className="stage">
-        <MapView overlays={overlays} layers={layers} buildingMode={bMode} choro={choro}
+        <MapView overlays={overlays} layers={layers} buildingMode={bMode} choro={choro} poiFilter={poiOn}
           onSelect={f => setSel(f)} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
         <div className="layers card">
           <h4>Katmanlar</h4>
-          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama']] as [keyof Layers, string][]).map(([k, label]) => (
+          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
             <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{label}</label>
           ))}
+          {layers.poi && <ul className="legend-list poi-legend">{POI_CATS.map(([k, l, c]) => (
+            <li key={k}><label><input type="checkbox" checked={poiOn.includes(k)} onChange={e => setPoiOn(e.target.checked ? [...poiOn, k] : poiOn.filter(x => x !== k))} /><i style={{ background: c, borderRadius: '50%' }} />{l} <small>{poi ? poi.features.filter(f => f.properties.category === k).length : ''}</small></label></li>
+          ))}</ul>}
           <h4>Bina rengi</h4>
           <div className="seg">{([['height', 'Yükseklik'], ['risk', 'Risk'], ['use', 'Kullanım']] as [BuildingMode, string][]).map(([k, l]) => <button key={k} className={bMode === k ? 'on' : ''} onClick={() => setBMode(k)}>{l}</button>)}</div>
           <Legend mode={bMode} />
           <h4>Mahalle renklendirme</h4>
-          <select value={choro} onChange={e => setChoro(e.target.value as ChoroMode)}>{CHORO.map(([k, l]) => <option key={k} value={k} disabled={k === 'quake' && !quake}>{l}</option>)}</select>
+          <select value={choro} onChange={e => setChoro(e.target.value as ChoroMode)}>{CHORO.map(([k, l]) => <option key={k} value={k} disabled={(k === 'quake' && !quake) || (k === 'social' && !nbValues)}>{l}</option>)}</select>
           {choro !== 'none' && <div className="ramp" data-mode={choro}><span>düşük</span><span>yüksek</span></div>}
         </div>
         <Detail sel={sel} onClose={() => setSel(null)} />
@@ -121,6 +130,8 @@ export default function App() {
         {view === 'mobility' && <Mobility tenant={t} notify={notify} />}
         {view === 'emergency' && <Emergency tenant={t} incidents={incidents.data} reloadIncidents={incidents.reload} quakes={quakes} coverage={coverage} onQuake={onQuake} focus={setFocus} notify={notify} />}
         {view === 'complaints' && <Complaints tenant={t} live={complaintsLive} data={complaints.data} reload={complaints.reload} teams={teams.data} reloadTeams={teams.reload} neighborhoods={neighborhoods} focus={setFocus} notify={notify} />}
+        {view === 'field' && <Field teams={teams.data} focus={setFocus} />}
+        {view === 'social' && <Social tenant={t} role={s.role} neighborhoods={neighborhoods} onValues={v => { setNbValues(v); if (v) setChoro('social'); else setChoro(c => (c === 'social' ? 'none' : c)) }} focus={setFocus} go={v => setView(v as View)} notify={notify} />}
         {view === 'media' && <Media tenant={t} />}
         {view === 'alerts' && <Alerts tenant={t} neighborhoods={neighborhoods} notify={notify} />}
         {view === 'approvals' && <Approvals tenant={t} role={s.role} user={s.user} notify={notify} />}

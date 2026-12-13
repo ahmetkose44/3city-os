@@ -8,16 +8,24 @@ import { useEffect, useRef, useState } from 'react'
 import type { Any, FC } from './api'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
-export type ChoroMode = 'none' | 'density' | 'risk' | 'quake'
-export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean }
+export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social'
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean }
 
 export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
   coverage?: { stations: Any[]; recommended?: Any }
   quakeResult?: { neighborhoods: Any[]; fault_line: number[][] } | null
   focus?: [number, number] | null
-  complaints?: FC; teams?: FC
+  complaints?: FC; teams?: FC; poi?: FC
+  nbValues?: Record<string, number> | null   // sosyal göstergeler: mahalle başına değer (renklendirme)
 }
+
+// Kurum renk kodu (Ahmet Bey, 2026-12-13): okul, sağlık, emniyet, kamu, valilik, belediye, park, ibadethane
+export const POI_CATS: [string, string, string][] = [
+  ['okul', 'Okul', '#f2a600'], ['saglik', 'Sağlık', '#ec4647'], ['emniyet', 'Emniyet ve jandarma', '#257de0'],
+  ['kamu', 'Kamu kurumu', '#00a888'], ['valilik', 'Valilik ve kaymakamlık', '#6a4ce2'], ['belediye', 'Belediye', '#e24d8b'],
+  ['park', 'Park ve bahçe', '#2e9e3e'], ['ibadet', 'İbadethane', '#d6c08f'],
+]
 
 maplibregl.setWorkerUrl(workerUrl)
 
@@ -49,6 +57,7 @@ function choroPaint(mode: ChoroMode): Any {
   if (mode === 'density') return ['interpolate', ['linear'], ['coalesce', ['get', 'density'], 0], 0, '#0e3d7e', 5000, '#2370cd', 15000, '#6aabf1', 30000, '#cce3fd']
   if (mode === 'risk') return ['interpolate', ['linear'], ['coalesce', ['get', 'risky_share'], 0], 0.3, '#4a1d0a', 0.5, '#a3430f', 0.65, '#e76624', 0.8, '#ffc49e']
   // Senaryodaki en yüksek ağır hasar oranına göre normalize edilmiş (0-1)
+  if (mode === 'social') return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'sv'], 0], 0, '#1b1530', 0.25, '#3b2a6e', 0.5, '#6a4ce2', 0.75, '#9887ef', 1, '#d9d1ff']
   if (mode === 'quake') return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'heavy'], 0], 0, '#2a1416', 0.25, '#6b1d1f', 0.5, '#b3282a', 0.75, '#eb6263', 1, '#ffc2c2']
   return '#000'
 }
@@ -64,8 +73,8 @@ function circlePoly(lon: number, lat: number, km: number, n = 64) {
 
 const EMPTY: FC = { type: 'FeatureCollection', features: [] }
 
-export default function MapView({ overlays, layers, buildingMode, choro, onSelect, tenantDistrict }: {
-  overlays: Overlays; layers: Layers; buildingMode: BuildingMode; choro: ChoroMode
+export default function MapView({ overlays, layers, buildingMode, choro, onSelect, tenantDistrict, poiFilter }: {
+  overlays: Overlays; layers: Layers; buildingMode: BuildingMode; choro: ChoroMode; poiFilter: string[]
   onSelect: (f: { kind: string; props: Any; lngLat: [number, number] } | null) => void
   tenantDistrict: string | null
 }) {
@@ -110,9 +119,10 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams'].forEach(gj)
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi'].forEach(gj)
 
-      m.addLayer({ id: 'nb-choro', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': '#000', 'fill-opacity': 0 } })
+      // Başlangıçta da durum (feature-state) okuyan ifade: sabit renkten bu ifadeye sonradan geçmek MapLibre'de hata veriyor
+      m.addLayer({ id: 'nb-choro', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': choroPaint('social'), 'fill-opacity': 0 } })
       m.addLayer({ id: 'nb-fill', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': '#9dc8f7', 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.16, 0] } })
       m.addLayer({ id: 'nb-line', type: 'line', source: 'neighborhoods', paint: { 'line-color': '#7d8bb0', 'line-opacity': 0.45, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.4, 16, 1.4] } })
       m.addLayer({ id: 'roads-minor', type: 'line', source: 'roads', 'source-layer': 'roads', filter: ['!', ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'rail']]]], minzoom: 13,
@@ -143,6 +153,13 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.addLayer({ id: 'teams', type: 'circle', source: 'teams', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 9], 'circle-color': '#ffffff',
         'circle-stroke-width': 3, 'circle-stroke-color': ['match', ['get', 'status'], 'available', C.good, 'en_route', C.warning, 'on_site', C.s1, '#777'] } })
+      m.addLayer({ id: 'poi', type: 'circle', source: 'poi', minzoom: 11, paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 14, 5, 17, 8],
+        'circle-color': ['match', ['get', 'category'], ...POI_CATS.flatMap(c => [c[0], c[2]]), '#999'] as Any,
+        'circle-stroke-color': '#0b0b0b', 'circle-stroke-width': 1 } })
+      m.addLayer({ id: 'poi-labels', type: 'symbol', source: 'poi', minzoom: 15.5, layout: {
+        'text-field': ['coalesce', ['get', 'name'], ''], 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-offset': [0, 1], 'text-anchor': 'top', 'text-optional': true },
+        paint: { 'text-color': ['match', ['get', 'category'], ...POI_CATS.flatMap(c => [c[0], c[2]]), '#ccc'] as Any, 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.4 } })
       m.addLayer({ id: 'incidents-halo', type: 'circle', source: 'incidents', paint: { 'circle-radius': 14, 'circle-color': C.critical, 'circle-opacity': 0.25, 'circle-stroke-width': 0 } })
       m.addLayer({ id: 'incidents', type: 'circle', source: 'incidents', paint: {
         'circle-radius': 8, 'circle-color': ['match', ['get', 'type'], 'fire', C.critical, 'pipe_burst', C.s1, 'traffic', C.warning, 'air', C.s3, C.serious],
@@ -157,7 +174,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
       hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
       let hoveredNb: string | number | undefined
-      const interactive = ['incidents', 'teams', 'complaints', 'assets', 'quakes', 'buildings-3d', 'nb-fill']
+      const interactive = ['incidents', 'teams', 'complaints', 'assets', 'quakes', 'poi', 'buildings-3d', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
         m.getCanvas().style.cursor = f ? 'pointer' : ''
@@ -204,6 +221,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     set('quakes', overlays.quakes)
     set('complaints', overlays.complaints)
     set('teams', overlays.teams)
+    set('poi', overlays.poi)
     const cov = overlays.coverage
     set('coverage', cov && { type: 'FeatureCollection', features: cov.stations.map(s => ({ type: 'Feature', properties: { name: s.name }, geometry: circlePoly(s.lon, s.lat, s.radius_km) })) })
     set('newstation', cov?.recommended && { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: circlePoly(cov.recommended.lon, cov.recommended.lat, cov.stations[0]?.radius_km ?? 3.3) }] })
@@ -212,13 +230,19 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     m.removeFeatureState({ source: 'neighborhoods' })
     const maxR = Math.max(1e-6, ...(q?.neighborhoods ?? []).map(n => n.heavy_ratio))
     q?.neighborhoods.forEach(n => m.setFeatureState({ source: 'neighborhoods', id: n.id }, { heavy: n.heavy_ratio / maxR }))
+    const sv = overlays.nbValues
+    if (sv) {
+      const vals = Object.values(sv).filter(v => v != null)
+      const lo = Math.min(...vals), hi = Math.max(...vals)
+      Object.entries(sv).forEach(([id, v]) => v != null && m.setFeatureState({ source: 'neighborhoods', id }, { sv: (v - lo) / ((hi - lo) || 1) }))
+    }
   }, [ready, overlays])
 
   useEffect(() => {
     const m = map.current
     if (!ready || !m) return
     m.setPaintProperty('buildings-3d', 'fill-extrusion-color', buildingColor(buildingMode))
-    m.setPaintProperty('nb-choro', 'fill-color', choroPaint(choro))
+    if (choro !== 'none') m.setPaintProperty('nb-choro', 'fill-color', choroPaint(choro))
     m.setPaintProperty('nb-choro', 'fill-opacity', choro === 'none' ? 0 : 0.62)
     const vis = (id: string, on: boolean) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
     vis('buildings-3d', layers.buildings)
@@ -230,8 +254,9 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     vis('quakes', layers.quakes)
     vis('complaints', layers.complaints)
     vis('teams', layers.teams)
+    ;['poi', 'poi-labels'].forEach(l => { vis(l, layers.poi); if (m.getLayer(l)) m.setFilter(l, ['in', ['get', 'category'], ['literal', poiFilter]]) })
     ;['coverage-fill', 'coverage-line', 'newstation-line'].forEach(l => vis(l, layers.coverage))
-  }, [ready, buildingMode, choro, layers])
+  }, [ready, buildingMode, choro, layers, poiFilter])
 
   // Kiracı değişince ilçeye uç
   useEffect(() => {

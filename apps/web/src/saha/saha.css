@@ -1,0 +1,22 @@
+body:has(.saha) { overflow: auto; }
+.saha { max-width: 520px; margin: 0 auto; min-height: 100vh; padding: 12px 12px 70px; background: var(--page); color: var(--ink); font-size: 14px; position: relative; }
+.saha-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 2px 10px; }
+.saha-top b { display: block; font-size: 15px; } .saha-top small { color: var(--ink-2); font-size: 12px; }
+.saha-net { font-size: 11px; color: var(--warning); white-space: nowrap; } .saha-net.on { color: var(--good); }
+.saha-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.saha-card p { margin: 0; } .saha-card small, .saha-q small { color: var(--ink-2); display: block; font-size: 12px; }
+.saha-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.saha-tag { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--panel-2); margin-left: 6px; } .saha-tag.bad { background: var(--critical); color: #fff; }
+.saha-btn { display: block; text-align: center; width: 100%; padding: 14px; font-size: 15px; font-weight: 600; border-radius: 12px; border: 0; background: var(--accent); color: #fff; cursor: pointer; text-decoration: none; }
+.saha-btn.ghost { background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); }
+.saha-btn:disabled { opacity: .45; cursor: not-allowed; }
+.saha-steps { display: flex; list-style: none; padding: 0; margin: 2px 0; gap: 4px; } .saha-steps li { flex: 1; font-size: 11px; text-align: center; padding: 5px 0; border-radius: 6px; background: var(--panel-2); color: var(--ink-2); }
+.saha-steps li.done { background: rgba(51,140,237,.25); color: var(--ink); }
+.saha-visit { background: rgba(226,77,139,.12); border: 1px solid rgba(226,77,139,.4); border-radius: 10px; padding: 10px; font-size: 13px; }
+.saha-h { margin: 16px 2px 6px; font-size: 12px; color: var(--ink-2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.saha-q { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; }
+.saha-mini { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--accent); background: none; color: var(--accent); font-weight: 600; cursor: pointer; }
+.saha-list { display: grid; gap: 6px; } .saha-list button { text-align: left; padding: 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); cursor: pointer; } .saha-list small { display: block; color: var(--ink-2); }
+.saha-note { color: var(--ink-2); font-size: 13px; }
+.saha-foot { position: fixed; bottom: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: center; padding: 10px; background: rgba(11,11,11,.92); border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+.saha-toast { position: fixed; left: 12px; right: 12px; bottom: 56px; background: #222; border: 1px solid var(--line); color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 13px; text-align: center; }

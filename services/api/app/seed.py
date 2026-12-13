@@ -251,6 +251,10 @@ TEAMS = [  # id, ad, birim, kiracı, başlangıç mahallesi (TEMSİLİ)
     ("EK-YS-TMZ", "Yeşilyurt Temizlik", "temizlik", "yesilyurt", "Bostanbaşı"),
     ("EK-YS-ZAB", "Yeşilyurt Zabıta", "zabita", "yesilyurt", "Tecde"),
     ("EK-YS-PRK", "Yeşilyurt Park Bahçe", "park", "yesilyurt", "Yakınca"),
+    ("EK-BB-SOS1", "Büyükşehir Sosyal Hizmetler 1", "sosyal", "malatya-bb", "Saray"),
+    ("EK-BB-SOS2", "Büyükşehir Sosyal Hizmetler 2", "sosyal", "malatya-bb", "Bostanbaşı"),
+    ("EK-BG-SOS", "Battalgazi Sosyal Yardım", "sosyal", "battalgazi", "Hidayet"),
+    ("EK-YS-SOS", "Yeşilyurt Sosyal Yardım", "sosyal", "yesilyurt", "Tecde"),
 ]
 
 
@@ -280,7 +284,78 @@ def seed_subscribers(cur):
                          f"demo-device-{k}" if "push" in chans else None, chans))
 
 
+def seed_poi(cur):
+    """Gerçek kurum noktaları: Overture Places (OSM dahil), 1.305 nokta, 8 kategori."""
+    cur.execute("SELECT count(*) FROM poi")
+    if cur.fetchone()[0]:
+        return
+    print("Kurum noktaları (okul, sağlık, ibadethane...)...")
+    for f in load_json("poi.geojson")["features"]:
+        x, y = f["geometry"]["coordinates"]
+        cur.execute("""INSERT INTO poi (category, name, geom, neighborhood_id) SELECT %s, %s, g,
+                       (SELECT id FROM neighborhood n WHERE ST_Contains(n.geom, g) LIMIT 1)
+                       FROM (SELECT ST_SetSRID(ST_MakePoint(%s,%s),4326) AS g) q""",
+                    (f["properties"]["c"], f["properties"].get("n"), x, y))
+
+
+AGE_BANDS = ["0-14", "15-24", "25-44", "45-64", "65-79", "80+"]
+MALE_SHARE = [0.515, 0.512, 0.505, 0.498, 0.46, 0.39]   # yaş grubunda erkek payı (TÜİK yapısına yakın)
+CONDITIONS = ["Yalnız yaşıyor", "Yatağa bağımlı", "Ağır engelli (%70+)", "Tekerlekli sandalye kullanıyor",
+              "Görme engelli", "Demans tanısı"]
+NEEDS = ["Haftalık sıcak yemek", "Tahliyede araç ve refakatçi", "Evde sağlık ziyareti", "Isınma ve yakacak desteği",
+         "İlaç takibi"]
+STREETS = ["Gül", "Lale", "Çınar", "Kayısı", "Fırat", "Pınar", "Bahar", "Yıldız", "Akasya", "Menekşe"]
+
+
+def seed_social(cur):
+    """TEMSİLİ mahalle nüfus yapısı ve sosyal göstergeler; erişim mesafeleri GERÇEK kurum noktalarından hesaplanır."""
+    cur.execute("SELECT count(*) FROM nb_social")
+    if cur.fetchone()[0]:
+        return
+    print("Mahalle nüfus ve sosyal göstergeler (TEMSİLİ)...")
+    cur.execute("""SELECT n.id, n.tenant_id, n.name, n.population, ST_X(ST_PointOnSurface(n.geom)), ST_Y(ST_PointOnSurface(n.geom)),
+          (SELECT min(ST_Distance(p.geom::geography, ST_PointOnSurface(n.geom)::geography)) / 1000 FROM poi p WHERE p.category='saglik'),
+          (SELECT min(ST_Distance(p.geom::geography, ST_PointOnSurface(n.geom)::geography)) / 1000 FROM poi p WHERE p.category='park'),
+          (SELECT count(*) FROM poi p WHERE p.category='ibadet' AND ST_DWithin(p.geom::geography, ST_PointOnSurface(n.geom)::geography, 1000)),
+          (SELECT count(*) FROM poi p WHERE p.category='park' AND ST_DWithin(p.geom::geography, ST_PointOnSurface(n.geom)::geography, 800))
+        FROM neighborhood n WHERE n.population > 0 ORDER BY n.id""")
+    k = 0
+    for nid, tenant, name, pop, x, y, hkm, pkm, w1, p8 in cur.fetchall():
+        h = lambda key: stable_rand(nid + key)  # noqa: E731
+        a65 = 6.5 + h("a65") * 9.5                                   # 65+ payı %6,5-16
+        o80 = a65 * (0.22 + h("o80") * 0.08)
+        child = max(14, min(34, 24 + h("c") * 6 - (a65 - 9) * 0.45))
+        young = 15 + h("y") * 2.4
+        mid = 29 + h("w") * 3.5
+        shares = [child, young, mid, 100 - child - young - mid - a65, a65 - o80, o80]
+        for band, sh, ms in zip(AGE_BANDS, shares, MALE_SHARE, strict=True):
+            n = pop * sh / 100
+            cur.execute("INSERT INTO nb_demography VALUES (%s,%s,%s,%s,%s,true)", (nid, tenant, band, round(n * ms), round(n * (1 - ms))))
+        dis_pct = 5.2 + h("e") * 3.6 + (a65 - 9) * 0.12
+        disabled = round(pop * dis_pct / 100)
+        care = round(pop * (a65 / 100 * 0.07 * (0.7 + h("b") * 0.6) + dis_pct / 100 * 0.05))
+        alone = round(pop * a65 / 100 * (0.13 + h("l") * 0.11))
+        sat = round(max(38, min(82, 64 + h("m") * 14 - 7 - (a65 - 9) * 0.6)), 1)
+        cur.execute("INSERT INTO nb_social VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true)",
+                    (nid, tenant, disabled, round(disabled * 0.18), care, alone, sat, round(40 + h("n") * 120),
+                     hkm, pkm, w1, p8))
+        # kişi kayıtları: SENTETİK, gerçek kişi değildir
+        for i in range(min(12, max(3, (care + alone) // 40))):
+            k += 1
+            r = lambda key: stable_rand(f"{nid}{i}{key}")  # noqa: E731
+            fn, ln = FIRST[int(r("f") * len(FIRST))], LAST[int(r("l") * len(LAST))]
+            street, no = STREETS[int(r("s") * len(STREETS))], 1 + int(r("no") * 60)
+            cur.execute("""INSERT INTO social_person VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                           ST_SetSRID(ST_MakePoint(%s,%s),4326), true)""",
+                        (f"SH-{4100 + k}", tenant, nid, f"{fn} {ln}", f"{fn[0]}*** {ln[0]}***", 62 + int(r("a") * 30),
+                         CONDITIONS[int(r("c") * len(CONDITIONS))], NEEDS[int(r("n") * len(NEEDS))],
+                         f"{name} Mah., {street} Sk. No {no}", f"{name} Mah., ***** Sk. No **",
+                         x + (r("x") - 0.5) * 0.004, y + (r("y") - 0.5) * 0.003))
+
+
 def reset_mock(cur):
+    cur.execute("DELETE FROM complaint_photo")
+    cur.execute("DELETE FROM citizen_notice")
     cur.execute("DELETE FROM complaint_event WHERE complaint_id IN (SELECT id FROM complaint WHERE is_mock)")
     cur.execute("DELETE FROM complaint WHERE is_mock")
     cur.execute("DELETE FROM field_team WHERE is_mock")
@@ -299,7 +374,10 @@ def main():
             if "--reset-mock" in sys.argv:
                 reset_mock(cur)
             seed_geo(cur)
+            seed_poi(cur)
             seed_mock(cur)
+            seed_teams(cur)
+            seed_social(cur)
         conn.commit()
     print("Seed tamamlandı.")
 

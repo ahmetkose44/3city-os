@@ -30,6 +30,14 @@ def neighborhoods(me: Identity = Ident):
     return feature_collection(rows)
 
 
+@router.get("/poi")
+def poi():
+    """Kurum noktaları (gerçek, Overture Places / OSM, ODbL): okul, sağlık, emniyet, kamu, valilik, belediye, park, ibadethane."""
+    with pool().connection() as c:
+        rows = c.execute("SELECT id, category, name, ST_AsGeoJSON(geom, 6) AS geom FROM poi").fetchall()
+    return feature_collection(rows)
+
+
 LAYERS = {
     "buildings": ("SELECT id, class, height_m AS h, height_estimated AS est, risk_class AS risk, "
                   "neighborhood_id AS nb, ST_AsMVTGeom(ST_Transform(geom, 3857), b.env, 4096, 64, true) AS geom "

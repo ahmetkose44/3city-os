@@ -115,6 +115,42 @@ def run_rules(conn):
     conn.commit()
 
 
+def callbacks() -> dict[str, str]:
+    return {k.strip(): v.strip() for k, v in (p.split("=", 1) for p in os.environ.get("INTAKE_CALLBACKS", "").split(",") if "=" in p)}
+
+
+def process_notices(conn):
+    """Vatandaşa durum bildirimi: kayıt çağrı merkezinden geldiyse ona imzalı geri çağrı (Open311 durum güncellemesi),
+    belediye uygulamasından geldiyse anlık bildirim. Telefon numarası 3City'de tutulmaz."""
+    import httpx
+
+    from ..intake.security import secrets, sign
+    rows = conn.execute("""SELECT n.id, n.kind, n.text, k.id AS cid, k.channel, k.source_system, k.external_id, k.citizen_ref
+                           FROM citizen_notice n JOIN complaint k ON k.id = n.complaint_id
+                           WHERE n.status='queued' ORDER BY n.id LIMIT 50 FOR UPDATE OF n SKIP LOCKED""").fetchall()
+    cbs, keys = callbacks(), secrets()
+    for r in rows:
+        status, via, err = "logged", "kayıt", None
+        try:
+            if r["source_system"] and r["source_system"] in cbs:
+                body = json.dumps({"service_request_id": r["external_id"], "status": "closed" if r["kind"] == "resolved" else "open",
+                                   "status_notes": r["text"], "status_detail": r["kind"], "complaint_id": r["cid"]},
+                                  ensure_ascii=False).encode()
+                ts = str(int(time.time()))
+                httpx.post(cbs[r["source_system"]], content=body, timeout=10, headers={
+                    "Content-Type": "application/json", "X-3City-Timestamp": ts,
+                    "X-3City-Signature": sign(keys.get(r["source_system"], ""), ts, body)}).raise_for_status()
+                status, via = "sent", f"{r['source_system']} geri çağrı"
+            elif r["channel"] == "mobil" and r["citizen_ref"]:
+                res = channels.send_push(r["citizen_ref"], "Talebiniz", r["text"])
+                status, via = ("sent" if res["provider"] != "log" else "logged"), "uygulama bildirimi"
+        except Exception as e:  # noqa: BLE001  geri çağrı hatası: kaydet, sonra tekrar denenmez (iz kalır)
+            status, err = "failed", str(e)[:200]
+        conn.execute("UPDATE citizen_notice SET status=%s, via=%s, error=%s, sent_at=now() WHERE id=%s",
+                     (status, via, err, r["id"]))
+    conn.commit()
+
+
 def main():
     print("Bildirim işçisi başladı.", "Otomatik gönderim eşiği:", AUTO_SEND_M or "kapalı (yalnızca onaylı gönderim)")
     while True:
@@ -123,6 +159,7 @@ def main():
                 while True:
                     run_rules(conn)
                     process_queue(conn)
+                    process_notices(conn)
                     time.sleep(5)
         except psycopg.OperationalError as e:
             print("Veritabanı bağlantısı yok, 5 sn sonra tekrar:", e)
