@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 
 from .. import config
-from ..integrations import afad
+from ..integrations import afad, external
 from . import mock_complaints
 
 TR = timezone(timedelta(hours=3))
@@ -160,7 +160,8 @@ def main():
                     if config.AFAD_ENABLED and time.time() - last_afad > 300:
                         last_afad = time.time()
                         n = afad.sync(conn)
-                        if n is None:
+                        u = external.usgs_sync(conn) if config.USGS_ENABLED else None
+                        if n is None and u is None:
                             seed_mock_quakes(conn)
                     elif not config.AFAD_ENABLED:
                         seed_mock_quakes(conn)

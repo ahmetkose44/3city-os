@@ -55,7 +55,8 @@ export default function Transit({ tenant, fleet, lines, focus }: { tenant: strin
           </tbody></table>
         </Section>
       )}
-      <Section title="Şehre gelişler ve ulaşım haberleri" right={<Mock />} note={arr?.source}>
+      <Section title="Şehre gelişler ve ulaşım haberleri" right={arr?.flights_live ? <Pill level="ok">Uçuşlar canlı · OpenSky</Pill> : <Mock />}
+        note={<>{arr?.source} {arr?.live_status && <>Canlı kaynak durumu: uçaklar {arr.live_status.aircraft}; havalimanı gelişleri {arr.live_status.arrivals}.</>}</>}>
         <Tabs items={[['news', 'Güncel haberler'], ['air', 'Malatya Havalimanı'], ['bus', 'Maşti terminali']]} value={tab} onChange={setTab} />
         <div style={{ marginTop: 8 }}>
           {tab === 'news' && <ul className="news">{(arr?.news ?? []).map((n: Any, i: number) => (
@@ -63,7 +64,7 @@ export default function Transit({ tenant, fleet, lines, focus }: { tenant: strin
           ))}{arr && !arr.news.length && <li><time /> <span /> <div>Son saatlerde geliş yok.</div></li>}</ul>}
           {tab === 'air' && <table className="tbl"><thead><tr><th>Plan</th><th>Havayolu</th><th>Nereden</th><th>Tahmini</th><th>Durum</th></tr></thead><tbody>
             {(arr?.flights ?? []).map((f: Any) => <tr key={f.id} onClick={() => focus([arr.places.airport.lon, arr.places.airport.lat])}>
-              <td>{f.planned}</td><td>{f.airline}</td><td>{f.from}</td><td>{f.eta}</td>
+              <td>{f.planned || '—'}</td><td>{f.callsign ?? f.airline}</td><td>{f.from}</td><td>{f.eta}</td>
               <td><Pill level={f.landed ? 'ok' : f.delay_min ? 'warn' : 'ok'}>{f.status}</Pill></td></tr>)}
           </tbody></table>}
           {tab === 'bus' && <table className="tbl"><thead><tr><th>Plan</th><th>Nereden</th><th>Firma</th><th>Tahmini</th><th>Durum</th></tr></thead><tbody>

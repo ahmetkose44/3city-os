@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from .. import config
+from .external import insert_quakes
 
 BBOX = {"minlat": 37.6, "maxlat": 39.2, "minlon": 37.5, "maxlon": 39.5}
 
@@ -43,10 +44,7 @@ def sync(conn) -> int | None:
     with conn.cursor() as cur:
         if events:
             cur.execute("DELETE FROM earthquake_event WHERE source='mock'")
-        for ev in events:
-            cur.execute("INSERT INTO earthquake_event VALUES (%s,%s,%s,%s,%s,'afad', ST_SetSRID(ST_MakePoint(%s,%s),4326)) "
-                        "ON CONFLICT (id) DO NOTHING",
-                        (ev["id"], ev["ts"], ev["magnitude"], ev["depth_km"], ev["location"], ev["lon"], ev["lat"]))
+        insert_quakes(cur, events, "afad")  # USGS'den önce yazılmış aynı deprem tekrar yazılmaz
     conn.commit()
     print(f"AFAD: {len(events)} olay")
     return len(events)

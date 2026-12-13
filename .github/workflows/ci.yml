@@ -57,6 +57,9 @@ jobs:
           curl -fs -X POST localhost:8080/api/v1/decision/priority -H 'Content-Type: application/json' -d '{}' | grep -c >/dev/null '"items"'
           curl -fs -X POST localhost:8080/api/v1/decision/water-loss -H 'Content-Type: application/json' -d '{"budget_m_tl":10}' | grep -c >/dev/null '"options"'  # CI'da sensör akışı yok, DMA listesi boş olabilir
           curl -fs localhost:8080/api/v1/mgmt/satisfaction | grep -c >/dev/null '"index"'
+          curl -fs localhost:8080/api/v1/ext/aircraft | grep -c >/dev/null '"FeatureCollection"'
+          curl -fs localhost:8080/api/v1/ext/fires | grep -c >/dev/null '"status"'
+          curl -fs localhost:8080/api/v1/ext/eonet | grep -c >/dev/null '"status"'
           curl -fs -X POST localhost:8080/api/v1/mgmt/assistant -H 'Content-Type: application/json' -d '{"question":"Bugünün brifingi"}' | grep -c >/dev/null '"live":false'
       - if: failure()
         run: docker compose logs --tail 80

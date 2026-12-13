@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Query
 
+from ..integrations import external as X
 from .common import Ident, Identity, feature_collection, tenant_tx
 
 router = APIRouter(prefix="/api/v1/city", tags=["city-ops"])
@@ -251,4 +252,26 @@ def arrivals_at(now: datetime) -> dict:
 
 @router.get("/arrivals")
 def arrivals(me: Identity = Ident):
-    return arrivals_at(datetime.now(TR))
+    out = arrivals_at(datetime.now(TR))
+    return merge_live_flights(out, X.aircraft(), X.airport_arrivals())
+
+
+def merge_live_flights(out: dict, sky: dict, real: dict) -> dict:
+    """OpenSky'dan gelen gerçek veri varsa temsili uçuş listesinin yerine geçer; havalimanına yaklaşan uçaklar habere düşer."""
+    out["flights_live"] = False
+    if real["items"]:
+        out["flights"] = [{"id": f"R{i}", "airline": f["callsign"][:3], "from": f["from_icao"] or "?",
+                           "planned": "", "eta": datetime.fromisoformat(f["arrived_at"]).astimezone(TR).strftime("%H:%M"),
+                           "delay_min": 0, "pax": None, "status": "İndi", "landed": True, "callsign": f["callsign"]}
+                          for i, f in enumerate(real["items"][:20])]
+        out["flights_live"] = True
+    if not sky["mock"]:
+        for a in sky["items"]:
+            if a.get("approach"):
+                out["news"].insert(0, {"t": datetime.now(TR).strftime("%H:%M"), "kind": "ucak", "sort": 9999, "live": True,
+                                       "text": f"{a['callsign']} {a['approach']} (canlı, ADS-B).",
+                                       "sub": f"İrtifa {a['alt_m']} m · {a['speed_kmh']} km/sa · OpenSky"})
+    out["live_status"] = {"aircraft": sky["status"], "arrivals": real["status"]}
+    if out["flights_live"]:
+        out["source"] = "Uçuşlar: OpenSky Network (gerçek, birkaç saat gecikmeli). Maşti seferleri TEMSİLİ."
+    return out

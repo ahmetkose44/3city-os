@@ -125,8 +125,20 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
         <><small className="kind">Altyapı · OpenStreetMap (gerçek)</small><h3>{p.name || 'Adsız tesis'}</h3><code className="urn">{p.kind}</code></>
       )}
       {sel.kind === 'zoning' && <><small className="kind">İmar denetimi <Mock /></small><h3>{p.title}</h3><p>Uydu/drone değişim tespiti; saha kontrolü bekliyor.</p></>}
+      {sel.kind === 'aircraft' && (
+        <><small className="kind">Uçak · OpenSky ADS-B {String(p.id).startsWith('mock') && <Mock />}</small><h3>✈ {p.callsign}</h3><code className="urn">ICAO24 {p.id} · {p.country}</code>
+          <div className="vals"><div><span>İrtifa</span><b>{n0(p.alt_m)}</b><small>m</small></div><div><span>Hız</span><b>{n0(p.speed_kmh)}</b><small>km/sa</small></div>
+            <div><span>Yön</span><b>{n0(p.heading)}°</b><small /></div><div><span>Dikey</span><b>{n1(p.vrate_ms)}</b><small>m/sn</small></div></div>
+          {p.approach && <p><b>{p.approach}</b></p>}</>
+      )}
+      {sel.kind === 'fire' && (
+        <><small className="kind">Aktif yangın noktası · NASA FIRMS {String(p.id).startsWith('mf') && <Mock />}</small><h3>{p.acq}</h3>
+          <p>Işınım gücü <b>{n1(p.frp_mw)} MW</b> · güven {p.confidence} · {p.daynight === 'D' ? 'gündüz' : 'gece'} geçişi</p>
+          <p className="note">Uydu 375 m çözünürlükte ısı anomalisi görür; anız ve tarla yakma da çıkar. İtfaiye ihbar kaydıyla karşılaştırın.</p></>
+      )}
+      {sel.kind === 'eonet' && <><small className="kind">NASA EONET doğal olay</small><h3>{p.title}</h3><p>{p.category}</p>{p.link && <p><a href={p.link} target="_blank" rel="noreferrer">Kaynak</a></p>}</>}
       {sel.kind === 'quake' && (
-        <><small className="kind">Deprem · {p.source === 'afad' ? 'AFAD (gerçek)' : <Mock />}</small><h3>M{n1(p.magnitude)} · {p.location}</h3>
+        <><small className="kind">Deprem · {p.source === 'afad' ? 'AFAD (gerçek)' : p.source === 'usgs' ? 'USGS (gerçek)' : <Mock />}</small><h3>M{n1(p.magnitude)} · {p.location}</h3>
           <p>Derinlik {n1(p.depth_km)} km</p></>
       )}
     </aside>

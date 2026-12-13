@@ -9,7 +9,7 @@ import type { Any, FC } from './api'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social'
-export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean }
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean }
 
 export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
@@ -19,6 +19,7 @@ export type Overlays = {
   complaints?: FC; teams?: FC; poi?: FC
   nbValues?: Record<string, number> | null   // sosyal göstergeler: mahalle başına değer (renklendirme)
   vehicles?: FC; transitLines?: FC; transitStops?: FC; infra?: FC; works?: FC; zoning?: FC
+  aircraft?: FC; fires?: FC; eonet?: FC
 }
 
 // Canlı araçlar: her tür ayrı renkte yanıp sönen ışık (Ahmet Bey, 2026-12-13)
@@ -33,6 +34,24 @@ export const NETWORKS: [string, string, string, string[] | null, number][] = [
   ['kanal', 'Kanalizasyon (şematik)', '#a07852', ['primary', 'secondary', 'tertiary'], 3], ['gaz', 'Doğalgaz (şematik)', '#f2a600', ['primary', 'secondary', 'tertiary'], -6],
   ['fiber', 'Fiber internet (şematik)', '#8a6fe0', ['primary', 'secondary'], 6], ['ilet', 'İletişim kuleleri (gerçek, OSM)', '#00a888', null, 0],
 ]
+// Dış canlı katmanlar (OpenSky, NASA FIRMS, USGS, NASA EONET) — prototiple aynı renkler
+export const EXT_COLORS = { aircraft: '#e6f0ff', fire: '#ff6a2b', usgs: '#fbb315', eonet: '#8a6fe0' }
+
+// Gece-gündüz sınırı: Güneş'in deklinasyonu ve Güneş'in tam tepede olduğu boylamdan gece bölgesi çokgeni
+export function nightPolygon(date = new Date()) {
+  const rad = Math.PI / 180
+  const d = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 0)) / 864e5
+  const decl = -23.44 * Math.cos(((360 / 365) * (d + 10)) * rad)
+  const utcH = date.getUTCHours() + date.getUTCMinutes() / 60
+  const subLon = -15 * (utcH - 12)
+  const pts: [number, number][] = []
+  for (let lon = -180; lon <= 180; lon += 2) {
+    const lat = Math.atan(-Math.cos((lon - subLon) * rad) / Math.tan((Math.abs(decl) < 0.1 ? 0.1 : decl) * rad)) / rad
+    pts.push([lon, lat])
+  }
+  const pole = decl > 0 ? -90 : 90
+  return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...pts, [180, pole], [-180, pole], pts[0]]] } }] }
+}
 const WORK_COLORS: Any = ['match', ['get', 'kind'], 'urgent', '#dc3c3d', 'planned', '#fbb315', 'permit', '#9887ef', '#999']
 
 // Kurum renk kodu (Ahmet Bey, 2026-12-13): okul, sağlık, emniyet, kamu, valilik, belediye, park, ibadethane
@@ -135,9 +154,10 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning'].forEach(gj)
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'aircraft', 'fires', 'eonet', 'night'].forEach(gj)
 
       // Başlangıçta da durum (feature-state) okuyan ifade: sabit renkten bu ifadeye sonradan geçmek MapLibre'de hata veriyor
+      m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#000814', 'fill-opacity': 0.35 } })
       m.addLayer({ id: 'nb-choro', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': choroPaint('social'), 'fill-opacity': 0 } })
       m.addLayer({ id: 'nb-fill', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': '#9dc8f7', 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.16, 0] } })
       m.addLayer({ id: 'nb-line', type: 'line', source: 'neighborhoods', paint: { 'line-color': '#7d8bb0', 'line-opacity': 0.45, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.4, 16, 1.4] } })
@@ -155,7 +175,12 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.addLayer({ id: 'faults', type: 'line', source: 'faults', paint: { 'line-color': C.critical, 'line-width': 3.5, 'line-dasharray': [3, 2] } })
       m.addLayer({ id: 'quakes', type: 'circle', source: 'quakes', paint: {
         'circle-radius': ['interpolate', ['linear'], ['get', 'magnitude'], 1, 4, 3, 9, 5, 18, 7, 32], 'circle-color': C.s8, 'circle-opacity': 0.35,
-        'circle-stroke-color': C.s8, 'circle-stroke-width': 1.5, 'circle-pitch-alignment': 'map' } })
+        'circle-stroke-color': ['match', ['get', 'source'], 'usgs', EXT_COLORS.usgs, C.s8], 'circle-stroke-width': ['match', ['get', 'source'], 'usgs', 2.5, 1.5], 'circle-pitch-alignment': 'map' } })
+      m.addLayer({ id: 'fires', type: 'circle', source: 'fires', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['coalesce', ['get', 'frp_mw'], 1], 0, 4, 20, 9, 100, 14], 'circle-color': EXT_COLORS.fire,
+        'circle-blur': 0.3, 'circle-opacity': 0.9, 'circle-stroke-color': '#ffd0b0', 'circle-stroke-width': 1 } })
+      m.addLayer({ id: 'eonet', type: 'circle', source: 'eonet', paint: {
+        'circle-radius': 10, 'circle-color': 'rgba(138,111,224,0.25)', 'circle-stroke-color': EXT_COLORS.eonet, 'circle-stroke-width': 2.5 } })
       m.addLayer({ id: 'assets', type: 'circle', source: 'assets', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 10],
         'circle-color': ['match', ['get', 'type'], 'AirQualityObserved', C.s3, 'TrafficFlowObserved', C.s4, 'WaterNetwork', C.s1, 'Tank', '#6aabf1', 'FireStation', C.s8, 'AssemblyArea', C.s6, '#999'],
@@ -207,6 +232,13 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8],
         'circle-color': ['match', ['get', 'kind'], ...VEHICLE_KINDS.flatMap(v => [v[0], v[2]]), '#fff'] as Any,
         'circle-stroke-color': '#0b0b0b', 'circle-stroke-width': 1 } })
+      // Canlı uçaklar (ADS-B): açık mavi-beyaz, havalimanına yaklaşanlar büyük
+      m.addLayer({ id: 'aircraft', type: 'circle', source: 'aircraft', paint: {
+        'circle-radius': ['case', ['to-boolean', ['get', 'approach']], 7, 5], 'circle-color': EXT_COLORS.aircraft,
+        'circle-stroke-color': ['case', ['to-boolean', ['get', 'approach']], '#338ced', '#0b0b0b'], 'circle-stroke-width': 2, 'circle-pitch-alignment': 'viewport' } })
+      m.addLayer({ id: 'aircraft-labels', type: 'symbol', source: 'aircraft', layout: {
+        'text-field': ['get', 'callsign'], 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-optional': true },
+        paint: { 'text-color': EXT_COLORS.aircraft, 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.4 } })
       m.addLayer({ id: 'nb-labels', type: 'symbol', source: 'neighborhoods', minzoom: 13.5, layout: {
         'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-padding': 6 },
         paint: { 'text-color': '#c9d2e6', 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.5 } })
@@ -217,7 +249,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
       hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
       let hoveredNb: string | number | undefined
-      const interactive = ['vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'nb-fill']
+      const interactive = ['aircraft', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
         m.getCanvas().style.cursor = f ? 'pointer' : ''
@@ -276,6 +308,9 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     set('infra', overlays.infra)
     set('works', overlays.works)
     set('zoning', overlays.zoning)
+    set('aircraft', overlays.aircraft)
+    set('fires', overlays.fires)
+    set('eonet', overlays.eonet)
     const cov = overlays.coverage
     set('coverage', cov && { type: 'FeatureCollection', features: cov.stations.map(s => ({ type: 'Feature', properties: { name: s.name }, geometry: circlePoly(s.lon, s.lat, s.radius_km) })) })
     set('newstation', cov?.recommended && { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: circlePoly(cov.recommended.lon, cov.recommended.lat, cov.stations[0]?.radius_km ?? 3.3) }] })
@@ -313,6 +348,10 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     ;['vehicles', 'vehicles-halo'].forEach(l => vis(l, layers.vehicles))
     ;['transit-lines', 'transit-stops'].forEach(l => vis(l, layers.transit))
     vis('works', layers.works)
+    ;['aircraft', 'aircraft-labels'].forEach(l => vis(l, layers.aircraft))
+    vis('fires', layers.fires)
+    vis('eonet', layers.eonet)
+    vis('night', layers.daynight)
     vis('zoning', layers.works)
     NETWORKS.filter(n => n[3]).forEach(([k]) => vis(`net-${k}`, layers.infra && infraNets.includes(k)))
     vis('infra-lines', layers.infra && infraNets.includes('elek'))
@@ -323,6 +362,16 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.setFilter('infra-points', ['all', ['==', ['geometry-type'], 'Point'], ['in', ['get', 'kind'], ['literal', kinds]]])
     }
   }, [ready, buildingMode, choro, layers, poiFilter, infraNets])
+
+  // Gece-gündüz çizgisi dakikada bir güncellenir
+  useEffect(() => {
+    const m = map.current
+    if (!ready || !m) return
+    const upd = () => (m.getSource('night') as GeoJSONSource | undefined)?.setData(nightPolygon() as Any)
+    upd()
+    const i = setInterval(upd, 60000)
+    return () => clearInterval(i)
+  }, [ready])
 
   // Kiracı değişince ilçeye uç
   useEffect(() => {
@@ -394,6 +443,12 @@ function tooltipHtml(f: MapGeoJSONFeature) {
         + (tr ? `<br><small>doluluk %${esc(p.load_pct)} · ${Number(p.delay_min) > 0.5 ? esc(p.delay_min) + ' dk gecikme' : 'zamanında'}${p.next_stop ? ' · sonraki durak ' + esc(p.next_stop) : ''}</small>` : '')
         + (p.kind === 'tuzlama' ? `<br><small>kalan tuz ${esc(p.salt_t)} t · bugün ${esc(p.km_today)} km</small>` : '')
     }
+    case 'aircraft':
+      return `<b style="color:${EXT_COLORS.aircraft}">✈ ${esc(p.callsign)}</b><br>${p.alt_m != null ? esc(p.alt_m) + ' m · ' : ''}${esc(p.speed_kmh)} km/sa · ${esc(p.country)}${p.approach ? '<br><small>' + esc(p.approach) + '</small>' : ''}<br><small>OpenSky (ADS-B)${p.id?.startsWith('mock') ? ' · temsili' : ''}</small>`
+    case 'fires':
+      return `<b style="color:${EXT_COLORS.fire}">Aktif yangın noktası</b><br>${esc(p.acq)} · ${esc(p.frp_mw)} MW ışınım<br><small>NASA FIRMS VIIRS${String(p.id).startsWith('mf') ? ' · temsili' : ''}</small>`
+    case 'eonet':
+      return `<b style="color:${EXT_COLORS.eonet}">${esc(p.title)}</b><br>${esc(p.category)}<br><small>NASA EONET</small>`
     case 'transit-lines':
       return `<b style="color:${esc(p.color)}">${esc(p.name)}</b><br>${esc(p.km)} km · ${esc(p.vehicles)} araç${p.avg_delay_min != null ? ' · ort. gecikme ' + esc(p.avg_delay_min) + ' dk' : ''}${p.is_mock ? ' <small>(temsili hat)</small>' : ''}`
     case 'transit-stops':
@@ -405,7 +460,7 @@ function tooltipHtml(f: MapGeoJSONFeature) {
     case 'infra-points': case 'infra-lines':
       return `<b>${esc(INFRA_TR[p.kind] ?? p.kind)}</b>${p.name ? '<br>' + esc(p.name) : ''}<br><small>OpenStreetMap (gerçek)</small>`
     case 'quakes':
-      return `<b>M${esc(p.magnitude)} · ${esc(p.location)}</b><br>${esc(p.source === 'afad' ? 'AFAD (gerçek)' : 'temsili')}`
+      return `<b>M${esc(p.magnitude)} · ${esc(p.location)}</b><br>${esc(p.source === 'afad' ? 'AFAD (gerçek)' : p.source === 'usgs' ? 'USGS (gerçek)' : 'temsili')}`
     default: {
       const v = typeof p.values === 'string' ? JSON.parse(p.values) : p.values ?? {}
       const st = typeof p.status === 'string' ? JSON.parse(p.status) : p.status

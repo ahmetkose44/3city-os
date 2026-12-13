@@ -30,6 +30,11 @@ services:
       MOCK_INTERVAL_S: ${MOCK_INTERVAL_S:-30}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}          # başkanlık asistanı (boşsa kural tabanlı özet)
       FLEET_INTERVAL_S: ${FLEET_INTERVAL_S:-3}
+      OPENSKY_CLIENT_ID: ${OPENSKY_CLIENT_ID:-}          # canlı uçaklar ve havalimanı gelişleri (boşsa anahtarsız, düşük kota)
+      OPENSKY_CLIENT_SECRET: ${OPENSKY_CLIENT_SECRET:-}
+      FIRMS_API_KEY: ${FIRMS_API_KEY:-}                  # NASA FIRMS yangın noktaları (ücretsiz MAP_KEY)
+      USGS_ENABLED: ${USGS_ENABLED:-1}
+      EXT_MOCK_FALLBACK: ${EXT_MOCK_FALLBACK:-1}         # dış kaynağa ulaşılamazsa TEMSİLİ örnek göster
       WATER_UNIT_COST_TL: ${WATER_UNIT_COST_TL:-12}
       VALUE_OF_TIME_TL_H: ${VALUE_OF_TIME_TL_H:-150}
       # ALO 153 / Beyaz Masa entegrasyonu (bkz. docs/entegrasyon/alo153.md). Üretimde uzun rastgele anahtar verin.

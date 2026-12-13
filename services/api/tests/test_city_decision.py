@@ -87,3 +87,25 @@ def test_tender_risks():
     assert any("aşırı düşük" in r for r in tender_risks(100, 5, 50, "Açık ihale"))
     assert any("pazarlık" in r for r in tender_risks(12, 3, 9.4, "Pazarlık (21/b)"))
     assert len(TENDERS) == 8
+
+
+def test_external_parsers_and_merge():
+    from app.integrations import external as X
+    from app.routers.city import merge_live_flights
+    st = X.parse_states({"states": [["4b1805", "THY2NE  ", "Turkey", 1, 1, 38.12, 38.42, 900, False, 80, 250, -4, None, 920, "1234", False, 0],
+                                    ["abc", None, "X", 1, 1, None, None, 0, False, 0, 0, 0, None, None, None, False, 0]]})
+    assert len(st) == 1 and st[0]["callsign"] == "THY2NE" and st[0]["speed_kmh"] == 288
+    st[0]["approach"] = X.approach_status(st[0])
+    assert st[0]["approach"].startswith("Malatya'ya iniş")
+    f = X.parse_firms("latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight\n"
+                      "38.2,38.6,330,0.4,0.4,2026-12-13,1042,N,n,2.0NRT,290,5.5,D\n")
+    assert f[0]["frp_mw"] == 5.5 and f[0]["acq"] == "2026-12-13 10:42 UTC"
+    e = X.parse_eonet({"events": [{"id": "E1", "title": "Fire", "categories": [{"title": "Wildfires"}], "link": "l",
+                                   "geometry": [{"type": "Point", "date": "d", "coordinates": [38.0, 38.0]}]}]})
+    assert e[0]["category"] == "Wildfires"
+    q = X.parse_usgs({"features": [{"id": "us1", "properties": {"time": 1765600000000, "mag": 3.1, "place": "Malatya"},
+                                    "geometry": {"coordinates": [38.3, 38.3, 7]}}]})
+    assert q[0]["id"] == "usgs-us1" and q[0]["depth_km"] == 7
+    out = merge_live_flights({"flights": [], "news": [], "source": ""}, {"mock": False, "status": "ok", "items": st},
+                             {"status": "ok", "items": [{"callsign": "THY2NE", "from_icao": "LTFM", "arrived_at": "2026-12-13T10:00:00+00:00"}]})
+    assert out["flights_live"] and out["flights"][0]["eta"] == "13:00" and out["news"][0]["live"]

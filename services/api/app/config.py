@@ -16,6 +16,7 @@ MOCK_COMPLAINTS = os.environ.get("MOCK_COMPLAINTS", "1") == "1"
 
 # AFAD deprem akışı (gerçek, açık API). Kapatmak için AFAD_ENABLED=0
 AFAD_ENABLED = os.environ.get("AFAD_ENABLED", "1") == "1"
+USGS_ENABLED = os.environ.get("USGS_ENABLED", "1") == "1"   # ikinci kaynak (USGS M2.5+), AFAD ile tekrarlar elenir
 AFAD_URL = os.environ.get("AFAD_URL", "https://deprem.afad.gov.tr/apiv2/event/filter")
 
 # Ekonomik varsayımlar (TEMSİLİ, belediye verisiyle güncellenecek)

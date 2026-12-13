@@ -34,7 +34,7 @@ const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğu
 export default function App() {
   const [s, setS] = useState(getSession())
   const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
-  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false })
+  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false, aircraft: true, fires: true, eonet: true, daynight: true })
   const [nets, setNets] = useState<string[]>(['elek', 'su', 'kanal', 'gaz', 'fiber', 'ilet'])
   const [zoning, setZoning] = useState<FC | null>(null)
   const [poiOn, setPoiOn] = useState<string[]>(POI_CATS.map(c => c[0]))
@@ -62,6 +62,10 @@ export default function App() {
   const fleet = usePoll<Any>(layers.vehicles || view === 'transit' || view === 'ops' ? '/api/v1/city/fleet' : null, t, 3000).data
   const transit = usePoll<Any>('/api/v1/city/transit', t, 30000).data
   const infra = usePoll<Any>(layers.infra || view === 'infra' ? '/api/v1/city/infra' : null, 'all', 0).data
+  // Dış canlı katmanlar: uçaklar 10 sn, yangın 5 dk, EONET 30 dk (sunucu da önbellekler)
+  const aircraft = usePoll<Any>(layers.aircraft ? '/api/v1/ext/aircraft' : null, 'all', 10000).data
+  const fires = usePoll<Any>(layers.fires ? '/api/v1/ext/fires' : null, 'all', 300000).data
+  const eonet = usePoll<Any>(layers.eonet ? '/api/v1/ext/eonet' : null, 'all', 1800000).data
   const ops = usePoll<Any>(layers.works ? '/api/v1/city/ops' : null, t, 20000).data
   // ALO 153 ve diğer kanallardan gelen kayıt, veritabanına yazıldığı an panoya düşer (SSE); 15 sn'lik yenileme yedektir.
   const refreshTimer = useRef<number | undefined>(undefined)
@@ -95,9 +99,9 @@ export default function App() {
     incidents: incidents.data ?? undefined, quakes: quakes ?? undefined,
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
     quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: poi ?? undefined, nbValues,
-    vehicles: fleet ?? undefined, transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined,
+    vehicles: fleet ?? undefined, transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined, aircraft: aircraft ?? undefined, fires: fires ?? undefined, eonet: eonet ?? undefined,
     works: ops && { type: 'FeatureCollection', features: [...ops.works.urgent, ...ops.works.planned, ...ops.works.permits].map((w: Any) => ({ type: 'Feature', id: w.id, properties: w, geometry: { type: 'Point', coordinates: [w.lon, w.lat] } })) } as FC,
-  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning])
+  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet])
 
   return (
     <div className="app">
@@ -128,7 +132,7 @@ export default function App() {
           onSelect={f => setSel(f)} infraNets={nets} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
         <div className="layers card">
           <h4>Katmanlar</h4>
-          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları'], ['infra', 'Altyapı şebekeleri'], ['works', 'Yol çalışmaları ve kazılar'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
+          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları'], ['infra', 'Altyapı şebekeleri'], ['works', 'Yol çalışmaları ve kazılar'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)'], ['daynight', 'Gece-gündüz çizgisi'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
             <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{label}</label>
           ))}
           {layers.vehicles && <ul className="legend-list">{VEHICLE_KINDS.map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul>}
