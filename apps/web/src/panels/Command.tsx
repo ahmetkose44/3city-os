@@ -29,6 +29,8 @@ export default function Command({ tenant, kpis, assets, incidents, go, focus }: 
         <Kpi label="Ort. kavşak gecikmesi" value={`${n1(kpis.traffic_avg_delay_s)} sn`} sub="araç başına, anlık" onClick={() => go('mobility')} />
         <Kpi label="Su girişi" value={`${n0(kpis.water_inflow_m3_h)}`} sub="m³/sa, 5 DMA toplamı" onClick={() => go('water')} />
         <Kpi label="Deprem (24 sa)" value={kpis.quakes_24h} sub={<>en büyük M{n1(kpis.quake_max_24h)} · {kpis.quake_source === 'afad' ? 'AFAD (gerçek)' : <Mock />}</>} onClick={() => go('emergency')} />
+        <Kpi label="Açık ihbar / şikâyet" value={n0(kpis.complaints_open)} level={kpis.complaints_overdue ? 'warn' : 'ok'} sub={`${n0(kpis.complaints_overdue)} süresi geçmiş`} onClick={() => go('complaints')} />
+        <Kpi label="Medya (24 sa)" value={n0(kpis.media_24h)} sub={`${n0(kpis.media_negative_24h)} olumsuz paylaşım`} level={kpis.media_negative_24h ? 'warn' : undefined} onClick={() => go('media')} />
         <Kpi label="Bekleyen onay" value={kpis.approvals_pending} level={kpis.approvals_pending ? 'warn' : undefined} sub="iki aşamalı onay" onClick={() => go('approvals')} />
       </div>
 

@@ -6,13 +6,16 @@ import MapView, { BUILDING_USE, RISK, type BuildingMode, type ChoroMode, type La
 import Alerts from './panels/Alerts'
 import Approvals from './panels/Approvals'
 import Command, { useKpis } from './panels/Command'
+import Complaints from './panels/Complaints'
+import Media from './panels/Media'
 import Emergency from './panels/Emergency'
 import Mobility from './panels/Mobility'
 import Water from './panels/Water'
 
 const VIEWS = [
   ['command', 'Komuta', '◎'], ['water', 'Su', '💧'], ['mobility', 'Hava ve trafik', '🚦'],
-  ['emergency', 'Deprem ve acil', '🚒'], ['alerts', 'Vatandaş uyarıları', '📣'], ['approvals', 'Onay ve denetim', '✔'],
+  ['emergency', 'Deprem ve acil', '🚒'], ['complaints', 'İhbar ve şikâyet', '☎'], ['media', 'Medya takibi', '📰'],
+  ['alerts', 'Vatandaş uyarıları', '📣'], ['approvals', 'Onay ve denetim', '✔'],
 ] as const
 type View = (typeof VIEWS)[number][0]
 const TENANTS: [string, string, string | null][] = [['malatya-bb', 'Malatya Büyükşehir', null], ['battalgazi', 'Battalgazi', 'bg'], ['yesilyurt', 'Yeşilyurt', 'ys']]
@@ -22,7 +25,7 @@ const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğu
 export default function App() {
   const [s, setS] = useState(getSession())
   const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
-  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false })
+  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true })
   const [bMode, setBMode] = useState<BuildingMode>('use')
   const [choro, setChoro] = useState<ChoroMode>('none')
   const [sel, setSel] = useState<{ kind: string; props: Any } | null>(null)
@@ -39,6 +42,8 @@ export default function App() {
   const quakes = usePoll<FC>('/api/v1/emergency/earthquakes', t, 60000).data
   const coverage = usePoll<Any>(view === 'emergency' ? '/api/v1/emergency/coverage' : null, t, 0).data
   const kpis = useKpis(t)
+  const complaints = usePoll<Any>('/api/v1/complaints', t, 15000)
+  const teams = usePoll<FC>('/api/v1/complaints/teams', t, 15000)
 
   useEffect(() => { location.hash = view; kpis.reload() }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -56,8 +61,8 @@ export default function App() {
     districts: districts ?? undefined, neighborhoods: neighborhoods ?? undefined, assets: assets ?? undefined,
     incidents: incidents.data ?? undefined, quakes: quakes ?? undefined,
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
-    quakeResult: quake, focus,
-  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus])
+    quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined,
+  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data])
 
   return (
     <div className="app">
@@ -88,7 +93,7 @@ export default function App() {
           onSelect={f => setSel(f)} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
         <div className="layers card">
           <h4>Katmanlar</h4>
-          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['coverage', 'İtfaiye 8 dk kapsama']] as [keyof Layers, string][]).map(([k, label]) => (
+          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama']] as [keyof Layers, string][]).map(([k, label]) => (
             <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{label}</label>
           ))}
           <h4>Bina rengi</h4>
@@ -108,6 +113,8 @@ export default function App() {
         {view === 'water' && <Water tenant={t} focus={setFocus} notify={notify} />}
         {view === 'mobility' && <Mobility tenant={t} notify={notify} />}
         {view === 'emergency' && <Emergency tenant={t} incidents={incidents.data} reloadIncidents={incidents.reload} quakes={quakes} coverage={coverage} onQuake={onQuake} focus={setFocus} notify={notify} />}
+        {view === 'complaints' && <Complaints tenant={t} data={complaints.data} reload={complaints.reload} teams={teams.data} reloadTeams={teams.reload} neighborhoods={neighborhoods} focus={setFocus} notify={notify} />}
+        {view === 'media' && <Media tenant={t} />}
         {view === 'alerts' && <Alerts tenant={t} neighborhoods={neighborhoods} notify={notify} />}
         {view === 'approvals' && <Approvals tenant={t} role={s.role} user={s.user} notify={notify} />}
       </aside>

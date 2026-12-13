@@ -16,6 +16,7 @@ import psycopg
 
 from .. import config
 from ..integrations import afad
+from . import mock_complaints
 
 TR = timezone(timedelta(hours=3))
 # Günlük su talebi deseni (saat başına çarpan)
@@ -146,12 +147,16 @@ def main():
         try:
             with psycopg.connect(config.ADMIN_DATABASE_URL) as conn:
                 backfill(conn)
+                if config.MOCK_COMPLAINTS:
+                    mock_complaints.step(conn, backfill=True)
                 last_afad = 0.0
                 while True:
                     with conn.cursor() as cur:
                         assets, settings = load_state(cur)
                         write(cur, generate(assets, settings, datetime.now(timezone.utc)))
                     conn.commit()
+                    if config.MOCK_COMPLAINTS:
+                        mock_complaints.step(conn)
                     if config.AFAD_ENABLED and time.time() - last_afad > 300:
                         last_afad = time.time()
                         n = afad.sync(conn)

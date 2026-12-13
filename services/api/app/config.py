@@ -11,6 +11,9 @@ GEO_DIR = os.environ.get("GEO_DIR", os.path.join(os.path.dirname(__file__), ".."
 # Mock akış: kaç saniyede bir ölçüm yazılır
 MOCK_INTERVAL_S = int(os.environ.get("MOCK_INTERVAL_S", "30"))
 
+# TEMSİLİ ihbar akışı (gerçek çağrı merkezi bağlanınca 0)
+MOCK_COMPLAINTS = os.environ.get("MOCK_COMPLAINTS", "1") == "1"
+
 # AFAD deprem akışı (gerçek, açık API). Kapatmak için AFAD_ENABLED=0
 AFAD_ENABLED = os.environ.get("AFAD_ENABLED", "1") == "1"
 AFAD_URL = os.environ.get("AFAD_URL", "https://deprem.afad.gov.tr/apiv2/event/filter")

@@ -37,6 +37,7 @@ services:
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       ALERT_AUTO_SEND_QUAKE_M: ${ALERT_AUTO_SEND_QUAKE_M:-}
+      MOCK_COMPLAINTS: ${MOCK_COMPLAINTS:-1}
     volumes:
       - ./data/geo:/data/geo:ro
     depends_on:
@@ -58,6 +59,21 @@ services:
     depends_on:
       seed: { condition: service_completed_successfully }
       mailpit: { condition: service_started }
+    restart: unless-stopped
+
+  media-monitor:                                 # yerel medya ve sosyal medya takibi (Google Haberler, RSS, Bluesky)
+    build: ./services/api
+    command: ["python", "-m", "app.media.worker"]
+    environment:
+      <<: *apienv
+      MEDIA_INTERVAL_S: ${MEDIA_INTERVAL_S:-600}
+      MEDIA_MOCK: ${MEDIA_MOCK:-1}
+      MEDIA_RSS_FEEDS: ${MEDIA_RSS_FEEDS:-}
+      MEDIA_MAYOR_NAMES: ${MEDIA_MAYOR_NAMES:-}
+      BLUESKY_HANDLE: ${BLUESKY_HANDLE:-}
+      BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
+    depends_on:
+      seed: { condition: service_completed_successfully }
     restart: unless-stopped
 
   mailpit:                                       # geliştirme e-posta kutusu: gönderilen uyarılar → http://localhost:8025

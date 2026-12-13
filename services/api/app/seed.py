@@ -236,7 +236,28 @@ def seed_mock(cur):
                     (f"urn:ngsi-ld:3city:Incident:OLY-{2040 + k}", t, assignees, typ, f"{title} · {cell}", desc, sev,
                      state, x, y, nid, 10 + k * 17))
     seed_subscribers(cur)
+    seed_teams(cur)
     print("Mock varlıklar, olaylar ve aboneler yüklendi.")
+
+
+TEAMS = [  # id, ad, birim, kiracı, başlangıç mahallesi (TEMSİLİ)
+    ("EK-SU-1", "MASKİ Arıza 1", "su", "malatya-bb", "Saray"), ("EK-SU-2", "MASKİ Arıza 2", "su", "malatya-bb", "Çilesiz"),
+    ("EK-SU-3", "MASKİ Kanal", "su", "malatya-bb", "Hidayet"), ("EK-UL-1", "Ulaşım Denetim", "ulasim", "malatya-bb", "Saray"),
+    ("EK-BG-FEN", "Battalgazi Fen İşleri", "fen", "battalgazi", "Battalgazi"),
+    ("EK-BG-TMZ", "Battalgazi Temizlik", "temizlik", "battalgazi", "Hidayet"),
+    ("EK-BG-ZAB", "Battalgazi Zabıta", "zabita", "battalgazi", "Fırat"),
+    ("EK-BG-PRK", "Battalgazi Park Bahçe", "park", "battalgazi", "Kernek"),
+    ("EK-YS-FEN", "Yeşilyurt Fen İşleri", "fen", "yesilyurt", "Çilesiz"),
+    ("EK-YS-TMZ", "Yeşilyurt Temizlik", "temizlik", "yesilyurt", "Bostanbaşı"),
+    ("EK-YS-ZAB", "Yeşilyurt Zabıta", "zabita", "yesilyurt", "Tecde"),
+    ("EK-YS-PRK", "Yeşilyurt Park Bahçe", "park", "yesilyurt", "Yakınca"),
+]
+
+
+def seed_teams(cur):
+    for tid, name, unit, tenant, cell in TEAMS:
+        cur.execute("INSERT INTO field_team (id, tenant_id, name, unit, geom) SELECT %s,%s,%s,%s, ST_PointOnSurface(geom) "
+                    "FROM neighborhood WHERE name=%s LIMIT 1 ON CONFLICT DO NOTHING", (tid, tenant, name, unit, cell))
 
 
 FIRST = ["Ayşe", "Mehmet", "Fatma", "Ali", "Zeynep", "Mustafa", "Elif", "Hüseyin", "Emine", "İbrahim", "Hatice", "Yusuf"]
@@ -260,6 +281,10 @@ def seed_subscribers(cur):
 
 
 def reset_mock(cur):
+    cur.execute("DELETE FROM complaint_event WHERE complaint_id IN (SELECT id FROM complaint WHERE is_mock)")
+    cur.execute("DELETE FROM complaint WHERE is_mock")
+    cur.execute("DELETE FROM field_team WHERE is_mock")
+    cur.execute("DELETE FROM media_post WHERE is_mock")
     cur.execute("DELETE FROM alert_delivery")
     cur.execute("DELETE FROM subscriber WHERE is_mock")
     cur.execute("DELETE FROM observation WHERE source = 'mock'")

@@ -67,6 +67,11 @@ def kpis(me: Identity = Ident):
                         (me.tenant, me.tenant)).fetchone()["n"]
         quakes = c.execute("SELECT count(*) AS n, max(magnitude) AS mmax, min(source) AS src FROM earthquake_event "
                            "WHERE ts > now() - interval '24 hours'").fetchone()
+        cmp = c.execute("SELECT count(*) FILTER (WHERE status NOT IN ('resolved','rejected')) AS open, "
+                        "count(*) FILTER (WHERE status NOT IN ('resolved','rejected') AND sla_due < now()) AS overdue "
+                        "FROM complaint").fetchone()
+        med = c.execute("SELECT count(*) AS n, count(*) FILTER (WHERE sentiment < -0.2) AS neg FROM media_post "
+                        "WHERE published_at > now() - interval '24 hours'").fetchone()
     aq = [a for a in all_assets if a["type"] == "AirQualityObserved" and "pm10" in a["values"]]
     worst = max(aq, key=lambda a: a["values"]["pm10"], default=None)
     jn = [a for a in all_assets if a["type"] == "TrafficFlowObserved" and "delay" in a["values"]]
@@ -82,5 +87,7 @@ def kpis(me: Identity = Ident):
         "traffic_avg_delay_s": round(sum(a["values"]["delay"] for a in jn) / len(jn), 1) if jn else None,
         "water_inflow_m3_h": round(sum(a["values"]["flow"] for a in dmas)) if dmas else None,
         "quakes_24h": quakes["n"], "quake_max_24h": quakes["mmax"], "quake_source": quakes["src"],
+        "complaints_open": cmp["open"], "complaints_overdue": cmp["overdue"],
+        "media_24h": med["n"], "media_negative_24h": med["neg"],
         "mock": True,
     }

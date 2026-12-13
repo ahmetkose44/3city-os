@@ -144,3 +144,12 @@ small { color: var(--ink-2); }
 .nb-pick label.on { border-color: var(--accent); color: var(--ink); background: #13243b; } .nb-pick input { display: none; }
 .tag.bad { background: #3a1214; color: #ffb3b3; }
 .field input[type=checkbox] { width: auto; }
+.teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.team { background: var(--panel-2); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+.team .row { justify-content: space-between; flex-wrap: nowrap; } .team b { font-size: 12px; } .team .job { font-size: 11px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .grid2 .card { padding: 10px; } .grid2 .bar-row { grid-template-columns: 90px minmax(0, 1fr) auto; }
+.small-seg button { font-size: 11px; padding: 3px 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; } .chips button { font-size: 11px; padding: 3px 9px; border-radius: 20px; } .chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.feed li { background: var(--panel-2); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+.feed p { margin: 0; font-size: 13px; line-height: 1.45; } .feed .ftitle { font-weight: 600; } .ml { margin-left: auto; }

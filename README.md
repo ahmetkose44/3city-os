@@ -34,6 +34,8 @@ Durdurmak için `Ctrl+C`, verileri tamamen silip sıfırdan başlamak için `doc
 - **Su:** DMA bazında gelir getirmeyen su, gece minimum debisi (MNF) ile kaçak tahmini, 48 saatlik debi grafiği, basınç düşürme senaryosu (FAVAD yöntemi ile yıllık m³ ve TL tasarrufu, 2 bar hizmet sınırı kontrolü).
 - **Hava ve trafik:** İstasyonlarda ulusal HKİ sınıfları, 48 saatlik PM10/PM2.5/NO₂, kavşak hizmet düzeyleri (HCM), uyarlanabilir sinyal planının TL ve CO₂ faydası. Plan onaylanınca kavşak gecikmeleri gerçekten düşer (kapalı döngü gösterimi).
 - **Deprem ve acil:** Olay yaşam döngüsü, en yakın istasyondan sevk önerisi, itfaiye 8 dakika kapsaması ve en iyi yeni istasyon yeri, deprem senaryosu (Pütürge, Erkenek, Malatya Fayı), AFAD'dan gerçek son depremler.
+- **İhbar ve şikâyet:** ALO 153, Beyaz Masa, mobil uygulama, web, CİMER ve sosyal medyadan gelen kayıtlar anlık olarak panoda ve haritada. Kayıt kategoriye göre doğru belediyeye düşer (su ve ulaşım Büyükşehir'e, diğerleri ilçeye), uygun saha ekibine atanır, ekibin durumu (müsait, yolda, sahada) ve konumu izlenir. Açık kayıtlar, süresi geçenler, ortalama çözüm süresi ve hedefte çözülme oranı hesaplanır. Çağrı merkezi yazılımı kayıtları `POST /api/v1/complaints` ile gönderir.
+- **Medya takibi:** Yerel haber ve sosyal medyada Malatya, Battalgazi, Yeşilyurt, belediye ve belediye başkanı geçen herkese açık güncel paylaşımlar. Konu (su, trafik, temizlik, deprem...) ve olumlu/olumsuz duygu analizi, başkan anılan içerikler, gündem grafiği. Kaynaklar: Google Haberler (yerel gazeteler dahil), yerel gazetelerin RSS beslemeleri, Bluesky. X, Instagram ve Facebook'un ücretsiz arama servisi yok; ücretli X API veya bir sosyal medya dinleme firmasıyla bağlanır.
 - **Vatandaş uyarıları:** Hazır şablonlar (deprem, su kesintisi, hava kirliliği, yangın, sel), mahalle seçimi, kanal seçimi (SMS, belediye uygulaması bildirimi, e-posta), hedef kitle sayısı. Uyarı ikinci bir yetkili onaylayınca gönderilir ve uluslararası CAP 1.2 iletisi üretilir. Otomatik kurallar: Malatya'ya 100 km içinde M4+ deprem veya PM10 > 100 olunca sistem uyarı taslağını kendiliğinden onaya düşürür.
 - **Onay ve denetim:** Kritik her işlem (sinyal planı, basınç, sevk, toplu uyarı) iki farklı kişinin onayından geçer. Her adım SHA-256 zincirli, silinemez denetim kaydına yazılır; "Zinciri doğrula" düğmesi bütünlüğü kontrol eder.
 
@@ -50,7 +52,8 @@ Durdurmak için `Ctrl+C`, verileri tamamen silip sıfırdan başlamak için `doc
 | Son depremler | Gerçek | AFAD açık olay servisi (internet yoksa temsili depremler gösterilir) |
 | 2025 ilçe nüfusları | Gerçek | TÜİK ADNKS (mahallelere dağılımı temsili) |
 | HKİ, HCM, FAVAD, IWA, CAP 1.2 | Gerçek yöntem | Ulusal ve uluslararası standartlar |
-| Sensör ölçümleri, DMA'lar, istasyonlar, olaylar, aboneler, bina risk sınıfları | **Temsili** | `services/api/app/seed.py`, `app/feeds/mock_feed.py` |
+| Yerel haber ve sosyal medya | Gerçek (internet varsa) | Google Haberler RSS, yerel RSS, Bluesky; ulaşılamazsa temsili paylaşımlar |
+| Sensör ölçümleri, DMA'lar, istasyonlar, olaylar, aboneler, bina risk sınıfları, ihbar kayıtları, saha ekipleri | **Temsili** | `services/api/app/seed.py`, `app/feeds/mock_feed.py` |
 | Deprem hasar modeli | **Kaba gösterim** | OpenQuake ile değiştirilecek |
 
 ## Mimari
@@ -63,13 +66,14 @@ services/api/        Çekirdek API (Python FastAPI). Modüler monolit: her klas�
   app/feeds/         TEMSİLİ sensör akışı (gerçek SCADA / IoT bağlanınca kalkar)
   app/integrations/  AFAD deprem akışı
   app/notify/        Vatandaş uyarıları: SMS, push, e-posta kanalları, CAP 1.2, otomatik kurallar
+  app/media/         Medya takibi: kaynaklar, Türkçe konu ve duygu analizi, işçi
 data/sql-migrations/ PostgreSQL + PostGIS + TimescaleDB şeması, satır düzeyi güvenlik, denetim zinciri
 data/geo/            Malatya coğrafi verisi (Overture Maps)
 scripts/overture/    Coğrafi veriyi Overture'dan yeniden üretme betikleri
 docs/                Mimari karar kayıtları (ADR) ve yol haritası
 ```
 
-Docker servisleri: `db` (PostgreSQL 16 + PostGIS + TimescaleDB), `seed` (ilk yükleme), `api`, `mock-feed`, `notifier`, `mailpit`, `web` (nginx).
+Docker servisleri: `db` (PostgreSQL 16 + PostGIS + TimescaleDB), `seed` (ilk yükleme), `api`, `mock-feed` (sensör ve ihbar akışı), `notifier`, `media-monitor`, `mailpit`, `web` (nginx).
 
 Dış sistemler için **NGSI-LD** uç noktası hazır: `GET /ngsi-ld/v1/entities?type=AirQualityObserved` (başlık `NGSILD-Tenant: yesilyurt`). Üretimde bu uç FIWARE Orion-LD'ye taşınacak.
 
@@ -92,6 +96,7 @@ Ayarlar için `.env.example` dosyasını `.env` olarak kopyalayın (SMS sağlay�
 ## Bu sürümde olmayanlar (sıradaki işler)
 
 - **Giriş sistemi:** Şimdilik kullanıcı ve rol üst çubuktan seçiliyor (geliştirme modu). Sırada Keycloak ile e-Devlet / kurumsal giriş.
+- **Gerçek ihbar hattı ve ekip konumları:** ALO 153 / Beyaz Masa yazılımı ve araç takip (GPS) sistemiyle entegrasyon.
 - **Gerçek veri bağlantıları:** MASKİ SCADA, Çevre Bakanlığı hava istasyonları, belediye trafik sinyal sistemi, itfaiye sevk sistemi, TÜİK mahalle nüfusları, yapı envanteri. Her biri için kurum protokolü gerekir.
 - **Gerçek SMS ve uygulama bildirimi:** Kanallar hazır, sağlayıcı (ör. Netgsm, İleti Merkezi) ve belediye uygulamasının Firebase projesi seçilince bağlanır. Şimdilik SMS ve bildirimler kayda yazılıyor.
 - **Simülasyon motorları:** EPANET/WNTR (su), SUMO (trafik), OpenQuake (deprem) şu anki basit hesapların yerini alacak.

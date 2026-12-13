@@ -9,13 +9,14 @@ import type { Any, FC } from './api'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake'
-export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean }
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean }
 
 export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
   coverage?: { stations: Any[]; recommended?: Any }
   quakeResult?: { neighborhoods: Any[]; fault_line: number[][] } | null
   focus?: [number, number] | null
+  complaints?: FC; teams?: FC
 }
 
 maplibregl.setWorkerUrl(workerUrl)
@@ -109,7 +110,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation'].forEach(gj)
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams'].forEach(gj)
 
       m.addLayer({ id: 'nb-choro', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': '#000', 'fill-opacity': 0 } })
       m.addLayer({ id: 'nb-fill', type: 'fill', source: 'neighborhoods', paint: { 'fill-color': '#9dc8f7', 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.16, 0] } })
@@ -134,6 +135,14 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
         'circle-color': ['match', ['get', 'type'], 'AirQualityObserved', C.s3, 'TrafficFlowObserved', C.s4, 'WaterNetwork', C.s1, 'Tank', '#6aabf1', 'FireStation', C.s8, 'AssemblyArea', C.s6, '#999'],
         'circle-stroke-width': 2.5,
         'circle-stroke-color': ['match', ['coalesce', ['get', 'level'], 'none'], 'ok', C.good, 'warn', C.warning, 'crit', C.critical, '#0b0b0b'] } })
+      m.addLayer({ id: 'complaints', type: 'circle', source: 'complaints', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 4.5, 16, 9],
+        'circle-color': ['match', ['get', 'status'], 'received', C.critical, 'assigned', C.warning, 'in_progress', C.serious, 'resolved', C.good, '#777'],
+        'circle-opacity': ['match', ['get', 'status'], ['resolved', 'rejected'], 0.45, 0.95],
+        'circle-stroke-color': '#0b0b0b', 'circle-stroke-width': 1 } })
+      m.addLayer({ id: 'teams', type: 'circle', source: 'teams', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 9], 'circle-color': '#ffffff',
+        'circle-stroke-width': 3, 'circle-stroke-color': ['match', ['get', 'status'], 'available', C.good, 'en_route', C.warning, 'on_site', C.s1, '#777'] } })
       m.addLayer({ id: 'incidents-halo', type: 'circle', source: 'incidents', paint: { 'circle-radius': 14, 'circle-color': C.critical, 'circle-opacity': 0.25, 'circle-stroke-width': 0 } })
       m.addLayer({ id: 'incidents', type: 'circle', source: 'incidents', paint: {
         'circle-radius': 8, 'circle-color': ['match', ['get', 'type'], 'fire', C.critical, 'pipe_burst', C.s1, 'traffic', C.warning, 'air', C.s3, C.serious],
@@ -148,7 +157,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
       hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
       let hoveredNb: string | number | undefined
-      const interactive = ['incidents', 'assets', 'quakes', 'buildings-3d', 'nb-fill']
+      const interactive = ['incidents', 'teams', 'complaints', 'assets', 'quakes', 'buildings-3d', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
         m.getCanvas().style.cursor = f ? 'pointer' : ''
@@ -193,6 +202,8 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     set('assets', overlays.assets && { ...overlays.assets, features: overlays.assets.features.map(f => ({ ...f, properties: { ...f.properties, level: f.properties.status?.level } })) })
     set('incidents', overlays.incidents)
     set('quakes', overlays.quakes)
+    set('complaints', overlays.complaints)
+    set('teams', overlays.teams)
     const cov = overlays.coverage
     set('coverage', cov && { type: 'FeatureCollection', features: cov.stations.map(s => ({ type: 'Feature', properties: { name: s.name }, geometry: circlePoly(s.lon, s.lat, s.radius_km) })) })
     set('newstation', cov?.recommended && { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: circlePoly(cov.recommended.lon, cov.recommended.lat, cov.stations[0]?.radius_km ?? 3.3) }] })
@@ -217,6 +228,8 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     vis('assets', layers.assets)
     ;['incidents', 'incidents-halo'].forEach(l => vis(l, layers.incidents))
     vis('quakes', layers.quakes)
+    vis('complaints', layers.complaints)
+    vis('teams', layers.teams)
     ;['coverage-fill', 'coverage-line', 'newstation-line'].forEach(l => vis(l, layers.coverage))
   }, [ready, buildingMode, choro, layers])
 
@@ -278,6 +291,10 @@ function tooltipHtml(f: MapGeoJSONFeature) {
       return `<b>${esc(p.name)}</b><br>${Number(p.population ?? 0).toLocaleString('tr-TR')} kişi <small>(temsili)</small> · ${Number(p.buildings ?? 0).toLocaleString('tr-TR')} bina`
     case 'incidents':
       return `<b>${esc(p.title)}</b><br>${esc(p.state_tr)} · şiddet ${esc(p.severity)}/4`
+    case 'complaints':
+      return `<b>${esc(p.id)} · ${esc(p.category_tr ?? p.category)}</b><br>${esc(p.description)}<br><small>${esc(p.status)}${p.team ? ' · ' + esc(p.team) : ''}</small>`
+    case 'teams':
+      return `<b>${esc(p.name)}</b><br>${esc({ available: 'Müsait', en_route: 'Yolda', on_site: 'Sahada' }[p.status as string] ?? p.status)} · ${esc(p.active)} aktif iş${p.current_job ? '<br><small>' + esc(p.current_job) + '</small>' : ''}`
     case 'quakes':
       return `<b>M${esc(p.magnitude)} · ${esc(p.location)}</b><br>${esc(p.source === 'afad' ? 'AFAD (gerçek)' : 'temsili')}`
     default: {

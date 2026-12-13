@@ -62,6 +62,17 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
           <p>Risk sınıfı: <b>{RISK.find(r => r[0] === p.risk)?.[1]}</b> <Mock /></p>
           <p className="note">Üretimde yapı envanteri, ruhsat yılı ve BIM/IFC modeli bu kayda bağlanacak.</p></>
       )}
+      {sel.kind === 'complaint' && (
+        <><small className="kind">İhbar / şikâyet {p.is_mock && <Mock />}</small><h3>{p.id} · {p.category_tr ?? p.category}</h3>
+          <p>{p.description}</p><p>Durum: <b>{p.status_tr ?? p.status}</b>{p.team && <> · Ekip: <b>{p.team}</b></>}</p>
+          <p>{p.neighborhood} · {p.channel_tr ?? p.channel} · sorumlu {p.tenant_id}</p>
+          {p.sla_breached && <p className="lv-crit">Hedef çözüm süresi aşıldı</p>}</>
+      )}
+      {sel.kind === 'team' && (
+        <><small className="kind">Saha ekibi {p.is_mock && <Mock />}</small><h3>{p.name}</h3>
+          <p>Durum: <b>{({ available: 'Müsait', en_route: 'Yolda', on_site: 'Sahada', off_duty: 'Mesai dışı' } as Record<string, string>)[p.status] ?? p.status}</b></p>
+          <p>{p.active} aktif iş · son 24 saatte {p.done_24h} çözüm</p>{p.current_job && <p>Şu anki iş: {p.current_job}</p>}</>
+      )}
       {sel.kind === 'quake' && (
         <><small className="kind">Deprem · {p.source === 'afad' ? 'AFAD (gerçek)' : <Mock />}</small><h3>M{n1(p.magnitude)} · {p.location}</h3>
           <p>Derinlik {n1(p.depth_km)} km</p></>
