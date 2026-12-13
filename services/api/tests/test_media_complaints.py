@@ -26,3 +26,11 @@ def test_complaint_categories_have_sla_and_unit():
     for code, (name, unit, sla_h) in CATEGORIES.items():
         assert name and unit and sla_h > 0
     assert "su" in METRO_UNITS  # su arızası 5216 gereği Büyükşehir'in
+
+
+def test_mayor_names_map_to_tenants():
+    kws, tenants = nlp.match("Prof. Dr. İlhan Geçit yeni parkı açtı")
+    assert "yesilyurt" in tenants and nlp.mentions_mayor("Prof. Dr. İlhan Geçit yeni parkı açtı")
+    assert "battalgazi" in nlp.match("Bayram Taşkın çarşıyı gezdi")[1]
+    assert "malatya-bb" in nlp.match("Başkan Sami Er açıklama yaptı")[1]
+    assert nlp.match("Kasım Erdem toplantıda")[1] == []  # "sami er" kelime sınırıyla eşlenir

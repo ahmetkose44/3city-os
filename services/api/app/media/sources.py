@@ -20,7 +20,8 @@ import httpx
 
 GOOGLE_QUERIES = os.environ.get(
     "MEDIA_GOOGLE_QUERIES",
-    '"Malatya Büyükşehir",Battalgazi Belediyesi,Yeşilyurt Belediyesi,Malatya belediye başkanı,MASKİ Malatya',
+    '"Malatya Büyükşehir",Battalgazi Belediyesi,Yeşilyurt Belediyesi,MASKİ Malatya,'
+    '"Sami Er" Malatya,"İlhan Geçit" Yeşilyurt,"Bayram Taşkın" Battalgazi',
 ).split(",")
 UA = {"User-Agent": "3CityOS-media-monitor/0.1"}
 
@@ -77,7 +78,7 @@ def bluesky() -> list[dict]:
                    json={"identifier": handle, "password": pw}).json()
     h = {"Authorization": f"Bearer {s['accessJwt']}"}
     posts = []
-    for q in ["Malatya belediye", "Battalgazi", "Yeşilyurt Malatya"]:
+    for q in ["Malatya belediye", "Battalgazi", "Yeşilyurt Malatya", "Sami Er", "İlhan Geçit", "Bayram Taşkın"]:
         r = httpx.get("https://bsky.social/xrpc/app.bsky.feed.searchPosts", headers=h, timeout=15,
                       params={"q": q, "lang": "tr", "limit": 50, "sort": "latest"})
         r.raise_for_status()

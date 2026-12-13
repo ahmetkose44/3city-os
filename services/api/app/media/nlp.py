@@ -13,15 +13,21 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", (s or "").translate(TR_LOWER).lower()).strip()
 
 
-# Kiracı başına izleme kelimeleri. Başkan adları .env ile eklenir (MEDIA_MAYOR_NAMES="ad soyad,ad soyad").
+# Kiracı başına izleme kelimeleri
 WATCH = {
     "malatya-bb": ["malatya büyükşehir", "büyükşehir belediye", "maski", "malatya belediye"],
     "battalgazi": ["battalgazi"],
     "yesilyurt": ["yeşilyurt belediye", "yeşilyurt'ta", "yeşilyurt ilçe", "yeşilyurt"],
 }
 CITY = ["malatya"]
-MAYOR_PHRASES = ["belediye başkanı", "büyükşehir belediye başkanı", "başkan "] + [
-    norm(n) for n in os.environ.get("MEDIA_MAYOR_NAMES", "").split(",") if n.strip()]
+# Belediye başkanları (Ahmet Bey'in bildirdiği, 2026-12). Değişirse .env: MEDIA_MAYOR_NAMES="kiracı:ad soyad,..."
+MAYORS = {"malatya-bb": ["sami er"], "yesilyurt": ["ilhan geçit"], "battalgazi": ["bayram taşkın"]}
+for item in filter(None, os.environ.get("MEDIA_MAYOR_NAMES", "").split(",")):
+    tenant, _, name = item.partition(":")
+    if name and tenant.strip() in MAYORS:
+        MAYORS[tenant.strip()].append(name.strip())
+MAYORS = {t: [norm(n) for n in names] for t, names in MAYORS.items()}
+MAYOR_PHRASES = ["belediye başkanı", "büyükşehir belediye başkanı"] + [n for ns in MAYORS.values() for n in ns]
 
 TOPICS = {
     "su": ["su kesintisi", "susuz", "maski", "içme suyu", "boru patla", "şebeke", "kanalizasyon"],
@@ -48,6 +54,12 @@ def match(text: str) -> tuple[list[str], list[str]]:
         if hit:
             kws += hit
             tenants.append(tenant)
+    for tenant, names in MAYORS.items():  # başkan adı geçiyorsa o belediyeyle eşle
+        hit = [n for n in names if re.search(rf"\b{re.escape(n)}\b", t)]
+        if hit:
+            kws += hit
+            if tenant not in tenants:
+                tenants.append(tenant)
     if any(c in t for c in CITY):
         kws.append("malatya")
         if "malatya-bb" not in tenants:
@@ -71,4 +83,4 @@ def sentiment(text: str) -> float:
 
 def mentions_mayor(text: str) -> bool:
     t = norm(text)
-    return any(m in t for m in MAYOR_PHRASES)
+    return any(re.search(rf"\b{re.escape(m)}\b", t) for m in MAYOR_PHRASES)
