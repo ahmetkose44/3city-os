@@ -1,7 +1,9 @@
 FROM python:3.12-slim
 WORKDIR /srv
 COPY pyproject.toml ./
-RUN pip install --no-cache-dir "fastapi>=0.115" "uvicorn[standard]>=0.32" "psycopg[binary,pool]>=3.2" "httpx>=0.27"
+# Bağımlılıklar tek kaynaktan: pyproject.toml
+RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > /tmp/req.txt \
+ && pip install --no-cache-dir -r /tmp/req.txt
 COPY app ./app
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000

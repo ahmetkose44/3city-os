@@ -1,3 +1,4 @@
+import { authMode, logout, token } from '../auth'
 // 3City Saha: ekip telefonu uygulaması. İşler telefona düşer; "yola çıktım", "vardım", fotoğraf ve "çözüldü".
 // Çevrimdışı: her eylem telefonda kuyruğa yazılır (benzersiz kimlik ve gerçek zamanıyla), bağlantı gelince sırayla
 // gönderilir; sunucu aynı eylemi iki kez işlemez. İş listesi son hâliyle telefonda saklanır.
@@ -18,7 +19,9 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx
 const CAT: Record<string, string> = { su_ariza: 'Su arızası', kanalizasyon: 'Kanalizasyon', yol_kaldirim: 'Yol / kaldırım', temizlik: 'Çöp / temizlik', aydinlatma: 'Sokak aydınlatma', gurultu: 'Gürültü', zabita: 'Zabıta', park: 'Park / bahçe', ulasim: 'Toplu ulaşım', diger: 'Diğer', sosyal_ziyaret: 'Sosyal hizmet ziyareti' }
 
 async function call<T>(team: Team, method: string, path: string, body?: unknown): Promise<T> {
-  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Tenant': team.tenant_id, 'X-Role': 'ekip', 'X-User': team.id }, body: body === undefined ? undefined : JSON.stringify(body) })
+  // oidc kipinde ekip kimliği jetondan gelir (Keycloak kullanıcı adı = ekip kodu); geliştirme kipinde başlıkla
+  const who: Record<string, string> = authMode() === 'oidc' ? { Authorization: `Bearer ${await token()}` } : { 'X-User': team.id }
+  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Tenant': team.tenant_id, 'X-Role': 'ekip', ...who }, body: body === undefined ? undefined : JSON.stringify(body) })
   const d = await r.json().catch(() => ({}))
   if (!r.ok) { const e = new Error(d.detail ?? `HTTP ${r.status}`) as Error & { status: number }; e.status = r.status; throw e }
   return d as T
@@ -69,6 +72,13 @@ export default function Saha() {
 
   // ekip listesi (giriş) ve sorgu parametresiyle gelen ekip
   useEffect(() => {
+    if (authMode() === 'oidc') {
+      // Hesap tek bir ekibe bağlıdır: seçim ekranı yok, ekip bilgisi sunucudan
+      token().then(tk => fetch('/api/v1/field/jobs', { headers: { 'X-Role': 'ekip', Authorization: `Bearer ${tk}` } }))
+        .then(r => (r.ok ? r.json() : Promise.reject(r))).then(d => setTeam({ id: d.team.id, name: d.team.name, unit: d.team.unit, tenant_id: d.team.tenant_id }))
+        .catch(() => { const t = load<Team | null>('team', null); if (t) setTeam(t) })  // çevrimdışı: son ekip
+      return
+    }
     fetch('/api/v1/complaints/teams', { headers: { 'X-Tenant': 'malatya-bb', 'X-Role': 'kom' } }).then(r => r.json()).then(fc => {
       const L: Team[] = fc.features.map((f: Any) => f.properties)
       setTeams(L)
@@ -194,7 +204,9 @@ export default function Saha() {
       <footer className="saha-foot">
         {EMBED && <label><input type="checkbox" checked={forceOffline} onChange={e => setForceOffline(e.target.checked)} /> İnterneti kes (deneme)</label>}
         {EMBED && <label><input type="checkbox" checked={demoLoc} onChange={e => setDemoLoc(e.target.checked)} /> Demo konum (iş yerine sabit)</label>}
-        {!EMBED && <button className="lnk" onClick={() => { localStorage.removeItem(LS('team')); setTeam(null) }}>Ekip değiştir</button>}
+        {!EMBED && (authMode() === 'oidc'
+          ? <button className="lnk" onClick={() => { localStorage.removeItem(LS('team')); logout() }}>Çıkış</button>
+          : <button className="lnk" onClick={() => { localStorage.removeItem(LS('team')); setTeam(null) }}>Ekip değiştir</button>)}
       </footer>
       {msg && <div className="saha-toast">{msg}</div>}
     </div>

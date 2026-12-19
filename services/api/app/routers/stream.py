@@ -12,7 +12,7 @@ import psycopg
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-from .. import config
+from .. import auth, config
 
 router = APIRouter(prefix="/api/v1/complaints", tags=["complaints"])
 
@@ -55,8 +55,11 @@ def _ensure_thread():
 
 
 @router.get("/stream")
-async def stream(request: Request, tenant: str = Query(config.METRO)):
-    """EventSource başlık gönderemediği için kiracı sorgu parametresiyle gelir (geliştirme modu; üretimde jeton)."""
+async def stream(request: Request, tenant: str = Query(config.METRO), access_token: str | None = Query(None)):
+    """EventSource başlık gönderemediği için kiracı ve (oidc kipinde) jeton sorgu parametresiyle gelir.
+    Jeton yalnız bağlantı açılırken denetlenir; süresi dolunca tarayıcı yeni jetonla yeniden bağlanır."""
+    if config.AUTH_MODE == "oidc":
+        tenant = auth.identity_from_claims(auth.decode_token(access_token or ""), tenant, None).tenant
     if tenant not in config.TENANTS:
         raise HTTPException(400, "Bilinmeyen kiracı")
     _ensure_thread()

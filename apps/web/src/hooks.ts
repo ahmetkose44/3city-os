@@ -1,3 +1,4 @@
+import { authMode, token } from './auth'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Any } from './api'
 
@@ -19,17 +20,27 @@ export function usePoll<T>(path: string | null, key: string, ms = 30000) {
   return { data, error, reload: load }
 }
 
-// Sunucudan anlık olay akışı (SSE). Bağlantı koparsa tarayıcı kendisi yeniden bağlanır.
+// Sunucudan anlık olay akışı (SSE). EventSource başlık gönderemediği için oidc kipinde jeton adrese eklenir.
+// Bağlantı koparsa (jeton süresi dolmuş olabilir) 3 sn sonra taze jetonla yeniden bağlanılır.
 export function useEventStream(path: string, event: string, onEvent: (data: Any) => void) {
   const [live, setLive] = useState(false)
   const cb = useRef(onEvent)
   cb.current = onEvent
   useEffect(() => {
-    const es = new EventSource(path)
-    es.addEventListener('hello', () => setLive(true))
-    es.addEventListener(event, e => { try { cb.current(JSON.parse((e as MessageEvent).data)) } catch { /* bozuk olay */ } })
-    es.onerror = () => setLive(false)
-    return () => { es.close(); setLive(false) }
+    let es: EventSource | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let closed = false
+    const open = async () => {
+      let url = path
+      if (authMode() === 'oidc') url += (path.includes('?') ? '&' : '?') + 'access_token=' + encodeURIComponent((await token()) ?? '')
+      if (closed) return
+      es = new EventSource(url)
+      es.addEventListener('hello', () => setLive(true))
+      es.addEventListener(event, e => { try { cb.current(JSON.parse((e as MessageEvent).data)) } catch { /* bozuk olay */ } })
+      es.onerror = () => { setLive(false); es?.close(); if (!closed) timer = setTimeout(open, 3000) }
+    }
+    open()
+    return () => { closed = true; clearTimeout(timer); es?.close(); setLive(false) }
   }, [path, event])
   return live
 }

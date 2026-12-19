@@ -49,6 +49,12 @@ services:
       SMTP_PORT: ${SMTP_PORT:-1025}
       ALERT_AUTO_SEND_QUAKE_M: ${ALERT_AUTO_SEND_QUAKE_M:-5.0}   # Ahmet Bey kararı: M5+ uyarı onaysız gider
       MOCK_COMPLAINTS: ${MOCK_COMPLAINTS:-1}
+      # Oturum: dev = başlıklarla seçilebilir kimlik (gösterim). oidc = Keycloak girişi zorunlu
+      # (docker compose --profile auth up, AUTH_MODE=oidc; bkz. docs/kimlik-dogrulama.md)
+      AUTH_MODE: ${AUTH_MODE:-dev}
+      OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8081/realms/3city}
+      OIDC_JWKS_URL: ${OIDC_JWKS_URL:-http://keycloak:8080/realms/3city/protocol/openid-connect/certs}
+      OIDC_PUBLIC_URL: ${OIDC_PUBLIC_URL:-http://localhost:8081}
     volumes:
       - ./data/geo:/data/geo:ro
     depends_on:
@@ -127,6 +133,22 @@ services:
       - "${WEB_PORT:-8080}:80"
     depends_on:
       - api
+    restart: unless-stopped
+
+  keycloak:                                      # kimlik sunucusu (OIDC). Yönetim: http://localhost:8081 (admin / KC_ADMIN_PASSWORD)
+    image: keycloak/keycloak:26.4
+    profiles: ["auth"]
+    command: ["start-dev", "--import-realm"]       # üretimde: start + harici PostgreSQL + TLS
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:-admin-dev-sifre}
+      KC_HOSTNAME: ${OIDC_PUBLIC_URL:-http://localhost:8081}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"      # API anahtarları iç ağdan (keycloak:8080) alır
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "${KEYCLOAK_PORT:-8081}:8080"
     restart: unless-stopped
 
 volumes:

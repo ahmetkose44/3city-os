@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getSession, setSession, type Any, type FC } from './api'
+import { allowedForAccount, logout } from './auth'
 import Detail from './Detail'
 import { useEventStream, usePoll } from './hooks'
 import MapView, { BUILDING_USE, POI_CATS, RISK, VEHICLE_KINDS, type BuildingMode, type ChoroMode, type Layers } from './MapView'
@@ -32,6 +33,7 @@ const ROLES: [string, string][] = [['kom', 'KOM operatörü'], ['amir', 'Vardiya
 const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğunluğu'], ['risk', 'Riskli yapı payı'], ['quake', 'Deprem hasarı (senaryo)'], ['social', 'Sosyal gösterge (Nüfus ve sosyal ekranından)']]
 
 export default function App() {
+  const acct = allowedForAccount()
   const [s, setS] = useState(getSession())
   const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
   const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false, aircraft: true, fires: true, eonet: true, daynight: true })
@@ -108,11 +110,19 @@ export default function App() {
       <header className="top">
         <div className="brand"><span className="logo">3C</span><div><b>3City OS</b><small>Malatya Kent Operasyon Merkezi</small></div></div>
         <div className="tenants" role="tablist">
-          {TENANTS.map(([id, name]) => <button key={id} className={t === id ? 'on' : ''} onClick={() => update({ tenant: id })}>{name}</button>)}
+          {TENANTS.filter(([id]) => !acct || acct.tenants.includes(id)).map(([id, name]) => <button key={id} className={t === id ? 'on' : ''} onClick={() => update({ tenant: id })}>{name}</button>)}
         </div>
         <div className="who">
-          <select value={s.role} onChange={e => update({ role: e.target.value })} title="Rol (geliştirme modu)">{ROLES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-          <input value={s.user} onChange={e => update({ user: e.target.value })} title="Kullanıcı adı (geliştirme modu, Keycloak gelince kalkar)" />
+          {acct ? <>
+            {acct.roles.filter(r => r !== 'ekip').length > 1
+              ? <select value={s.role} onChange={e => update({ role: e.target.value })} title="Hesabınızdaki roller">{ROLES.filter(([k]) => acct.roles.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              : <span className="pill">{ROLES.find(r => r[0] === s.role)?.[1] ?? s.role}</span>}
+            <span className="acct" title={acct.user}>{acct.name}</span>
+            <button className="btn ghost" onClick={logout}>Çıkış</button>
+          </> : <>
+            <select value={s.role} onChange={e => update({ role: e.target.value })} title="Rol (geliştirme kipi)">{ROLES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <input value={s.user} onChange={e => update({ user: e.target.value })} title="Kullanıcı adı (geliştirme kipi; AUTH_MODE=oidc ile Keycloak girişi)" />
+          </>}
         </div>
         <span className="mockbadge" title="Sensör değerleri, DMA'lar, istasyonlar ve olaylar temsilidir. Harita, binalar, sınırlar gerçektir.">TEMSİLİ SENSÖR VERİSİ</span>
         <span className="clock">{clock.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul' })}</span>

@@ -5,7 +5,7 @@ Kiracı: NGSILD-Tenant başlığı (yoksa X-Tenant).
 """
 from fastapi import APIRouter, Header, HTTPException, Query
 
-from .. import config
+from .. import auth, config
 from ..db import tenant_tx
 
 router = APIRouter(prefix="/ngsi-ld/v1", tags=["ngsi-ld"])
@@ -30,8 +30,11 @@ def to_ngsi(r: dict) -> dict:
 
 @router.get("/entities")
 def entities(type: str | None = None, id: str | None = None, limit: int = Query(100, le=1000),
-             ngsild_tenant: str | None = Header(default=None), x_tenant: str | None = Header(default=None)):
+             ngsild_tenant: str | None = Header(default=None), x_tenant: str | None = Header(default=None),
+             authorization: str | None = Header(default=None)):
     tenant = ngsild_tenant or x_tenant or config.METRO
+    if config.AUTH_MODE == "oidc":
+        tenant = auth.identity_from_claims(auth.decode_token(auth.bearer(authorization)), tenant, None).tenant
     if tenant not in config.TENANTS:
         raise HTTPException(400, "Bilinmeyen NGSILD-Tenant")
     with tenant_tx(tenant) as c:

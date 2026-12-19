@@ -118,3 +118,14 @@ Ayrıntılı yol haritası: [docs/yol-haritasi.md](docs/yol-haritasi.md).
 ## Lisans ve atıf
 
 Harita verisi © OpenStreetMap katkıcıları (ODbL) ve Overture Maps Foundation. Arazi: AWS Terrain Tiles / Mapzen.
+
+## Kullanıcı girişi (Keycloak)
+
+Varsayılan geliştirme kipinde rol ve kullanıcı üst çubuktan seçilir. Gerçek girişle çalıştırmak için:
+
+```bash
+AUTH_MODE=oidc docker compose --profile auth up
+```
+
+Belediye (Büyükşehir / Battalgazi / Yeşilyurt) ve rol hesaptan gelir, sonradan değiştirilemez. Gösterim hesapları ve
+üretime geçiş adımları: [docs/kimlik-dogrulama.md](docs/kimlik-dogrulama.md).

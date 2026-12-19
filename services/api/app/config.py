@@ -25,3 +25,12 @@ VALUE_OF_TIME_TL_H = float(os.environ.get("VALUE_OF_TIME_TL_H", "150"))  # TL/ar
 
 TENANTS = ("malatya-bb", "battalgazi", "yesilyurt")
 METRO = "malatya-bb"
+
+# Kimlik doğrulama. "dev": kimlik X-User/X-Tenant/X-Role başlıklarından (yalnız geliştirme ve gösterim).
+# "oidc": Keycloak jetonu zorunlu; kullanıcı, belediye (groups) ve rol (realm rolleri) jetondan okunur.
+AUTH_MODE = os.environ.get("AUTH_MODE", "dev")
+OIDC_ISSUER = os.environ.get("OIDC_ISSUER", "http://localhost:8081/realms/3city")          # jetondaki iss
+OIDC_JWKS_URL = os.environ.get("OIDC_JWKS_URL", OIDC_ISSUER + "/protocol/openid-connect/certs")  # API'nin anahtar adresi
+OIDC_CLIENT_ID = os.environ.get("OIDC_CLIENT_ID", "3city-web")
+OIDC_PUBLIC_URL = os.environ.get("OIDC_PUBLIC_URL", "http://localhost:8081")                # tarayıcının gittiği adres
+OIDC_REALM = os.environ.get("OIDC_REALM", "3city")
