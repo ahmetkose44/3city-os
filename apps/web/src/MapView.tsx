@@ -129,7 +129,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       attributionControl: { compact: true, customAttribution: 'Overture Maps · © OpenStreetMap katkıcıları (ODbL) · Arazi: AWS Terrain Tiles' },
       style: {
         version: 8,
-        glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
+        glyphs: `${location.origin}/fonts/{fontstack}/{range}.pbf`, // yerel Noto Sans (OFL), dış sunucu gerekmez
         sky: { 'sky-color': '#0b1220', 'horizon-color': '#1d2a44', 'fog-color': '#0b0b0b', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.3, 'atmosphere-blend': 0.6 },
         light: { anchor: 'viewport', color: '#ffffff', intensity: 0.35, position: [1.4, 210, 40] },
         sources: {

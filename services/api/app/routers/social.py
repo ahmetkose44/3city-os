@@ -8,7 +8,9 @@ KVKK kuralları:
   denetleyen veritabanı fonksiyonuyla olur.
 - Ziyaret görevinde tam ad ve adres yalnız atanan ekibin telefonuna gider.
 """
-from fastapi import APIRouter, HTTPException, Query
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, Path
 from pydantic import BaseModel
 
 from .. import audit
@@ -16,6 +18,7 @@ from .common import Ident, Identity, tenant_tx
 from .complaints import ComplaintIn, create
 
 router = APIRouter(prefix="/api/v1/social", tags=["social"])
+UuidStr = Annotated[str, Path(pattern=r"^[0-9a-fA-F-]{36}$")]
 
 K_MIN = 10
 AGE_BANDS = ["0-14", "15-24", "25-44", "45-64", "65-79", "80+"]
@@ -161,7 +164,7 @@ def open_access(body: AccessIn, me: Identity = Ident):
 
 
 @router.get("/access/{aid}/persons")
-def persons(aid: str, me: Identity = Ident):
+def persons(aid: UuidStr, me: Identity = Ident):
     _need_social(me)
     with tenant_tx(me.tenant) as c:
         a = c.execute("SELECT purpose, expires_at, closed_at FROM sensitive_access WHERE id=%s AND actor=%s",
@@ -176,7 +179,7 @@ def persons(aid: str, me: Identity = Ident):
 
 
 @router.post("/access/{aid}/close")
-def close_access(aid: str, me: Identity = Ident):
+def close_access(aid: UuidStr, me: Identity = Ident):
     _need_social(me)
     with tenant_tx(me.tenant) as c:
         c.execute("UPDATE sensitive_access SET closed_at=now() WHERE id=%s AND actor=%s AND closed_at IS NULL", (aid, me.user))
@@ -189,7 +192,7 @@ class VisitIn(BaseModel):
 
 
 @router.post("/access/{aid}/visit")
-def visit(aid: str, body: VisitIn, me: Identity = Ident):
+def visit(aid: UuidStr, body: VisitIn, me: Identity = Ident):
     """Ziyaret görevi: sosyal hizmet ekibine iş olarak düşer. Panoda maskeli görünür; tam bilgi yalnız atanan ekipte."""
     _need_social(me)
     with tenant_tx(me.tenant) as c:

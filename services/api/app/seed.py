@@ -452,8 +452,21 @@ def reset_mock(cur):
     cur.execute("DELETE FROM control_setting")
 
 
+def connect_with_retry(url, attempts=30):
+    """İlk kurulumda veritabanı birkaç saniye geç açılabilir; bekleyip yeniden dene."""
+    import time
+    for i in range(attempts):
+        try:
+            return psycopg.connect(url, autocommit=False)
+        except psycopg.OperationalError:
+            if i == attempts - 1:
+                raise
+            print("Veritabanı bekleniyor...", flush=True)
+            time.sleep(2)
+
+
 def main():
-    with psycopg.connect(config.ADMIN_DATABASE_URL, autocommit=False) as conn:
+    with connect_with_retry(config.ADMIN_DATABASE_URL) as conn:
         with conn.cursor() as cur:
             if "--reset-mock" in sys.argv:
                 reset_mock(cur)

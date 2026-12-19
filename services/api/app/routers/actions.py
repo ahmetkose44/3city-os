@@ -6,7 +6,9 @@ Kural: 1) İşlemi öneren ile onaylayan farklı kişi olmalı. 2) Onaylayan 'am
 """
 import json
 
-from fastapi import APIRouter, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, Field
 
 from .. import audit, config
@@ -14,6 +16,7 @@ from ..notify import service
 from .common import Ident, Identity, tenant_tx
 
 router = APIRouter(prefix="/api/v1/actions", tags=["actions"])
+UuidStr = Annotated[str, Path(pattern=r"^[0-9a-fA-F-]{36}$")]
 
 ACTIONS = {
     "signal_plan": "Uyarlanabilir sinyal planı",
@@ -87,7 +90,7 @@ def apply_effect(c, me: Identity, a: dict):
 
 
 @router.post("/{action_id}/{decision}")
-def decide(action_id: str, decision: str, me: Identity = Ident):
+def decide(action_id: UuidStr, decision: str, me: Identity = Ident):
     if decision not in ("approve", "reject"):
         raise HTTPException(404)
     with tenant_tx(me.tenant) as c:
