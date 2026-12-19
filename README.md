@@ -129,3 +129,11 @@ AUTH_MODE=oidc docker compose --profile auth up
 
 Belediye (Büyükşehir / Battalgazi / Yeşilyurt) ve rol hesaptan gelir, sonradan değiştirilemez. Gösterim hesapları ve
 üretime geçiş adımları: [docs/kimlik-dogrulama.md](docs/kimlik-dogrulama.md).
+
+## Akıllı trafik yönlendirme
+
+Kavşak kameralarından gelen sayımlarla 5/15/30 dk sonrasını tahmin eder; sıkışacak kollar için trafiği alternatif
+güzergâhlara kaydırmayı, mahalle içi ve okul yollarına taşma olmadan, dener ve en iyi kararı önerir (yönlendirme,
+sinyal süresi, ağır araç). Öneriler iki aşamalı onaydan geçer. Ekran: Hava ve trafik. Ayrıntı:
+[docs/trafik-yonlendirme.md](docs/trafik-yonlendirme.md).
+

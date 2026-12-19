@@ -23,9 +23,10 @@ ACTIONS = {
     "pressure_setpoint": "DMA basınç hedefi değişikliği",
     "dispatch": "Ekip / araç sevki",
     "mass_alert": "Vatandaş uyarısı (SMS / uygulama / e-posta, CAP)",
+    "traffic_plan": "Trafik yönlendirme / sinyal / ağır araç planı",
 }
 # 5216: su, ulaşım, itfaiye Büyükşehir yetkisinde. Vatandaş uyarısını ilçe kendi sınırı için yayınlayabilir.
-METRO_ONLY = {"signal_plan", "pressure_setpoint", "dispatch"}
+METRO_ONLY = {"signal_plan", "pressure_setpoint", "dispatch", "traffic_plan"}
 
 
 class ActionIn(BaseModel):
@@ -84,6 +85,19 @@ def apply_effect(c, me: Identity, a: dict):
     elif a["action"] == "dispatch":
         c.execute("UPDATE incident SET dispatched_unit=%s, state=CASE WHEN state IN ('detected','verified') "
                   "THEN 'assigned' ELSE state END WHERE id=%s", (p.get("unit"), a["target"]))
+    elif a["action"] == "traffic_plan":
+        # Plan 60 dk geçerli. Yönlendirme: değişken mesaj panoları ve belediye uygulaması; sinyal: kontrolcüye yeni
+        # yeşil süreler (OT kapısı); ağır araç: zabıta ve navigasyon servislerine bildirim. Bu sürümde kayıt + etki modeli.
+        from datetime import datetime, timedelta, timezone
+        exp = (datetime.now(timezone.utc) + timedelta(minutes=60)).isoformat()
+        alt = p.get("alt_edges") or []
+        c.execute("INSERT INTO control_setting (key, tenant_id, value, updated_by) VALUES (%s, %s, %s::jsonb, %s) "
+                  "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()",
+                  (f"traffic_plan:{p.get('id', a['id'])}", me.tenant,
+                   json.dumps(p | {"expires_at": exp, "alt_share": 1.0 / max(1, len(p.get("routes") or [1])) if alt else 0,
+                                   "approved_by": me.user}), me.user))
+        from ..traffic import engine as traffic_engine
+        traffic_engine._rec_cache.clear()   # öneri listesi yeni planı hemen hesaba katsın
     elif a["action"] == "mass_alert":
         # Uyarı kuyruğa girer; bildirim işçisi SMS / push / e-posta ile gönderir
         service.create_alert(c, a["tenant_id"], me.user, p, action_id=a["id"])

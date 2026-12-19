@@ -36,7 +36,7 @@ export default function App() {
   const acct = allowedForAccount()
   const [s, setS] = useState(getSession())
   const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
-  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false, aircraft: true, fires: true, eonet: true, daynight: true })
+  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false, aircraft: true, fires: true, eonet: true, daynight: true, traffic: true })
   const [nets, setNets] = useState<string[]>(['elek', 'su', 'kanal', 'gaz', 'fiber', 'ilet'])
   const [zoning, setZoning] = useState<FC | null>(null)
   const [poiOn, setPoiOn] = useState<string[]>(POI_CATS.map(c => c[0]))
@@ -66,6 +66,8 @@ export default function App() {
   const infra = usePoll<Any>(layers.infra || view === 'infra' ? '/api/v1/city/infra' : null, 'all', 0).data
   // Dış canlı katmanlar: uçaklar 10 sn, yangın 5 dk, EONET 30 dk (sunucu da önbellekler)
   const aircraft = usePoll<Any>(layers.aircraft ? '/api/v1/ext/aircraft' : null, 'all', 10000).data
+  const traffic = usePoll<Any>(layers.traffic ? '/api/v1/traffic/state' : null, t, 30000).data
+  const [trafficPlan, setTrafficPlan] = useState<FC | null>(null)
   const fires = usePoll<Any>(layers.fires ? '/api/v1/ext/fires' : null, 'all', 300000).data
   const eonet = usePoll<Any>(layers.eonet ? '/api/v1/ext/eonet' : null, 'all', 1800000).data
   const ops = usePoll<Any>(layers.works ? '/api/v1/city/ops' : null, t, 20000).data
@@ -102,8 +104,10 @@ export default function App() {
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
     quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: poi ?? undefined, nbValues,
     vehicles: fleet ?? undefined, transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined, aircraft: aircraft ?? undefined, fires: fires ?? undefined, eonet: eonet ?? undefined,
+    traffic: traffic ?? undefined, trafficPlan: trafficPlan ?? undefined,
+    cameras: traffic && { type: 'FeatureCollection', features: traffic.cameras.map((k: Any) => ({ type: 'Feature', id: k.id, properties: k, geometry: { type: 'Point', coordinates: [k.lon, k.lat] } })) } as FC,
     works: ops && { type: 'FeatureCollection', features: [...ops.works.urgent, ...ops.works.planned, ...ops.works.permits].map((w: Any) => ({ type: 'Feature', id: w.id, properties: w, geometry: { type: 'Point', coordinates: [w.lon, w.lat] } })) } as FC,
-  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet])
+  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan])
 
   return (
     <div className="app">
@@ -142,7 +146,7 @@ export default function App() {
           onSelect={f => setSel(f)} infraNets={nets} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
         <div className="layers card">
           <h4>Katmanlar</h4>
-          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları'], ['infra', 'Altyapı şebekeleri'], ['works', 'Yol çalışmaları ve kazılar'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)'], ['daynight', 'Gece-gündüz çizgisi'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
+          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları'], ['infra', 'Altyapı şebekeleri'], ['works', 'Yol çalışmaları ve kazılar'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)'], ['daynight', 'Gece-gündüz çizgisi'], ['traffic', 'Trafik yükü ve kavşak kameraları'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
             <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{label}</label>
           ))}
           {layers.vehicles && <ul className="legend-list">{VEHICLE_KINDS.map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul>}
@@ -169,7 +173,7 @@ export default function App() {
         {view === 'infra' && <Infra tenant={t} nets={nets} setNets={setNets} infra={infra} focus={setFocus} />}
         {view === 'ops' && <Ops tenant={t} fleet={fleet} focus={setFocus} />}
         {view === 'water' && <Water tenant={t} focus={setFocus} notify={notify} />}
-        {view === 'mobility' && <Mobility tenant={t} notify={notify} />}
+        {view === 'mobility' && <Mobility tenant={t} notify={notify} onPlan={setTrafficPlan} />}
         {view === 'emergency' && <Emergency tenant={t} incidents={incidents.data} reloadIncidents={incidents.reload} quakes={quakes} coverage={coverage} onQuake={onQuake} focus={setFocus} notify={notify} />}
         {view === 'complaints' && <Complaints tenant={t} live={complaintsLive} data={complaints.data} reload={complaints.reload} teams={teams.data} reloadTeams={teams.reload} neighborhoods={neighborhoods} focus={setFocus} notify={notify} />}
         {view === 'field' && <Field teams={teams.data} focus={setFocus} />}

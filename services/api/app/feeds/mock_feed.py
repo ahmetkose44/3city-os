@@ -8,14 +8,18 @@ Ayrıca AFAD_ENABLED=1 ise AFAD'ın açık deprem servisinden Malatya çevresind
 Çalıştırma: python -m app.feeds.mock_feed
 """
 import math
+import os
 import random
 import time
 from datetime import datetime, timedelta, timezone
 
 import psycopg
+from psycopg.rows import dict_row
 
 from .. import config
 from ..integrations import afad, external
+from ..traffic import feed as traffic_feed
+from ..traffic import graph as traffic_graph
 from . import mock_complaints
 
 TR = timezone(timedelta(hours=3))
@@ -141,12 +145,33 @@ def seed_mock_quakes(conn):
     conn.commit()
 
 
+def traffic_tick(conn, backfill: bool = False):
+    """TEMSİLİ kavşak kamera sayımları (gerçek kamera analitiği bağlanınca MOCK_TRAFFIC_CAMERAS=0)."""
+    if os.environ.get("MOCK_TRAFFIC_CAMERAS", "1") != "1":
+        return
+    try:
+        with conn.cursor(row_factory=dict_row) as cur:
+            g, _ = traffic_graph.load(cur)
+            cur.execute("SELECT value FROM control_setting WHERE key LIKE 'traffic_plan:%%' "
+                        "AND (value->>'expires_at')::timestamptz > now()")
+            plans = [r["value"] for r in cur.fetchall()]
+            if backfill:
+                cur.execute("SELECT count(*) AS n FROM traffic_camera_obs WHERE ts > now() - interval '30 minutes'")
+                if cur.fetchone()["n"]:
+                    return
+        traffic_feed.step(conn, g, plans, backfill_hours=2 if backfill else 0)
+    except Exception as e:  # trafik akışı hatası diğer akışları durdurmasın
+        conn.rollback()
+        print("Trafik kamera akışı hatası:", e, flush=True)
+
+
 def main():
     print("Mock veri akışı başladı. Aralık:", config.MOCK_INTERVAL_S, "sn")
     while True:
         try:
             with psycopg.connect(config.ADMIN_DATABASE_URL) as conn:
                 backfill(conn)
+                traffic_tick(conn, backfill=True)
                 if config.MOCK_COMPLAINTS:
                     mock_complaints.step(conn, backfill=True)
                 last_afad = 0.0
@@ -155,6 +180,7 @@ def main():
                         assets, settings = load_state(cur)
                         write(cur, generate(assets, settings, datetime.now(timezone.utc)))
                     conn.commit()
+                    traffic_tick(conn)
                     if config.MOCK_COMPLAINTS:
                         mock_complaints.step(conn)
                     if config.AFAD_ENABLED and time.time() - last_afad > 300:

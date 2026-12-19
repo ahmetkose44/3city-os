@@ -12,6 +12,8 @@ import sys
 
 import psycopg
 
+from .traffic import feed as traffic_feed
+
 from . import config
 
 CLASS_CODES = {0: None, 1: "apartments", 2: "school", 3: "mosque", 4: "industrial", 5: "hospital",
@@ -476,6 +478,7 @@ def main():
             seed_teams(cur)
             seed_social(cur)
             seed_city_ops(cur)
+            traffic_feed.seed_cameras(cur)
         conn.commit()
     print("Seed tamamlandı.")
 

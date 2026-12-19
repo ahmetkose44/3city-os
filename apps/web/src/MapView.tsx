@@ -9,7 +9,7 @@ import type { Any, FC } from './api'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social'
-export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean }
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean }
 
 export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
@@ -20,6 +20,7 @@ export type Overlays = {
   nbValues?: Record<string, number> | null   // sosyal göstergeler: mahalle başına değer (renklendirme)
   vehicles?: FC; transitLines?: FC; transitStops?: FC; infra?: FC; works?: FC; zoning?: FC
   aircraft?: FC; fires?: FC; eonet?: FC
+  traffic?: FC; cameras?: FC; trafficPlan?: FC   // akıllı yönlendirme: yük oranı, kameralar, seçili öneri
 }
 
 // Canlı araçlar: her tür ayrı renkte yanıp sönen ışık (Ahmet Bey, 2026-12-13)
@@ -154,7 +155,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'aircraft', 'fires', 'eonet', 'night'].forEach(gj)
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'aircraft', 'fires', 'eonet', 'night', 'traffic', 'cameras', 'traffic-plan'].forEach(gj)
 
       // Başlangıçta da durum (feature-state) okuyan ifade: sabit renkten bu ifadeye sonradan geçmek MapLibre'de hata veriyor
       m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#000814', 'fill-opacity': 0.35 } })
@@ -213,6 +214,17 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.addLayer({ id: 'infra-towers', type: 'circle', source: 'infra', minzoom: 13.5, filter: ['==', ['get', 'kind'], 'pt'], layout: { visibility: 'none' },
         paint: { 'circle-radius': 2, 'circle-color': '#ec4647' } })
       // Toplu taşıma hatları ve durakları
+      // Akıllı yönlendirme: yük oranı (v/c) yeşil → sarı → kırmızı; seçili öneride koridor kesikli kırmızı, alternatifler yeşil
+      m.addLayer({ id: 'traffic', type: 'line', source: 'traffic', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: {
+        'line-color': ['interpolate', ['linear'], ['get', 'x'], 0.5, '#2e9e3e', 0.75, '#f2a600', 0.9, '#ec4647', 1.1, '#9b1c1c'],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['get', 'measured'], 3, 1.5], 16, ['case', ['get', 'measured'], 9, 5]],
+        'line-opacity': 0.9 } })
+      m.addLayer({ id: 'traffic-plan', type: 'line', source: 'traffic-plan', filter: ['==', ['get', 'role'], 'route'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#22c55e', 'line-width': 7, 'line-opacity': 0.95 } })
+      m.addLayer({ id: 'traffic-plan-corridor', type: 'line', source: 'traffic-plan', filter: ['==', ['get', 'role'], 'corridor'],
+        layout: { 'line-join': 'round' }, paint: { 'line-color': '#ff4d4d', 'line-width': 5, 'line-dasharray': [1.5, 1.2] } })
+      m.addLayer({ id: 'cameras', type: 'circle', source: 'cameras', paint: {
+        'circle-radius': 6, 'circle-color': '#0b0b0b', 'circle-stroke-color': '#338ced', 'circle-stroke-width': 2.5 } })
       m.addLayer({ id: 'transit-lines', type: 'line', source: 'transit-lines', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'mode'], 'tram', 2.5, 1.4], 16, ['match', ['get', 'mode'], 'tram', 6, 3.5]], 'line-opacity': 0.75 } })
       m.addLayer({ id: 'transit-stops', type: 'circle', source: 'transit-stops', minzoom: 13, paint: { 'circle-radius': 3.5, 'circle-color': '#0b0b0b', 'circle-stroke-color': '#efefef', 'circle-stroke-width': 1.5 } })
@@ -249,7 +261,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
       hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
       let hoveredNb: string | number | undefined
-      const interactive = ['aircraft', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'nb-fill']
+      const interactive = ['cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
         m.getCanvas().style.cursor = f ? 'pointer' : ''
@@ -311,6 +323,9 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     set('aircraft', overlays.aircraft)
     set('fires', overlays.fires)
     set('eonet', overlays.eonet)
+    set('traffic', overlays.traffic)
+    set('cameras', overlays.cameras)
+    set('traffic-plan', overlays.trafficPlan)
     const cov = overlays.coverage
     set('coverage', cov && { type: 'FeatureCollection', features: cov.stations.map(s => ({ type: 'Feature', properties: { name: s.name }, geometry: circlePoly(s.lon, s.lat, s.radius_km) })) })
     set('newstation', cov?.recommended && { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: circlePoly(cov.recommended.lon, cov.recommended.lat, cov.stations[0]?.radius_km ?? 3.3) }] })
@@ -351,6 +366,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     ;['aircraft', 'aircraft-labels'].forEach(l => vis(l, layers.aircraft))
     vis('fires', layers.fires)
     vis('eonet', layers.eonet)
+    ;['traffic', 'cameras'].forEach(l => vis(l, layers.traffic))
     vis('night', layers.daynight)
     vis('zoning', layers.works)
     NETWORKS.filter(n => n[3]).forEach(([k]) => vis(`net-${k}`, layers.infra && infraNets.includes(k)))
@@ -449,6 +465,13 @@ function tooltipHtml(f: MapGeoJSONFeature) {
       return `<b style="color:${EXT_COLORS.fire}">Aktif yangın noktası</b><br>${esc(p.acq)} · ${esc(p.frp_mw)} MW ışınım<br><small>NASA FIRMS VIIRS${String(p.id).startsWith('mf') ? ' · temsili' : ''}</small>`
     case 'eonet':
       return `<b style="color:${EXT_COLORS.eonet}">${esc(p.title)}</b><br>${esc(p.category)}<br><small>NASA EONET</small>`
+    case 'traffic':
+      return `<b>${esc(p.name)}</b><br>yük oranı ${esc(p.x)} · ${esc(p.speed_kmh)} km/sa<br><small>${p.measured ? 'kamera ölçümü' : 'tahmini arka plan akışı'}${p.sensitive ? ' · ' + (p.sensitive === 'okul' ? 'okul bölgesi' : 'mahalle içi') : ''}</small>`
+    case 'cameras':
+      return `<b style="color:#338ced">◉ ${esc(p.name)}</b><br><small>Kavşak kamerası ${esc(p.id)} · temsili sayım</small>`
+    case 'traffic-plan':
+    case 'traffic-plan-corridor':
+      return `<b>${p.role === 'corridor' ? 'Sıkışık koridor' : p.role === 'route' ? 'Önerilen alternatif' : 'Ek yük alan yol'}</b><br>${esc(p.name ?? '')}`
     case 'transit-lines':
       return `<b style="color:${esc(p.color)}">${esc(p.name)}</b><br>${esc(p.km)} km · ${esc(p.vehicles)} araç${p.avg_delay_min != null ? ' · ort. gecikme ' + esc(p.avg_delay_min) + ' dk' : ''}${p.is_mock ? ' <small>(temsili hat)</small>' : ''}`
     case 'transit-stops':

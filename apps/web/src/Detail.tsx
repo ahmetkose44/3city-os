@@ -137,6 +137,11 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
           <p className="note">Uydu 375 m çözünürlükte ısı anomalisi görür; anız ve tarla yakma da çıkar. İtfaiye ihbar kaydıyla karşılaştırın.</p></>
       )}
       {sel.kind === 'eonet' && <><small className="kind">NASA EONET doğal olay</small><h3>{p.title}</h3><p>{p.category}</p>{p.link && <p><a href={p.link} target="_blank" rel="noreferrer">Kaynak</a></p>}</>}
+      {sel.kind === 'traffic' && (<><small className="kind">Yol yükü {p.measured ? '· kamera ölçümü' : '· tahmini'} <Mock /></small><h3>{p.name}</h3>
+        <p>Yük oranı %{Math.round(Number(p.x) * 100)} · ortalama {p.speed_kmh} km/sa{p.sensitive ? ` · ${p.sensitive === 'okul' ? 'okul bölgesi' : 'mahalle içi'}` : ''}</p>
+        <p className="note">Öneriler ve “ne olur” denemesi: Hava ve trafik ekranı, Akıllı yönlendirme.</p></>)}
+      {sel.kind === 'camera' && <><small className="kind">Kavşak kamerası <Mock /></small><h3>{p.name}</h3><p>{p.id} · kol bazında araç sınıfı, kuyruk ve doluluk, 60 sn'de bir</p></>}
+      {(sel.kind === 'traffic-plan' || sel.kind === 'traffic-plan-corridor') && <><small className="kind">Seçili öneri</small><h3>{p.role === 'corridor' ? 'Sıkışık koridor' : 'Önerilen alternatif'}</h3><p>{p.name}</p></>}
       {sel.kind === 'quake' && (
         <><small className="kind">Deprem · {p.source === 'afad' ? 'AFAD (gerçek)' : p.source === 'usgs' ? 'USGS (gerçek)' : <Mock />}</small><h3>M{n1(p.magnitude)} · {p.location}</h3>
           <p>Derinlik {n1(p.depth_km)} km</p></>
