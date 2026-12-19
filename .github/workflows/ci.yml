@@ -1,0 +1,68 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: services/api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: ruff check app tests --select E,F,W --ignore E501
+      - run: pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build db api web
+        env: { AFAD_ENABLED: "0" }
+      - run: |
+          for i in $(seq 1 90); do curl -fs localhost:8080/health && break; sleep 2; done
+          curl -fs localhost:8080/api/v1/kpis | tee /dev/stderr | grep -q '"buildings":74114'
+      - name: ALO 153 web kancası (imzalı kayıt, mükerrer, panoya anlık düşüş)
+        run: |
+          (timeout 20 curl -sN localhost:8080/api/v1/complaints/stream > /tmp/sse.txt &)
+          sleep 2
+          docker compose exec -T api python -m app.intake.simulate --count 2 --interval 1 | tee /dev/stderr | grep -c '"outcome":"created"' | grep -q 2
+          sleep 2
+          grep -q '"op" : "insert"' /tmp/sse.txt
+          curl -fs localhost:8080/api/v1/intake/health | tee /dev/stderr | grep -q '"created_24h":2'
+      - name: Nüfus-sosyal, kurum noktaları ve KVKK kilidi
+        run: |
+          curl -fs localhost:8080/api/v1/social/insights | grep -q 'Kış'
+          curl -fs localhost:8080/api/v1/geo/poi | grep -q 'ibadet'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/api/v1/social/access -H 'Content-Type: application/json' -d '{"neighborhood_id":"x","purpose":"Kış ziyareti planı"}')" = 403
+      - name: Ulaşım, altyapı, kent işletmesi, karar destek ve yönetim 360°
+        run: |  # grep -c: büyük yanıtta grep -q erken kapanıp curl'ü SIGPIPE ile düşürüyor (pipefail)
+          curl -fs localhost:8080/api/v1/city/infra | grep -c >/dev/null '"kind":"pl"'
+          curl -fs localhost:8080/api/v1/city/transit | grep -c >/dev/null 'Trambüs'
+          curl -fs localhost:8080/api/v1/city/ops | grep -c >/dev/null '"winter"'
+          curl -fs localhost:8080/api/v1/city/arrivals | grep -c >/dev/null 'Maşti'
+          curl -fs -X POST localhost:8080/api/v1/decision/priority -H 'Content-Type: application/json' -d '{}' | grep -c >/dev/null '"items"'
+          curl -fs -X POST localhost:8080/api/v1/decision/water-loss -H 'Content-Type: application/json' -d '{"budget_m_tl":10}' | grep -c >/dev/null '"options"'  # CI'da sensör akışı yok, DMA listesi boş olabilir
+          curl -fs localhost:8080/api/v1/mgmt/satisfaction | grep -c >/dev/null '"index"'
+          curl -fs localhost:8080/api/v1/ext/aircraft | grep -c >/dev/null '"FeatureCollection"'
+          curl -fs localhost:8080/api/v1/ext/fires | grep -c >/dev/null '"status"'
+          curl -fs localhost:8080/api/v1/ext/eonet | grep -c >/dev/null '"status"'
+          curl -fs -X POST localhost:8080/api/v1/mgmt/assistant -H 'Content-Type: application/json' -d '{"question":"Bugünün brifingi"}' | grep -c >/dev/null '"live":false'
+          curl -fs localhost:8080/api/v1/traffic/state | grep -c >/dev/null '"cameras"'
+          curl -fs localhost:8080/api/v1/traffic/forecast | grep -c >/dev/null '"approaches"'
+          curl -fs localhost:8080/api/v1/traffic/recommendations | grep -c >/dev/null '"recommendations"'
+      - if: failure()
+        run: docker compose logs --tail 80

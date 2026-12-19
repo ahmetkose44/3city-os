@@ -1,0 +1,371 @@
+{
+  "realm": "3city",
+  "displayName": "3City OS",
+  "enabled": true,
+  "sslRequired": "external",
+  "loginWithEmailAllowed": true,
+  "bruteForceProtected": true,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "tr",
+    "en"
+  ],
+  "defaultLocale": "tr",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 43200,
+  "passwordPolicy": "length(10) and upperCase(1) and digits(1) and notUsername",
+  "roles": {
+    "realm": [
+      {
+        "name": "baskan",
+        "description": "Belediye Başkanı"
+      },
+      {
+        "name": "kom",
+        "description": "KOM operatörü"
+      },
+      {
+        "name": "amir",
+        "description": "Vardiya amiri"
+      },
+      {
+        "name": "itfaiye",
+        "description": "İtfaiye amiri"
+      },
+      {
+        "name": "su",
+        "description": "Su idaresi (MASKİ)"
+      },
+      {
+        "name": "cevre",
+        "description": "Çevre birimi"
+      },
+      {
+        "name": "sosyal",
+        "description": "Sosyal hizmetler uzmanı"
+      },
+      {
+        "name": "ekip",
+        "description": "Saha ekibi (telefon uygulaması)"
+      }
+    ]
+  },
+  "groups": [
+    {
+      "name": "malatya-bb",
+      "attributes": {
+        "display_name": [
+          "Malatya Büyükşehir Belediyesi"
+        ]
+      }
+    },
+    {
+      "name": "battalgazi",
+      "attributes": {
+        "display_name": [
+          "Battalgazi Belediyesi"
+        ]
+      }
+    },
+    {
+      "name": "yesilyurt",
+      "attributes": {
+        "display_name": [
+          "Yeşilyurt Belediyesi"
+        ]
+      }
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "3city-web",
+      "name": "3City OS pano ve saha uygulaması",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": [
+        "http://localhost:8080/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "belediye (groups)",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "baskan.bb",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Başkan",
+      "lastName": "(demo)",
+      "email": "baskan.bb@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "baskan"
+      ],
+      "groups": [
+        "/malatya-bb"
+      ]
+    },
+    {
+      "username": "amir.bb",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Vardiya",
+      "lastName": "Amiri",
+      "email": "amir.bb@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "amir",
+        "kom"
+      ],
+      "groups": [
+        "/malatya-bb"
+      ]
+    },
+    {
+      "username": "kom.bb",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "KOM",
+      "lastName": "Operatörü",
+      "email": "kom.bb@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "kom"
+      ],
+      "groups": [
+        "/malatya-bb"
+      ]
+    },
+    {
+      "username": "itfaiye.bb",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "İtfaiye",
+      "lastName": "Amiri",
+      "email": "itfaiye.bb@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "itfaiye"
+      ],
+      "groups": [
+        "/malatya-bb"
+      ]
+    },
+    {
+      "username": "su.bb",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "MASKİ",
+      "lastName": "Operatörü",
+      "email": "su.bb@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "su"
+      ],
+      "groups": [
+        "/malatya-bb"
+      ]
+    },
+    {
+      "username": "sosyal.bb",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sosyal",
+      "lastName": "Uzman",
+      "email": "sosyal.bb@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "sosyal"
+      ],
+      "groups": [
+        "/malatya-bb"
+      ]
+    },
+    {
+      "username": "kom.battalgazi",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Battalgazi",
+      "lastName": "Operatör",
+      "email": "kom.battalgazi@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "kom"
+      ],
+      "groups": [
+        "/battalgazi"
+      ]
+    },
+    {
+      "username": "amir.battalgazi",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Battalgazi",
+      "lastName": "Amir",
+      "email": "amir.battalgazi@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "amir",
+        "kom"
+      ],
+      "groups": [
+        "/battalgazi"
+      ]
+    },
+    {
+      "username": "kom.yesilyurt",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Yeşilyurt",
+      "lastName": "Operatör",
+      "email": "kom.yesilyurt@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "kom"
+      ],
+      "groups": [
+        "/yesilyurt"
+      ]
+    },
+    {
+      "username": "ek-su-1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "MASKİ",
+      "lastName": "Arıza 1",
+      "email": "ek-su-1@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ekip"
+      ],
+      "groups": [
+        "/malatya-bb"
+      ]
+    },
+    {
+      "username": "ek-bg-fen",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Battalgazi",
+      "lastName": "Fen İşleri",
+      "email": "ek-bg-fen@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ekip"
+      ],
+      "groups": [
+        "/battalgazi"
+      ]
+    },
+    {
+      "username": "ek-ys-fen",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Yeşilyurt",
+      "lastName": "Fen İşleri",
+      "email": "ek-ys-fen@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ekip"
+      ],
+      "groups": [
+        "/yesilyurt"
+      ]
+    }
+  ]
+}
