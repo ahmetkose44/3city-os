@@ -64,5 +64,7 @@ jobs:
           curl -fs localhost:8080/api/v1/traffic/state | grep -c >/dev/null '"cameras"'
           curl -fs localhost:8080/api/v1/traffic/forecast | grep -c >/dev/null '"approaches"'
           curl -fs localhost:8080/api/v1/traffic/recommendations | grep -c >/dev/null '"recommendations"'
+          curl -fs localhost:8080/api/v1/grid/summary | grep -c >/dev/null '"coverage_24h"'
+          curl -fs localhost:8080/api/v1/grid/cells | grep -c >/dev/null '"FeatureCollection"'
       - if: failure()
         run: docker compose logs --tail 80

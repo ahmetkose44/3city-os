@@ -366,6 +366,27 @@
       "groups": [
         "/yesilyurt"
       ]
+    },
+    {
+      "username": "grd-bg-01",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Grid görevlisi",
+      "lastName": "BG-01",
+      "email": "grd-bg-01@demo.3city.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Demo.2026!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ekip"
+      ],
+      "groups": [
+        "/battalgazi"
+      ]
     }
   ]
 }

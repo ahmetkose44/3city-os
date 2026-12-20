@@ -44,6 +44,7 @@ Hepsinin şifresi `Demo.2026!`. Pilot öncesinde silinmeli ya da şifreleri değ
 | kom.battalgazi, amir.battalgazi | Battalgazi | KOM / Vardiya amiri |
 | kom.yesilyurt | Yeşilyurt | KOM operatörü |
 | ek-su-1, ek-bg-fen, ek-ys-fen | ilgili belediye | Saha ekibi (telefon) |
+| grd-bg-01 | Battalgazi | Grid görevlisi (telefon, grid kipi) |
 
 ## Üretime geçerken
 

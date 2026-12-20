@@ -16,6 +16,23 @@ const TYPE_TR: Record<string, string> = {
   Tank: 'Su deposu', FireStation: 'İtfaiye istasyonu', AssemblyArea: 'Afet toplanma alanı',
 }
 
+function GridCell({ id }: { id: string }) {
+  const [c, setC] = useState<Any>(null)
+  useEffect(() => { api.get<Any>(`/api/v1/grid/cells/${id}`).then(setC).catch(() => setC(null)) }, [id])
+  if (!c) return <><small className="kind">Grid hücresi</small><h3>{id}</h3></>
+  return <>
+    <small className="kind">Grid hücresi · {c.neighborhood} <Mock /></small><h3>{c.id}</h3>
+    <p>{c.officer} · {n0(c.buildings)} bina · yaklaşık {n0(c.population_est)} kişi</p>
+    <div className="vals">
+      <div><span>Son devriye</span><b>{c.hours_since == null ? '—' : n1(c.hours_since)}</b><small>saat önce</small></div>
+      <div><span>Açık iş</span><b>{c.open}</b><small>{c.overdue ? `${c.overdue} gecikmiş` : 'gecikme yok'}</small></div>
+      <div><span>24 sa devriye</span><b>{c.patrols_24h}</b><small>kez</small></div>
+      <div><span>Teyit bekleyen</span><b>{c.pending_verify}</b><small>iş</small></div>
+    </div>
+    {c.by_category_30d.length > 0 && <p><small>Son 30 gün: {c.by_category_30d.map((k: Any) => `${k.category_tr} ${k.n}`).join(' · ')}</small></p>}
+  </>
+}
+
 function ProofPhotos({ id }: { id: string }) {
   const [ph, setPh] = useState<{ url: string; meta: Any }[]>([])
   useEffect(() => {
@@ -140,6 +157,9 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
       {sel.kind === 'traffic' && (<><small className="kind">Yol yükü {p.measured ? '· kamera ölçümü' : '· tahmini'} <Mock /></small><h3>{p.name}</h3>
         <p>Yük oranı %{Math.round(Number(p.x) * 100)} · ortalama {p.speed_kmh} km/sa{p.sensitive ? ` · ${p.sensitive === 'okul' ? 'okul bölgesi' : 'mahalle içi'}` : ''}</p>
         <p className="note">Öneriler ve “ne olur” denemesi: Hava ve trafik ekranı, Akıllı yönlendirme.</p></>)}
+      {sel.kind === 'grid-cell' && <GridCell id={p.id} />}
+      {sel.kind === 'grid-officer' && <><small className="kind">Grid görevlisi <Mock /></small><h3>{p.name}</h3>
+        <p>{p.id} · {p.cells} hücreden sorumlu · {p.status === 'off_duty' ? 'mesai dışı' : p.current_cell ? `${p.current_cell} hücresinde devriyede` : 'görevde'}</p></>}
       {sel.kind === 'camera' && <><small className="kind">Kavşak kamerası <Mock /></small><h3>{p.name}</h3><p>{p.id} · kol bazında araç sınıfı, kuyruk ve doluluk, 60 sn'de bir</p></>}
       {(sel.kind === 'traffic-plan' || sel.kind === 'traffic-plan-corridor') && <><small className="kind">Seçili öneri</small><h3>{p.role === 'corridor' ? 'Sıkışık koridor' : 'Önerilen alternatif'}</h3><p>{p.name}</p></>}
       {sel.kind === 'quake' && (

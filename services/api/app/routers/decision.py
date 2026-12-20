@@ -73,7 +73,7 @@ def priority(w: Weights, me: Identity = Ident):
 @router.get("/capacity")
 def capacity(scenario: str = Query("normal", pattern="^(normal|kar|bayram)$"), me: Identity = Ident):
     with tenant_tx(me.tenant) as c:
-        teams = c.execute("SELECT unit, count(*) AS n FROM field_team GROUP BY 1").fetchall()
+        teams = c.execute("SELECT unit, count(*) AS n FROM field_team WHERE unit <> 'grid' GROUP BY 1").fetchall()
         jobs = c.execute("SELECT category, count(*) AS n FROM complaint WHERE created_at > now() - interval '24 hours' GROUP BY 1").fetchall()
     units = {t["unit"]: {"teams": t["n"], "jobs_24h": 0} for t in teams if t["unit"] in D.JOB_HOURS}
     for j in jobs:

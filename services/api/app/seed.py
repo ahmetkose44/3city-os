@@ -12,6 +12,7 @@ import sys
 
 import psycopg
 
+from .grid import seed as grid_seed
 from .traffic import feed as traffic_feed
 
 from . import config
@@ -440,6 +441,7 @@ def seed_city_ops(cur):
 
 
 def reset_mock(cur):
+    grid_seed.reset_grid(cur)
     cur.execute("DELETE FROM complaint_photo")
     cur.execute("DELETE FROM citizen_notice")
     cur.execute("DELETE FROM complaint_event WHERE complaint_id IN (SELECT id FROM complaint WHERE is_mock)")
@@ -479,6 +481,7 @@ def main():
             seed_social(cur)
             seed_city_ops(cur)
             traffic_feed.seed_cameras(cur)
+            grid_seed.seed_grid(cur)
         conn.commit()
     print("Seed tamamlandı.")
 

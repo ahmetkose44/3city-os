@@ -20,3 +20,7 @@ body:has(.saha) { overflow: auto; }
 .saha-note { color: var(--ink-2); font-size: 13px; }
 .saha-foot { position: fixed; bottom: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: center; padding: 10px; background: rgba(11,11,11,.92); border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
 .saha-toast { position: fixed; left: 12px; right: 12px; bottom: 56px; background: #222; border: 1px solid var(--line); color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 13px; text-align: center; }
+.saha-in { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); font: inherit; }
+.saha-chk { font-size: 13px; color: var(--ink-2); }
+.saha-prev { width: 100%; border-radius: 10px; max-height: 180px; object-fit: cover; }
+.saha-tag.warn { background: var(--warning); color: #111; }

@@ -137,3 +137,10 @@ güzergâhlara kaydırmayı, mahalle içi ve okul yollarına taşma olmadan, den
 sinyal süresi, ağır araç). Öneriler iki aşamalı onaydan geçer. Ekran: Hava ve trafik. Ayrıntı:
 [docs/trafik-yonlendirme.md](docs/trafik-yonlendirme.md).
 
+
+## Grid yönetimi
+
+Pekin'in kentsel grid yönetimi örneği: şehir gerçek bina verisinden 500 m'lik 1.023 hücreye bölünür, her hücrenin bir
+grid görevlisi vardır. Görevli hücresini dolaşır, sorunu vatandaş aramadan görüp telefondan fotoğrafla bildirir; kayıt
+ilgili birime gider, birim "çözüldü" dediğinde aynı görevli yerinde teyit eder ya da yeniden açar. Ekran: Grid yönetimi,
+telefon: `/saha.html?team=GRD-BG-01`. Ayrıntı: [docs/grid-yonetimi.md](docs/grid-yonetimi.md).

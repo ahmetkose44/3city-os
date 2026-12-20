@@ -18,6 +18,7 @@ from psycopg.rows import dict_row
 
 from .. import config
 from ..integrations import afad, external
+from ..grid import feed as grid_feed
 from ..traffic import feed as traffic_feed
 from ..traffic import graph as traffic_graph
 from . import mock_complaints
@@ -165,6 +166,16 @@ def traffic_tick(conn, backfill: bool = False):
         print("Trafik kamera akışı hatası:", e, flush=True)
 
 
+def grid_tick(conn, backfill: bool = False):
+    if not config.MOCK_GRID:
+        return
+    try:
+        grid_feed.step(conn, backfill_first=backfill)
+    except Exception as e:  # grid akışı hatası diğer akışları durdurmasın
+        conn.rollback()
+        print("Grid devriye akışı hatası:", e, flush=True)
+
+
 def main():
     print("Mock veri akışı başladı. Aralık:", config.MOCK_INTERVAL_S, "sn")
     while True:
@@ -174,6 +185,7 @@ def main():
                 traffic_tick(conn, backfill=True)
                 if config.MOCK_COMPLAINTS:
                     mock_complaints.step(conn, backfill=True)
+                grid_tick(conn, backfill=True)
                 last_afad = 0.0
                 while True:
                     with conn.cursor() as cur:
@@ -183,6 +195,7 @@ def main():
                     traffic_tick(conn)
                     if config.MOCK_COMPLAINTS:
                         mock_complaints.step(conn)
+                    grid_tick(conn)
                     if config.AFAD_ENABLED and time.time() - last_afad > 300:
                         last_afad = time.time()
                         n = afad.sync(conn)

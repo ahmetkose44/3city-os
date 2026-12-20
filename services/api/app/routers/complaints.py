@@ -24,7 +24,7 @@ CATEGORIES = {
 METRO_UNITS = {"su", "ulasim"}
 CHANNELS = {"alo153": "ALO 153", "beyaz_masa": "Beyaz Masa", "web": "Web", "mobil": "Mobil uygulama",
             "cimer": "CİMER", "sosyal_medya": "Sosyal medya", "e_posta": "E-posta",
-            "sosyal_hizmet": "Sosyal hizmet kaydı"}
+            "sosyal_hizmet": "Sosyal hizmet kaydı", "grid": "Grid görevlisi"}
 STATUS_TR = {"received": "Alındı", "assigned": "Ekip atandı", "in_progress": "Çalışılıyor", "resolved": "Çözüldü",
              "rejected": "Reddedildi"}
 FLOW = ["received", "assigned", "in_progress", "resolved"]
@@ -156,7 +156,7 @@ def teams(me: Identity = Ident):
                    (SELECT count(*) FROM complaint k WHERE k.team_id = t.id AND k.resolved_at > now() - interval '24 hours') AS done_24h,
                    (SELECT k.id || ' · ' || k.description FROM complaint k WHERE k.team_id = t.id
                       AND k.status IN ('assigned','in_progress') ORDER BY k.priority DESC, k.created_at LIMIT 1) AS current_job
-            FROM field_team t ORDER BY t.unit, t.name""").fetchall()
+            FROM field_team t WHERE t.unit <> 'grid' ORDER BY t.unit, t.name""").fetchall()
     return feature_collection(rows)
 
 

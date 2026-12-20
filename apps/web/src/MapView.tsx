@@ -9,7 +9,7 @@ import type { Any, FC } from './api'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social'
-export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean }
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean; grid: boolean }
 
 export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
@@ -21,6 +21,7 @@ export type Overlays = {
   vehicles?: FC; transitLines?: FC; transitStops?: FC; infra?: FC; works?: FC; zoning?: FC
   aircraft?: FC; fires?: FC; eonet?: FC
   traffic?: FC; cameras?: FC; trafficPlan?: FC   // akıllı yönlendirme: yük oranı, kameralar, seçili öneri
+  gridCells?: FC; gridOfficers?: FC                // grid yönetimi: 500 m hücreler ve grid görevlileri
 }
 
 // Canlı araçlar: her tür ayrı renkte yanıp sönen ışık (Ahmet Bey, 2026-12-13)
@@ -36,6 +37,7 @@ export const NETWORKS: [string, string, string, string[] | null, number][] = [
   ['fiber', 'Fiber internet (şematik)', '#8a6fe0', ['primary', 'secondary'], 6], ['ilet', 'İletişim kuleleri (gerçek, OSM)', '#00a888', null, 0],
 ]
 // Dış canlı katmanlar (OpenSky, NASA FIRMS, USGS, NASA EONET) — prototiple aynı renkler
+export const GRID_COLORS = { ok: '#2e9e3e', watch: '#f2a600', alert: '#ec4647' }
 export const EXT_COLORS = { aircraft: '#e6f0ff', fire: '#ff6a2b', usgs: '#fbb315', eonet: '#8a6fe0' }
 
 // Gece-gündüz sınırı: Güneş'in deklinasyonu ve Güneş'in tam tepede olduğu boylamdan gece bölgesi çokgeni
@@ -155,7 +157,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'aircraft', 'fires', 'eonet', 'night', 'traffic', 'cameras', 'traffic-plan'].forEach(gj)
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'aircraft', 'fires', 'eonet', 'night', 'traffic', 'cameras', 'traffic-plan', 'grid-cells', 'grid-officers'].forEach(gj)
 
       // Başlangıçta da durum (feature-state) okuyan ifade: sabit renkten bu ifadeye sonradan geçmek MapLibre'de hata veriyor
       m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#000814', 'fill-opacity': 0.35 } })
@@ -171,6 +173,13 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.addLayer({ id: 'coverage-fill', type: 'fill', source: 'coverage', paint: { 'fill-color': C.s6, 'fill-opacity': 0.09 } })
       m.addLayer({ id: 'coverage-line', type: 'line', source: 'coverage', paint: { 'line-color': C.s6, 'line-width': 1.5, 'line-opacity': 0.7 } })
       m.addLayer({ id: 'newstation-line', type: 'line', source: 'newstation', paint: { 'line-color': C.warning, 'line-width': 2, 'line-dasharray': [2, 2] } })
+      // Grid hücreleri: yeşil = düzenli devriye, sarı = açık iş ya da 8 saattir uğranmadı, kırmızı = SLA aşımı ya da 24 saattir uğranmadı
+      m.addLayer({ id: 'grid-cells', type: 'fill', source: 'grid-cells', layout: { visibility: 'none' }, paint: {
+        'fill-color': ['match', ['get', 'state'], 'ok', GRID_COLORS.ok, 'watch', GRID_COLORS.watch, GRID_COLORS.alert],
+        'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.5, ['match', ['get', 'state'], 'ok', 0.14, 'watch', 0.22, 0.36]] } })
+      m.addLayer({ id: 'grid-line', type: 'line', source: 'grid-cells', layout: { visibility: 'none' }, paint: {
+        'line-color': ['match', ['get', 'state'], 'ok', GRID_COLORS.ok, 'watch', GRID_COLORS.watch, GRID_COLORS.alert], 'line-opacity': 0.55,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.3, 16, 1.2] } })
       m.addLayer({ id: 'buildings-3d', type: 'fill-extrusion', source: 'buildings', 'source-layer': 'buildings', minzoom: 13,
         paint: { 'fill-extrusion-color': buildingColor('height'), 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.92, 'fill-extrusion-vertical-gradient': true } })
       m.addLayer({ id: 'faults', type: 'line', source: 'faults', paint: { 'line-color': C.critical, 'line-width': 3.5, 'line-dasharray': [3, 2] } })
@@ -195,6 +204,9 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.addLayer({ id: 'teams', type: 'circle', source: 'teams', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 9], 'circle-color': '#ffffff',
         'circle-stroke-width': 3, 'circle-stroke-color': ['match', ['get', 'status'], 'available', C.good, 'en_route', C.warning, 'on_site', C.s1, '#777'] } })
+      m.addLayer({ id: 'grid-officers', type: 'circle', source: 'grid-officers', layout: { visibility: 'none' }, paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7], 'circle-color': ['match', ['get', 'status'], 'off_duty', '#555', '#a78bfa'],
+        'circle-stroke-color': '#0b0b0b', 'circle-stroke-width': 1.5 } })
       m.addLayer({ id: 'poi', type: 'circle', source: 'poi', minzoom: 11, paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 14, 5, 17, 8],
         'circle-color': ['match', ['get', 'category'], ...POI_CATS.flatMap(c => [c[0], c[2]]), '#999'] as Any,
@@ -261,7 +273,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
       hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
       let hoveredNb: string | number | undefined
-      const interactive = ['cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'nb-fill']
+      const interactive = ['grid-officers', 'cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'grid-cells', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
         m.getCanvas().style.cursor = f ? 'pointer' : ''
@@ -326,6 +338,8 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     set('traffic', overlays.traffic)
     set('cameras', overlays.cameras)
     set('traffic-plan', overlays.trafficPlan)
+    set('grid-cells', overlays.gridCells)
+    set('grid-officers', overlays.gridOfficers)
     const cov = overlays.coverage
     set('coverage', cov && { type: 'FeatureCollection', features: cov.stations.map(s => ({ type: 'Feature', properties: { name: s.name }, geometry: circlePoly(s.lon, s.lat, s.radius_km) })) })
     set('newstation', cov?.recommended && { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: circlePoly(cov.recommended.lon, cov.recommended.lat, cov.stations[0]?.radius_km ?? 3.3) }] })
@@ -368,6 +382,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     vis('eonet', layers.eonet)
     ;['traffic', 'cameras'].forEach(l => vis(l, layers.traffic))
     vis('night', layers.daynight)
+    ;['grid-cells', 'grid-line', 'grid-officers'].forEach(l => vis(l, layers.grid))
     vis('zoning', layers.works)
     NETWORKS.filter(n => n[3]).forEach(([k]) => vis(`net-${k}`, layers.infra && infraNets.includes(k)))
     vis('infra-lines', layers.infra && infraNets.includes('elek'))
@@ -467,6 +482,10 @@ function tooltipHtml(f: MapGeoJSONFeature) {
       return `<b style="color:${EXT_COLORS.eonet}">${esc(p.title)}</b><br>${esc(p.category)}<br><small>NASA EONET</small>`
     case 'traffic':
       return `<b>${esc(p.name)}</b><br>yük oranı ${esc(p.x)} · ${esc(p.speed_kmh)} km/sa<br><small>${p.measured ? 'kamera ölçümü' : 'tahmini arka plan akışı'}${p.sensitive ? ' · ' + (p.sensitive === 'okul' ? 'okul bölgesi' : 'mahalle içi') : ''}</small>`
+    case 'grid-cells':
+      return `<b>Grid hücresi ${esc(p.id)}</b> · ${esc(p.neighborhood)}<br>${esc(p.officer)}<br><small>${p.hours_since == null ? 'son 7 günde devriye yok' : 'son devriye ' + esc(p.hours_since) + ' sa önce'} · ${esc(p.open)} açık iş${Number(p.overdue) ? ' · ' + esc(p.overdue) + ' SLA aşımı' : ''}</small>`
+    case 'grid-officers':
+      return `<b style="color:#a78bfa">● ${esc(p.name)}</b><br><small>${esc(p.id)} · ${esc(p.cells)} hücre · ${p.status === 'off_duty' ? 'mesai dışı' : p.current_cell ? esc(p.current_cell) + ' hücresinde devriyede' : 'görevde'} (temsili)</small>`
     case 'cameras':
       return `<b style="color:#338ced">◉ ${esc(p.name)}</b><br><small>Kavşak kamerası ${esc(p.id)} · temsili sayım</small>`
     case 'traffic-plan':
