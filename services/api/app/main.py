@@ -9,13 +9,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import config
 from .routers import (actions, alerts, audit_log, citizen, city, complaints, decision, emergency, ext, field, geo, intake, live, media, meta,
-                      grid, mgmt, mobility, ngsi, performance, social, stream, traffic, water)
+                      grid, mgmt, mobility, ngsi, performance, sensors, social, stream, traffic, water)
 
 app = FastAPI(title="3City OS API", version="0.1.0",
               description="Malatya Büyükşehir, Battalgazi ve Yeşilyurt için akıllı şehir platformu")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-for r in (meta, geo, live, water, mobility, city, emergency, stream, complaints, intake, field, social, media, decision, mgmt, ext, traffic, grid, performance, citizen,
+for r in (meta, geo, live, water, mobility, city, emergency, stream, complaints, intake, field, social, media, decision, mgmt, ext, traffic, grid, performance, citizen, sensors,
           actions, alerts, audit_log, ngsi):
     app.include_router(r.router)
 app.include_router(citizen.admin)

@@ -19,12 +19,13 @@ CATEGORIES = {
     "zabita": ("Zabıta (işgal, seyyar)", "zabita", 24), "park": ("Park / bahçe", "park", 72),
     "ulasim": ("Toplu ulaşım", "ulasim", 48), "diger": ("Diğer", "fen", 72),
     "sosyal_ziyaret": ("Sosyal hizmet ziyareti", "sosyal", 24),
+    "hava_kirliligi": ("Hava kirliliği / açık yakma", "zabita", 6),
 }  # kod: (ad, birim, hedef çözüm süresi saat) TEMSİLİ SLA'lar, belediye hizmet standartlarıyla güncellenecek
 # 5216: su, kanalizasyon ve toplu ulaşım Büyükşehir'in; diğerleri mahallenin bağlı olduğu ilçenin
 METRO_UNITS = {"su", "ulasim"}
 CHANNELS = {"alo153": "ALO 153", "beyaz_masa": "Beyaz Masa", "web": "Web", "mobil": "Mobil uygulama",
             "cimer": "CİMER", "sosyal_medya": "Sosyal medya", "e_posta": "E-posta",
-            "sosyal_hizmet": "Sosyal hizmet kaydı", "grid": "Grid görevlisi"}
+            "sosyal_hizmet": "Sosyal hizmet kaydı", "grid": "Grid görevlisi", "sensor": "Sensör ağı"}
 STATUS_TR = {"received": "Alındı", "assigned": "Ekip atandı", "in_progress": "Çalışılıyor", "resolved": "Çözüldü",
              "rejected": "Reddedildi"}
 FLOW = ["received", "assigned", "in_progress", "resolved"]

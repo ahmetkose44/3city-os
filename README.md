@@ -150,3 +150,9 @@ telefon: `/saha.html?team=GRD-BG-01`. Ayrıntı: [docs/grid-yonetimi.md](docs/gr
 `/vatandas.html`: talep aç ve takip et, sonucu puanla, e-belediye başvurusu ve randevu, mahalle uyarıları, en yakın
 toplanma alanı. "Mahalle karnesi" ekranı her kaydın yanıt, çözüm ve memnuniyet sonucuyla mahalleleri ve birimleri
 sıralar (Pekin 12345 modeli). Ayrıntı: [docs/vatandas-ve-mahalle-karnesi.md](docs/vatandas-ve-mahalle-karnesi.md).
+
+## Mikro hava sensörleri, akıllı direkler, bağlantılı araç
+
+"Akıllı sensörler" ekranı: 60 mikro hava sensörü sıcak noktayı bulup zabıta denetimini yönlendirir; 80 akıllı direk
+uyarlanır LED, kamera, 5G ve acil çağrı butonu taşır; sinyalize kavşaklar bağlantılı araçlara faz ve yeşil dalga
+bilgisi yayınlar, ambulansa öncelik verir. Ayrıntı: [docs/sensorler-direkler-v2x.md](docs/sensorler-direkler-v2x.md).

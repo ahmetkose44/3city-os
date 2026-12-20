@@ -13,6 +13,7 @@ MOCK_INTERVAL_S = int(os.environ.get("MOCK_INTERVAL_S", "30"))
 
 # TEMSİLİ ihbar akışı (gerçek çağrı merkezi bağlanınca 0)
 MOCK_COMPLAINTS = os.environ.get("MOCK_COMPLAINTS", "1") == "1"
+MOCK_SENSORS = os.environ.get("MOCK_SENSORS", "1") == "1"  # TEMSİLİ mikro hava sensörleri ve akıllı direkler
 MOCK_GRID = os.environ.get("MOCK_GRID", "1") == "1"  # TEMSİLİ grid devriyesi ve görevli bildirimleri
 
 # AFAD deprem akışı (gerçek, açık API). Kapatmak için AFAD_ENABLED=0

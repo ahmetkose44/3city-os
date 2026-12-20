@@ -17,6 +17,7 @@ export default function Command({ tenant, kpis, assets, incidents, go, focus }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenant, aq.length])
   const cmp = useCompare(tenant)
+  const brain = useBrain(tenant)
 
   if (!kpis) return <div className="empty">Yükleniyor…</div>
   const air = kpis.air_worst
@@ -33,6 +34,16 @@ export default function Command({ tenant, kpis, assets, incidents, go, focus }: 
         <Kpi label="Medya (24 sa)" value={n0(kpis.media_24h)} sub={`${n0(kpis.media_negative_24h)} olumsuz paylaşım`} level={kpis.media_negative_24h ? 'warn' : undefined} onClick={() => go('media')} />
         <Kpi label="Bekleyen onay" value={kpis.approvals_pending} level={kpis.approvals_pending ? 'warn' : undefined} sub="iki aşamalı onay" onClick={() => go('approvals')} />
       </div>
+
+      {brain && <Section title="Kent beyni" right={<Mock />} note="Pekin'in kent beyni yaklaşımı: grid, tek şikâyet hattı, sensör ağı ve akıllı direkler tek ekranda; her kutu ilgili ekrana götürür.">
+        <div className="kpis">
+          <Kpi label="Grid devriye kapsaması" value={`%${brain.grid.coverage_24h}`} sub={`${brain.grid.states.alert} hücre uyarıda · ${brain.grid.pending_verify} iş teyit bekliyor`} level={brain.grid.coverage_24h >= 90 ? 'ok' : 'warn'} onClick={() => go('grid')} />
+          <Kpi label="Mahalle karnesi" value={brain.perf.city.score ?? '—'} sub={`şehir ortalaması · en geride ${brain.perf.worst?.name ?? '—'} (${brain.perf.worst?.score ?? '—'})`} level={brain.perf.city.score >= 75 ? 'ok' : 'warn'} onClick={() => go('performance')} />
+          <Kpi label="Hava sıcak noktası" value={n0(brain.air.hotspots.filter((h: Any) => h.status === 'open').length)} sub={`şehir PM2.5 medyanı ${brain.air.city_median ?? '—'} µg/m³`} level={brain.air.hotspots.some((h: Any) => h.status === 'open') ? 'crit' : 'ok'} onClick={() => go('sensors')} />
+          <Kpi label="Akıllı direk" value={`${brain.poles.on}/${brain.poles.poles.features.length}`} sub={`${brain.poles.events.filter((e: Any) => e.status === 'open' && e.kind === 'sos').length} acil çağrı · %${brain.poles.saving_pct} enerji tasarrufu`} level={brain.poles.events.some((e: Any) => e.status === 'open' && e.kind === 'sos') ? 'crit' : 'ok'} onClick={() => go('sensors')} />
+          <Kpi label="Vatandaşın bulduğu / görevlinin bulduğu" value={`%${100 - brain.grid.proactive_share} / %${brain.grid.proactive_share}`} sub="son 24 saatteki yeni kayıtlar" onClick={() => go('grid')} />
+        </div>
+      </Section>}
 
       <Section title="Uyarılar ve aktif olaylar" right={<button className="link" onClick={() => go('emergency')}>Tümü →</button>}>
         <ul className="alerts">
@@ -89,4 +100,20 @@ function useCompare(tenant: string) {
 
 export function useKpis(tenant: string) {
   return usePoll<Any>('/api/v1/kpis', tenant, 30000)
+}
+
+// Kent beyni: grid, mahalle karnesi, mikro sensörler ve akıllı direklerin özeti (60 sn'de bir)
+function useBrain(tenant: string) {
+  const [d, setD] = useState<Any>(null)
+  useEffect(() => {
+    let on = true
+    const load = () => Promise.all(['/api/v1/grid/summary', '/api/v1/performance/neighborhoods', '/api/v1/sensors/air', '/api/v1/sensors/poles'].map(u => api.get<Any>(u)))
+      .then(([grid, perf, air, poles]) => {
+        const scored = perf.neighborhoods.filter((o: Any) => o.score != null)
+        if (on) setD({ grid, perf: { ...perf, worst: scored[scored.length - 1] }, air, poles })
+      }).catch(() => {})
+    load(); const i = setInterval(load, 60000)
+    return () => { on = false; clearInterval(i) }
+  }, [tenant])
+  return d
 }

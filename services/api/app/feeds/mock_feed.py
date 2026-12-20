@@ -19,6 +19,7 @@ from psycopg.rows import dict_row
 from .. import config
 from ..integrations import afad, external
 from ..grid import feed as grid_feed
+from ..sensors import feed as sensor_feed
 from ..traffic import feed as traffic_feed
 from ..traffic import graph as traffic_graph
 from . import mock_complaints
@@ -167,13 +168,14 @@ def traffic_tick(conn, backfill: bool = False):
 
 
 def grid_tick(conn, backfill: bool = False):
-    if not config.MOCK_GRID:
-        return
-    try:
-        grid_feed.step(conn, backfill_first=backfill)
-    except Exception as e:  # grid akışı hatası diğer akışları durdurmasın
-        conn.rollback()
-        print("Grid devriye akışı hatası:", e, flush=True)
+    for on, mod, name in ((config.MOCK_GRID, grid_feed, "Grid devriye"), (config.MOCK_SENSORS, sensor_feed, "Mikro sensör")):
+        if not on:
+            continue
+        try:
+            mod.step(conn, backfill_first=backfill)
+        except Exception as e:  # bir akışın hatası diğerlerini durdurmasın
+            conn.rollback()
+            print(f"{name} akışı hatası:", e, flush=True)
 
 
 def main():

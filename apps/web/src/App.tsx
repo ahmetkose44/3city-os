@@ -22,9 +22,10 @@ import Mgmt from './panels/Mgmt'
 import Grid from './panels/Grid'
 import Performance from './panels/Performance'
 import CitizenApp from './panels/CitizenApp'
+import Sensors from './panels/Sensors'
 
 const VIEWS = [
-  ['command', 'Komuta', '◎'], ['grid', 'Grid yönetimi', '▦'], ['performance', 'Mahalle karnesi', '🏅'], ['citizen', 'Vatandaş uygulaması', '📲'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'], ['tenders', 'İhale takibi', '📑'],
+  ['command', 'Komuta', '◎'], ['grid', 'Grid yönetimi', '▦'], ['performance', 'Mahalle karnesi', '🏅'], ['citizen', 'Vatandaş uygulaması', '📲'], ['sensors', 'Akıllı sensörler', '📡'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'], ['tenders', 'İhale takibi', '📑'],
   ['water', 'Su', '💧'], ['mobility', 'Hava ve trafik', '🚦'], ['transit', 'Ulaşım', '🚌'], ['infra', 'Altyapı', '⚡'], ['ops', 'Kent işletmesi', '🏗'],
   ['emergency', 'Deprem ve acil', '🚒'], ['complaints', 'İhbar ve şikâyet', '☎'], ['field', 'Saha ekipleri', '📱'],
   ['social', 'Nüfus ve sosyal', '👥'], ['media', 'Medya takibi', '📰'],
@@ -39,7 +40,7 @@ export default function App() {
   const acct = allowedForAccount()
   const [s, setS] = useState(getSession())
   const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
-  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false, aircraft: true, fires: true, eonet: true, daynight: true, traffic: true, grid: false })
+  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false, aircraft: true, fires: true, eonet: true, daynight: true, traffic: true, grid: false, sensors: false })
   const [nets, setNets] = useState<string[]>(['elek', 'su', 'kanal', 'gaz', 'fiber', 'ilet'])
   const [zoning, setZoning] = useState<FC | null>(null)
   const [poiOn, setPoiOn] = useState<string[]>(POI_CATS.map(c => c[0]))
@@ -73,6 +74,8 @@ export default function App() {
   const [trafficPlan, setTrafficPlan] = useState<FC | null>(null)
   const gridCells = usePoll<FC>(layers.grid || view === 'grid' ? '/api/v1/grid/cells' : null, t, 60000).data
   const gridOfficers = usePoll<FC>(layers.grid || view === 'grid' ? '/api/v1/grid/officers' : null, t, 30000).data
+  const sensorsAir = usePoll<Any>(layers.sensors || view === 'sensors' ? '/api/v1/sensors/air' : null, t, 60000)
+  const sensorsPoles = usePoll<Any>(layers.sensors || view === 'sensors' ? '/api/v1/sensors/poles' : null, t, 30000)
   const fires = usePoll<Any>(layers.fires ? '/api/v1/ext/fires' : null, 'all', 300000).data
   const eonet = usePoll<Any>(layers.eonet ? '/api/v1/ext/eonet' : null, 'all', 1800000).data
   const ops = usePoll<Any>(layers.works ? '/api/v1/city/ops' : null, t, 20000).data
@@ -98,6 +101,7 @@ export default function App() {
     if (view === 'ops') setLayers(l => ({ ...l, works: true, poi: false, complaints: false }))
     if (view === 'transit') setLayers(l => ({ ...l, transit: true, vehicles: true, poi: false, complaints: false }))
     if (view === 'performance') setLayers(l => ({ ...l, poi: false, complaints: false, vehicles: false, traffic: false, teams: false }))
+    if (view === 'sensors') setLayers(l => ({ ...l, sensors: true, poi: false, complaints: false, vehicles: false }))
     if (view === 'grid') setLayers(l => ({ ...l, grid: true, poi: false, vehicles: false, traffic: false }))
     if (view !== 'mgmt' && view !== 'tenders') setZoning(null)
   }, [view])
@@ -111,10 +115,10 @@ export default function App() {
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
     quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: poi ?? undefined, nbValues,
     vehicles: fleet ?? undefined, transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined, aircraft: aircraft ?? undefined, fires: fires ?? undefined, eonet: eonet ?? undefined,
-    traffic: traffic ?? undefined, trafficPlan: trafficPlan ?? undefined, gridCells: gridCells ?? undefined, gridOfficers: gridOfficers ?? undefined,
+    traffic: traffic ?? undefined, trafficPlan: trafficPlan ?? undefined, gridCells: gridCells ?? undefined, gridOfficers: gridOfficers ?? undefined, airSensors: sensorsAir.data?.sensors, poles: sensorsPoles.data?.poles,
     cameras: traffic && { type: 'FeatureCollection', features: traffic.cameras.map((k: Any) => ({ type: 'Feature', id: k.id, properties: k, geometry: { type: 'Point', coordinates: [k.lon, k.lat] } })) } as FC,
     works: ops && { type: 'FeatureCollection', features: [...ops.works.urgent, ...ops.works.planned, ...ops.works.permits].map((w: Any) => ({ type: 'Feature', id: w.id, properties: w, geometry: { type: 'Point', coordinates: [w.lon, w.lat] } })) } as FC,
-  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, gridOfficers])
+  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, gridOfficers, sensorsAir.data, sensorsPoles.data])
 
   return (
     <div className="app">
@@ -153,7 +157,7 @@ export default function App() {
           onSelect={f => setSel(f)} infraNets={nets} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
         <div className="layers card">
           <h4>Katmanlar</h4>
-          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları'], ['infra', 'Altyapı şebekeleri'], ['works', 'Yol çalışmaları ve kazılar'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)'], ['daynight', 'Gece-gündüz çizgisi'], ['traffic', 'Trafik yükü ve kavşak kameraları'], ['grid', 'Grid hücreleri ve görevliler'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
+          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları'], ['infra', 'Altyapı şebekeleri'], ['works', 'Yol çalışmaları ve kazılar'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)'], ['daynight', 'Gece-gündüz çizgisi'], ['traffic', 'Trafik yükü ve kavşak kameraları'], ['grid', 'Grid hücreleri ve görevliler'], ['sensors', 'Mikro hava sensörleri ve akıllı direkler'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
             <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{label}</label>
           ))}
           {layers.vehicles && <ul className="legend-list">{VEHICLE_KINDS.map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul>}
@@ -176,6 +180,7 @@ export default function App() {
         {view === 'command' && <Command tenant={t} kpis={kpis.data} assets={assets} incidents={incidents.data} go={v => setView(v as View)} focus={setFocus} />}
         {view === 'grid' && <Grid tenant={t} cells={gridCells} officers={gridOfficers} focus={setFocus} />}
         {view === 'performance' && <Performance tenant={t} neighborhoods={neighborhoods} focus={setFocus} onValues={v => { setNbValues(v); if (v) setChoro('score'); else setChoro(c => (c === 'score' ? 'none' : c)) }} />}
+        {view === 'sensors' && <Sensors air={sensorsAir.data} poles={sensorsPoles.data} reload={() => { sensorsAir.reload(); sensorsPoles.reload() }} focus={setFocus} notify={notify} />}
         {view === 'citizen' && <CitizenApp tenant={t} notify={notify} />}
         {view === 'decision' && <Decision tenant={t} go={v => setView(v as View)} />}
         {(view === 'mgmt' || view === 'tenders') && <Mgmt initial={view === 'tenders' ? 'tenders' : 'assistant'} tenant={t} go={v => setView(v as View)} focus={setFocus} onZoning={setZoning} />}

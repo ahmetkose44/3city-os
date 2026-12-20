@@ -16,7 +16,7 @@ const save = (k: string, v: unknown) => localStorage.setItem(LS(k), JSON.stringi
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
   const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
 }))
-const CAT: Record<string, string> = { su_ariza: 'Su arızası', kanalizasyon: 'Kanalizasyon', yol_kaldirim: 'Yol / kaldırım', temizlik: 'Çöp / temizlik', aydinlatma: 'Sokak aydınlatma', gurultu: 'Gürültü', zabita: 'Zabıta', park: 'Park / bahçe', ulasim: 'Toplu ulaşım', diger: 'Diğer', sosyal_ziyaret: 'Sosyal hizmet ziyareti' }
+const CAT: Record<string, string> = { su_ariza: 'Su arızası', kanalizasyon: 'Kanalizasyon', yol_kaldirim: 'Yol / kaldırım', temizlik: 'Çöp / temizlik', aydinlatma: 'Sokak aydınlatma', gurultu: 'Gürültü', zabita: 'Zabıta', park: 'Park / bahçe', ulasim: 'Toplu ulaşım', diger: 'Diğer', sosyal_ziyaret: 'Sosyal hizmet ziyareti', hava_kirliligi: 'Hava kirliliği denetimi' }
 
 async function call<T>(team: Team, method: string, path: string, body?: unknown): Promise<T> {
   // oidc kipinde ekip kimliği jetondan gelir (Keycloak kullanıcı adı = ekip kodu); geliştirme kipinde başlıkla

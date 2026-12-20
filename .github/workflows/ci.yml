@@ -69,5 +69,8 @@ jobs:
           curl -fs localhost:8080/api/v1/performance/neighborhoods | grep -c >/dev/null '"neighborhoods"'
           curl -fs -X POST localhost:8080/api/v1/citizen/otp -H 'Content-Type: application/json' -d '{"phone":"5550000001"}' | grep -c >/dev/null '"dev_code"'
           curl -fs localhost:8080/vatandas.html | grep -c >/dev/null 'Belediyem'
+          curl -fs localhost:8080/api/v1/sensors/air | grep -c >/dev/null '"hotspots"'
+          curl -fs localhost:8080/api/v1/sensors/poles | grep -c >/dev/null '"saving_pct"'
+          curl -fs localhost:8080/api/v1/v2x/spat | grep -c >/dev/null '"junctions"'
       - if: failure()
         run: docker compose logs --tail 80
