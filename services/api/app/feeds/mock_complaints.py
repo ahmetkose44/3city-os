@@ -56,11 +56,62 @@ def _new(cur, ts: datetime, status: str | None = None):
                 cur.execute("INSERT INTO complaint_event (complaint_id, ts, actor, status) VALUES (%s,%s,'ekip',%s)", (cid, t, st))
 
 
+def _nb_factor(nb_id: str) -> float:
+    """Mahalleye özgü TEMSİLİ hizmet hızı çarpanı (0,55 hızlı ... 1,9 yavaş): puan sıralamasında fark görünsün."""
+    import hashlib
+    h = int(hashlib.md5(nb_id.encode()).hexdigest()[:6], 16) / 0xFFFFFF
+    return 0.55 + 1.35 * h ** 1.6
+
+
+def history(cur, days: int = 60, per_day: int = 110):
+    """Mahalle puanı için geçmiş 60 günlük çözülmüş kayıtlar (TEMSİLİ). Bir kez çalışır."""
+    if cur.execute("SELECT count(*) AS n FROM complaint WHERE is_mock AND created_at < now() - interval '7 days'").fetchone()["n"]:
+        return 0
+    nbs = cur.execute("SELECT id, tenant_id, population, ST_X(ST_PointOnSurface(geom)) AS x, ST_Y(ST_PointOnSurface(geom)) AS y "
+                      "FROM neighborhood WHERE population > 0").fetchall()
+    teams: dict = {}
+    for t in cur.execute("SELECT id, unit, tenant_id FROM field_team WHERE unit <> 'grid'").fetchall():
+        teams.setdefault((t["unit"], t["tenant_id"]), []).append(t["id"])
+    now = datetime.now(timezone.utc)
+    rnd = random.Random(7)
+    rows = []
+    for _ in range(days * per_day):
+        nb = rnd.choices(nbs, weights=[n["population"] for n in nbs])[0]
+        f = _nb_factor(nb["id"])
+        cat = rnd.choices(list(WEIGHTS), weights=list(WEIGHTS.values()))[0]
+        unit, sla_h = CATEGORIES[cat][1], CATEGORIES[cat][2]
+        owner = "malatya-bb" if unit in METRO_UNITS else nb["tenant_id"]
+        team = rnd.choice(teams.get((unit, owner)) or [None])
+        ts = now - timedelta(days=rnd.uniform(7, days))
+        a = ts + timedelta(minutes=rnd.uniform(5, 60) * f)
+        ratio = rnd.lognormvariate(-0.6, 0.55) * f
+        z = ts + timedelta(hours=sla_h * ratio)
+        rating = None
+        if rnd.random() < 0.4:
+            base = 5 if ratio < 0.4 else 4 if ratio < 0.8 else 3 if ratio < 1.1 else 2 if ratio < 1.6 else 1
+            rating = max(1, min(5, base + rnd.choice([-1, 0, 0, 0, 1])))
+        reopen = 1 if rnd.random() < 0.03 * f else 0
+        x, y = nb["x"] + (rnd.random() - .5) * 0.004, nb["y"] + (rnd.random() - .5) * 0.003
+        cid = "IHB-" + str(cur.execute("SELECT nextval('complaint_seq') AS n").fetchone()["n"])
+        rows.append((cid, owner, rnd.choice(CHANNELS), cat, rnd.choice(TEXTS[cat]), 2, nb["id"], x, y, ts + timedelta(hours=sla_h),
+                     ts, team, a, a, z, rnd.choice(NOTES), rating, z + timedelta(hours=2) if rating else None, reopen))
+    cur.executemany("""INSERT INTO complaint (id, tenant_id, channel, category, description, priority, neighborhood_id, geom, sla_due,
+                       is_mock, created_at, status, team_id, assigned_at, started_at, resolved_at, resolution_note, citizen_rating,
+                       rated_at, reopen_count, verify_status)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s,%s),4326), %s, true, %s, 'resolved', %s,%s,%s,%s,%s,%s,%s,%s,
+                       'confirmed')""", rows)
+    return len(rows)
+
+
 def step(conn, backfill: bool = False):
     cur = conn.cursor(row_factory=dict_row)
     now = datetime.now(timezone.utc)
     if backfill:
-        if cur.execute("SELECT count(*) AS n FROM complaint WHERE is_mock").fetchone()["n"]:
+        n = history(cur)
+        if n:
+            conn.commit()
+            print(f"Mahalle puanı için {n} geçmiş TEMSİLİ kayıt üretildi (60 gün).", flush=True)
+        if cur.execute("SELECT count(*) AS n FROM complaint WHERE is_mock AND created_at > now() - interval '7 days'").fetchone()["n"]:
             return
         for _ in range(90):
             _new(cur, now - timedelta(hours=random.uniform(0.2, 48)), "resolved" if random.random() < 0.75 else None)
@@ -98,6 +149,10 @@ def step(conn, backfill: bool = False):
         elif k["started_at"] < now - timedelta(minutes=random.uniform(8, 40)):
             cur.execute("UPDATE complaint SET status='resolved', resolved_at=now(), resolution_note=%s WHERE id=%s",
                         (random.choice(NOTES), k["id"]))
+            if random.random() < 0.4:  # vatandaşın bir kısmı sonucu puanlar (TEMSİLİ)
+                cur.execute("""UPDATE complaint SET citizen_rating = CASE WHEN resolved_at - created_at < (sla_due - created_at) / 2 THEN 5
+                               WHEN resolved_at <= sla_due THEN 4 ELSE 2 END, rated_at = now() WHERE id=%s AND citizen_id IS NULL""",
+                            (k["id"],))
             cur.execute("UPDATE field_team SET status='available', updated_at=now() WHERE id=%s", (k["team_id"],))
             cur.execute("INSERT INTO complaint_event (complaint_id, actor, status) VALUES (%s,'ekip','resolved')", (k["id"],))
     conn.commit()

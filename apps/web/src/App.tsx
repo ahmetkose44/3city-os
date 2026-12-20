@@ -20,9 +20,11 @@ import Ops from './panels/Ops'
 import Decision from './panels/Decision'
 import Mgmt from './panels/Mgmt'
 import Grid from './panels/Grid'
+import Performance from './panels/Performance'
+import CitizenApp from './panels/CitizenApp'
 
 const VIEWS = [
-  ['command', 'Komuta', '◎'], ['grid', 'Grid yönetimi', '▦'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'], ['tenders', 'İhale takibi', '📑'],
+  ['command', 'Komuta', '◎'], ['grid', 'Grid yönetimi', '▦'], ['performance', 'Mahalle karnesi', '🏅'], ['citizen', 'Vatandaş uygulaması', '📲'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'], ['tenders', 'İhale takibi', '📑'],
   ['water', 'Su', '💧'], ['mobility', 'Hava ve trafik', '🚦'], ['transit', 'Ulaşım', '🚌'], ['infra', 'Altyapı', '⚡'], ['ops', 'Kent işletmesi', '🏗'],
   ['emergency', 'Deprem ve acil', '🚒'], ['complaints', 'İhbar ve şikâyet', '☎'], ['field', 'Saha ekipleri', '📱'],
   ['social', 'Nüfus ve sosyal', '👥'], ['media', 'Medya takibi', '📰'],
@@ -31,7 +33,7 @@ const VIEWS = [
 type View = (typeof VIEWS)[number][0]
 const TENANTS: [string, string, string | null][] = [['malatya-bb', 'Malatya Büyükşehir', null], ['battalgazi', 'Battalgazi', 'bg'], ['yesilyurt', 'Yeşilyurt', 'ys']]
 const ROLES: [string, string][] = [['kom', 'KOM operatörü'], ['amir', 'Vardiya amiri'], ['baskan', 'Belediye Başkanı'], ['itfaiye', 'İtfaiye amiri'], ['su', 'Su idaresi'], ['cevre', 'Çevre birimi'], ['sosyal', 'Sosyal hizmetler uzmanı']]
-const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğunluğu'], ['risk', 'Riskli yapı payı'], ['quake', 'Deprem hasarı (senaryo)'], ['social', 'Sosyal gösterge (Nüfus ve sosyal ekranından)']]
+const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğunluğu'], ['risk', 'Riskli yapı payı'], ['quake', 'Deprem hasarı (senaryo)'], ['social', 'Sosyal gösterge (Nüfus ve sosyal ekranından)'], ['score', 'Mahalle puanı (Mahalle karnesi ekranından)']]
 
 export default function App() {
   const acct = allowedForAccount()
@@ -95,6 +97,7 @@ export default function App() {
     if (view === 'infra') setLayers(l => ({ ...l, infra: true, works: true, poi: false, complaints: false }))
     if (view === 'ops') setLayers(l => ({ ...l, works: true, poi: false, complaints: false }))
     if (view === 'transit') setLayers(l => ({ ...l, transit: true, vehicles: true, poi: false, complaints: false }))
+    if (view === 'performance') setLayers(l => ({ ...l, poi: false, complaints: false, vehicles: false, traffic: false, teams: false }))
     if (view === 'grid') setLayers(l => ({ ...l, grid: true, poi: false, vehicles: false, traffic: false }))
     if (view !== 'mgmt' && view !== 'tenders') setZoning(null)
   }, [view])
@@ -161,7 +164,7 @@ export default function App() {
           <div className="seg">{([['height', 'Yükseklik'], ['risk', 'Risk'], ['use', 'Kullanım']] as [BuildingMode, string][]).map(([k, l]) => <button key={k} className={bMode === k ? 'on' : ''} onClick={() => setBMode(k)}>{l}</button>)}</div>
           <Legend mode={bMode} />
           <h4>Mahalle renklendirme</h4>
-          <select value={choro} onChange={e => setChoro(e.target.value as ChoroMode)}>{CHORO.map(([k, l]) => <option key={k} value={k} disabled={(k === 'quake' && !quake) || (k === 'social' && !nbValues)}>{l}</option>)}</select>
+          <select value={choro} onChange={e => setChoro(e.target.value as ChoroMode)}>{CHORO.map(([k, l]) => <option key={k} value={k} disabled={(k === 'quake' && !quake) || ((k === 'social' || k === 'score') && !nbValues)}>{l}</option>)}</select>
           {choro !== 'none' && <div className="ramp" data-mode={choro}><span>düşük</span><span>yüksek</span></div>}
         </div>
         <Detail sel={sel} onClose={() => setSel(null)} />
@@ -172,6 +175,8 @@ export default function App() {
         <h2>{VIEWS.find(v => v[0] === view)![1]} <small>{TENANTS.find(x => x[0] === t)![1]}</small></h2>
         {view === 'command' && <Command tenant={t} kpis={kpis.data} assets={assets} incidents={incidents.data} go={v => setView(v as View)} focus={setFocus} />}
         {view === 'grid' && <Grid tenant={t} cells={gridCells} officers={gridOfficers} focus={setFocus} />}
+        {view === 'performance' && <Performance tenant={t} neighborhoods={neighborhoods} focus={setFocus} onValues={v => { setNbValues(v); if (v) setChoro('score'); else setChoro(c => (c === 'score' ? 'none' : c)) }} />}
+        {view === 'citizen' && <CitizenApp tenant={t} notify={notify} />}
         {view === 'decision' && <Decision tenant={t} go={v => setView(v as View)} />}
         {(view === 'mgmt' || view === 'tenders') && <Mgmt initial={view === 'tenders' ? 'tenders' : 'assistant'} tenant={t} go={v => setView(v as View)} focus={setFocus} onZoning={setZoning} />}
         {view === 'transit' && <Transit tenant={t} fleet={fleet} lines={transit?.lines} focus={setFocus} />}

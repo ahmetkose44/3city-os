@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   // MapLibre 6 işçi dosyasını import.meta.url ile bulur; ön paketleme bunu bozar
   optimizeDeps: { exclude: ['maplibre-gl'] },
-  // İki sayfa: kent operasyon panosu ve saha ekibi telefon uygulaması
-  build: { rollupOptions: { input: { main: 'index.html', saha: 'saha.html' } } },
+  // Üç sayfa: kent operasyon panosu, saha ekibi telefonu, vatandaş uygulaması
+  build: { rollupOptions: { input: { main: 'index.html', saha: 'saha.html', vatandas: 'vatandas.html' } } },
   server: { port: 5173, proxy: { '/api': api, '/ngsi-ld': api } },
 })

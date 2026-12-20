@@ -209,3 +209,6 @@ ul.plain .dot { display: inline-block; width: 8px; height: 8px; border-radius: 5
 .loop li i { display: block; height: 8px; min-width: 2px; border-radius: 0 4px 4px 0; background: #338ced; }
 .loop li b { text-align: right; font-variant-numeric: tabular-nums; }
 .muted { color: var(--ink-2); }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+.bar { display: inline-block; width: 120px; height: 8px; background: var(--panel-2); border-radius: 0 4px 4px 0; vertical-align: middle; }
+.bar i { display: block; height: 100%; background: #338ced; border-radius: 0 4px 4px 0; }

@@ -144,3 +144,9 @@ Pekin'in kentsel grid yönetimi örneği: şehir gerçek bina verisinden 500 m'l
 grid görevlisi vardır. Görevli hücresini dolaşır, sorunu vatandaş aramadan görüp telefondan fotoğrafla bildirir; kayıt
 ilgili birime gider, birim "çözüldü" dediğinde aynı görevli yerinde teyit eder ya da yeniden açar. Ekran: Grid yönetimi,
 telefon: `/saha.html?team=GRD-BG-01`. Ayrıntı: [docs/grid-yonetimi.md](docs/grid-yonetimi.md).
+
+## Vatandaş uygulaması ve mahalle karnesi
+
+`/vatandas.html`: talep aç ve takip et, sonucu puanla, e-belediye başvurusu ve randevu, mahalle uyarıları, en yakın
+toplanma alanı. "Mahalle karnesi" ekranı her kaydın yanıt, çözüm ve memnuniyet sonucuyla mahalleleri ve birimleri
+sıralar (Pekin 12345 modeli). Ayrıntı: [docs/vatandas-ve-mahalle-karnesi.md](docs/vatandas-ve-mahalle-karnesi.md).

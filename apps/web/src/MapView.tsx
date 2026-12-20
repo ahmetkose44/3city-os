@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Any, FC } from './api'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
-export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social'
+export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social' | 'score'
 export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean; grid: boolean }
 
 export type Overlays = {
@@ -95,6 +95,8 @@ function choroPaint(mode: ChoroMode): Any {
   if (mode === 'risk') return ['interpolate', ['linear'], ['coalesce', ['get', 'risky_share'], 0], 0.3, '#4a1d0a', 0.5, '#a3430f', 0.65, '#e76624', 0.8, '#ffc49e']
   // Senaryodaki en yüksek ağır hasar oranına göre normalize edilmiş (0-1)
   if (mode === 'social') return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'sv'], 0], 0, '#1b1530', 0.25, '#3b2a6e', 0.5, '#6a4ce2', 0.75, '#9887ef', 1, '#d9d1ff']
+  // Mahalle puanı: düşük kırmızı, orta sarı, yüksek yeşil
+  if (mode === 'score') return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'sv'], 0], 0, '#ec4647', 0.5, '#f2a600', 1, '#2e9e3e']
   if (mode === 'quake') return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'heavy'], 0], 0, '#2a1416', 0.25, '#6b1d1f', 0.5, '#b3282a', 0.75, '#eb6263', 1, '#ffc2c2']
   return '#000'
 }
