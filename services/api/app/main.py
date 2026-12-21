@@ -8,8 +8,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config
+from .redact import install_log_redaction
 from .routers import (actions, alerts, audit_log, citizen, city, complaints, decision, emergency, ext, field, geo, intake, live, media, meta,
                       grid, mgmt, mobility, ngsi, performance, sensors, social, stream, traffic, water)
+
+install_log_redaction()   # httpx adres günlükleri ve hata metinleri anahtar sızdırmasın
 
 app = FastAPI(title="3City OS API", version="0.1.0",
               description="Malatya Büyükşehir, Battalgazi ve Yeşilyurt için akıllı şehir platformu")

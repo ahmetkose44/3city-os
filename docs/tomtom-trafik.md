@@ -15,8 +15,13 @@ Anahtar yoksa hiçbir istek atılmaz; sistem temsili kamera akışı ve gün iç
    gelen yol sayısı ve güzergâh kontrolü burada izlenir. Aynı bilgi: `GET /api/v1/traffic/sources`.
 
 Varsayılan uçlar TomTom'un yeni **Orbis** ailesidir (`apiVersion=2`, anahtar `TomTom-Api-Key` başlığında).
-Anahtar bir Orbis ucuna yetkili değilse (401, 403 ya da 404) o iş kendiliğinden eski uca (Traffic v4/v5, Routing v1)
-geçer; ücretsiz anahtarlarda bu sık görülür. Hep eski uçları kullanmak için `TOMTOM_API_FAMILY=legacy`. Adres
+Orbis ucu isteği reddederse (400, 401, 403, 404) ya da olaylar boş dönerse o iş kendiliğinden eski uca (Traffic
+v4/v5, Routing v1) geçer; ücretsiz anahtarlarda bu sık görülür (ör. Orbis olay ucu `Attributes` başlığı ister). Eski uç
+da 401/403 verirse anahtarın o ürüne yetkisi yoktur: iş sessizce kapanır, Veri kaynakları kartında tek satırlık not
+görünür (ör. ücretsiz anahtarda güzergâh kontrolü).
+
+Güvenlik: eski uçlar anahtarı adreste taşır. Hata kayıtları, günlükler ve `/api/v1/traffic/sources` yanıtı anahtarı
+`key=***` olarak gizler; httpx'in her isteği adresle yazan günlükleri kapalıdır. Hep eski uçları kullanmak için `TOMTOM_API_FAMILY=legacy`. Adres
 `TOMTOM_BASE_URL` ile değiştirilebilir.
 
 ## Neler çekilir ve kota

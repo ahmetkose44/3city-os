@@ -168,3 +168,53 @@ def test_orbis_falls_back_to_legacy_on_403(monkeypatch):
     assert client.route((38.3, 38.35), (38.31, 38.36))["travelTimeInSeconds"] == 300
     assert client.route((38.3, 38.35), (38.31, 38.36))["travelTimeInSeconds"] == 300
     assert [c.split("/")[1] for c in calls] == ["maps", "routing", "routing"]   # Orbis bir kez denendi
+
+
+def test_redact_keys_everywhere(monkeypatch):
+    import logging
+    from app.redact import RedactFilter, redact
+    monkeypatch.setenv("TOMTOM_API_KEY", "AbCdEf123456SECRET")
+    monkeypatch.setenv("FIRMS_API_KEY", "firmsmapkey987")
+    err = ("Client error '403 Forbidden' for url 'https://api.tomtom.com/traffic/services/4/flowSegmentData/relative0/10/"
+           "json?key=AbCdEf123456SECRET&point=38.35,38.31&unit=kmph'")
+    out = redact(err)
+    assert "AbCdEf123456SECRET" not in out and "key=***" in out and "point=38.35" in out
+    assert "firmsmapkey987" not in redact("https://firms.modaps.eosdis.nasa.gov/api/area/csv/firmsmapkey987/VIIRS/1")
+    assert "zzz999" not in redact("GET /x?access_token=zzz999&b=1") and "b=1" in redact("GET /x?access_token=zzz999&b=1")
+    assert "tok123" not in redact("{'Authorization': 'Bearer tok123'}")
+    assert "AbCdEf123456SECRET" not in redact("headers: TomTom-Api-Key: AbCdEf123456SECRET")
+    assert redact(None) is None
+    rec = logging.LogRecord("httpx", logging.INFO, __file__, 1, 'HTTP Request: GET %s "200 OK"',
+                            ("https://api.tomtom.com/x?key=AbCdEf123456SECRET",), None)
+    RedactFilter().filter(rec)
+    assert "AbCdEf123456SECRET" not in rec.getMessage()
+
+
+def test_incidents_fall_back_on_400_and_routing_not_entitled(monkeypatch):
+    import httpx
+    import pytest
+    from app.traffic.tomtom import client
+
+    def resp(code, path, body=None):
+        if code >= 400:
+            raise httpx.HTTPStatusError("x", request=httpx.Request("GET", "http://x" + path), response=httpx.Response(code))
+        return httpx.Response(code, json=body or {})
+
+    def fake_get(path, params):
+        if "orbis/traffic/incidents" in path:
+            return resp(400, path)                    # Attributes başlığı ister
+        if "incidentDetails" in path:
+            return resp(200, path, {"incidents": [{"type": "Feature", "properties": {"id": "a"}}]})
+        if "calculateRoute" in path:
+            return resp(403, path)                    # güzergâh yetkisi yok (Orbis ve v1)
+        raise AssertionError(path)
+    monkeypatch.setattr(client, "_get", fake_get)
+    monkeypatch.setattr(client.config, "TOMTOM_API_FAMILY", "orbis")
+    client._legacy_only.clear()
+    client._not_entitled.clear()
+    assert len(client.incidents((38.0, 38.2, 38.6, 38.5))) == 1
+    assert "incidents" in client._legacy_only
+    with pytest.raises(client.NotEntitled):
+        client.route((38.3, 38.35), (38.31, 38.36))
+    with pytest.raises(client.NotEntitled):          # ikinci kez istek bile atılmaz
+        client.route((38.3, 38.35), (38.31, 38.36))

@@ -14,6 +14,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from ... import config
+from ...redact import install_log_redaction, redact
 from .. import graph as G
 from . import client, conflate, datex, flowpb, mvt
 from .fuse import poll_interval_s, rel_from_tile
@@ -47,6 +48,8 @@ def poll_tiles(conn) -> int:
     for z, x, y in tiles:
         try:
             feats = mvt.decode(client.flow_tile(z, x, y), z, x, y, "Traffic flow")
+        except client.NotEntitled:
+            raise
         except Exception as e:  # noqa: BLE001
             client.note_error(conn, "flow_tile", str(e))
             continue
@@ -86,6 +89,8 @@ def poll_incidents(conn) -> int:
         return 0
     try:
         incs = client.incidents(INC_BBOX)
+    except client.NotEntitled:
+        raise
     except Exception as e:  # noqa: BLE001
         client.note_error(conn, "incidents", str(e))
         return 0
@@ -138,6 +143,8 @@ def poll_segment(conn) -> int:
         return 0
     try:
         d = client.flow_segment(pick["lat"], pick["lon"])
+    except client.NotEntitled:
+        raise
     except Exception as e:  # noqa: BLE001
         client.note_error(conn, "flow_segment", str(e))
         return 0
@@ -168,6 +175,8 @@ def check_routes(conn) -> int:
     for a, b in pairs:
         try:
             s = client.route((a["lon"], a["lat"]), (b["lon"], b["lat"]))
+        except client.NotEntitled:
+            raise
         except Exception as e:  # noqa: BLE001
             client.note_error(conn, "routing", str(e))
             continue
@@ -224,8 +233,10 @@ def ingest_datex(conn, data: bytes) -> int:
 
 
 # ---------------- döngü ----------------
+PRODUCT_OF = {"tiles": "flow_tile", "incidents": "incidents", "segment": "flow_segment", "routes": "routing"}
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s tomtom %(message)s")
+    install_log_redaction()
     if not client.enabled() and not (config.TOMTOM_FEED_URL or config.TOMTOM_DATEX_URL):
         log.info("TOMTOM_API_KEY yok: TomTom kapalı, temsili kamera akışı kullanılıyor. Anahtar eklenince yeniden başlatın.")
         while True:
@@ -247,20 +258,33 @@ def main():
         jobs.append(("feed", lambda c: ingest_flow_group(c, client.fetch_url(config.TOMTOM_FEED_URL))))
     if config.TOMTOM_DATEX_URL:
         jobs.append(("feed_datex", lambda c: ingest_datex(c, client.fetch_url(config.TOMTOM_DATEX_URL))))
+    scrubbed = False
     while True:
         try:
             with psycopg.connect(config.ADMIN_DATABASE_URL, row_factory=dict_row, autocommit=True) as conn:
+                if not scrubbed:     # önceki sürümlerin kaydettiği hata metinlerinden anahtarı temizle
+                    for r in conn.execute("SELECT provider, product, month, last_error FROM api_quota "
+                                          "WHERE last_error IS NOT NULL").fetchall():
+                        conn.execute("UPDATE api_quota SET last_error=%s WHERE provider=%s AND product=%s AND month=%s",
+                                     (redact(r["last_error"]), r["provider"], r["product"], r["month"]))
+                    scrubbed = True
                 while True:
                     t = time.time()
-                    for name, fn in jobs:
+                    for name, fn in list(jobs):
                         gap = every.get(name, every["feed"]) * (2 if _night() and name != "feed" else 1)
                         if gap and t - last.get(name, 0) >= gap:
                             last[name] = t
                             try:
                                 n = fn(conn)
                                 log.info("%s: %s kayıt", name, n)
+                            except client.NotEntitled as e:
+                                # anahtarın bu ürüne yetkisi yok: bir kez not düşülür, iş sessizce kapanır
+                                jobs = [j for j in jobs if j[0] != name]
+                                log.info("%s kapatıldı: anahtarın bu TomTom ürününe yetkisi yok", name)
+                                client.note_error(conn, PRODUCT_OF.get(name, str(e)),
+                                                  "Anahtarın bu ürüne yetkisi yok; iş kapatıldı (hata değil)")
                             except Exception as e:  # noqa: BLE001
-                                log.warning("%s başarısız: %s", name, e)
+                                log.warning("%s başarısız: %s", name, redact(e))
                     conn.execute("DELETE FROM traffic_speed_obs WHERE ts < now() - make_interval(hours => %s)",
                                  (config.TOMTOM_KEEP_HOURS,))
                     time.sleep(15)

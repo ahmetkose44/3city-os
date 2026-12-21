@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .. import auth, config
+from ..redact import redact
 from ..traffic import engine
 from .actions import ActionIn, propose
 from .common import Ident, Identity, tenant_tx
@@ -48,6 +49,7 @@ def sources(me: Identity = Ident):
         incs = c.execute("SELECT count(*) AS n FROM traffic_incident_ext").fetchone()["n"]
     for q in quota:
         q["used_pct"] = round(100 * q["used"] / q["budget"], 1) if q["budget"] else None
+        q["last_error"] = redact(q["last_error"])         # eski kayıtlarda adresle birlikte anahtar olabilir
     return {"camera": cams | {"note": "temsili kamera akışı" if cams["all_mock"] else "gerçek kamera"},
             "tomtom": {"enabled": bool(config.TOMTOM_API_KEY), "family": config.TOMTOM_API_FAMILY,
                        "enterprise_feed": bool(config.TOMTOM_FEED_URL or config.TOMTOM_DATEX_URL),

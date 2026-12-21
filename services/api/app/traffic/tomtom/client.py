@@ -16,6 +16,7 @@ from datetime import date
 import httpx
 
 from ... import config
+from ...redact import redact
 
 INCIDENT_FIELDS = ("{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,"
                    "events{description,code},startTime,endTime,from,to,length,delay,roadNumbers}}}")
@@ -31,23 +32,48 @@ def _client() -> httpx.Client:
     return httpx.Client(base_url=config.TOMTOM_BASE_URL, headers=h, timeout=20)
 
 
-_legacy_only: set[str] = set()   # Orbis ucu bu anahtara kapalıysa (401/403/404) o iş için eski uca geçilir
+_legacy_only: set[str] = set()   # Orbis ucu bu anahtarla çalışmıyorsa o iş için eski uca geçilir
+_not_entitled: set[str] = set()  # eski uç da 401/403 verdi: anahtarın bu ürüne yetkisi yok, iş kapatılır
+
+
+class NotEntitled(Exception):
+    """Anahtarın bu TomTom ürününe yetkisi yok (Orbis ve eski uç 401/403)."""
 
 
 def _orbis(product: str) -> bool:
     return config.TOMTOM_API_FAMILY == "orbis" and product not in _legacy_only
 
 
-def _call(product: str, orbis_fn, legacy_fn):
-    """Önce Orbis; anahtar o ürüne yetkili değilse bir kez eski uca düşer ve bunu hatırlar."""
+def _call(product: str, orbis_fn, legacy_fn, empty=None):
+    """Önce Orbis; istek reddedilirse (400/401/403/404) ya da `empty(yanıt)` doğruysa eski uç denenir.
+    Eski uç çalışırsa bu iş için hep eski uç kullanılır. İkisi de 401/403 verirse NotEntitled."""
+    if product in _not_entitled:
+        raise NotEntitled(product)
     if _orbis(product):
         try:
-            return orbis_fn()
+            r = orbis_fn()
+            if empty is None or not empty(r):
+                return r
         except httpx.HTTPStatusError as e:
-            if e.response.status_code not in (401, 403, 404):
+            if e.response.status_code not in (400, 401, 403, 404):
                 raise
+        try:
+            r = legacy_fn()
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403):
+                _not_entitled.add(product)
+                raise NotEntitled(product) from None
+            raise
+        if empty is None or not empty(r):
             _legacy_only.add(product)
-    return legacy_fn()
+        return r
+    try:
+        return legacy_fn()
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code in (401, 403):
+            _not_entitled.add(product)
+            raise NotEntitled(product) from None
+        raise
 
 
 # ---------------- kota ----------------
@@ -64,7 +90,7 @@ def take(conn, product: str, n: int = 1) -> bool:
 
 def note_error(conn, product: str, msg: str):
     conn.execute("UPDATE api_quota SET last_error = %s, last_error_at = now() WHERE provider='tomtom' AND product=%s "
-                 "AND month = date_trunc('month', now())::date", (msg[:300], product))
+                 "AND month = date_trunc('month', now())::date", (redact(msg)[:300], product))
 
 
 # ---------------- uçlar ----------------
@@ -89,7 +115,8 @@ def incidents(bbox: tuple[float, float, float, float]) -> list[dict]:
               lambda: _get("/maps/orbis/traffic/incidents/details", {"apiVersion": 2, "bbox": b, "timeValidity": "present"}),
               lambda: _get("/traffic/services/5/incidentDetails",
                            {"key": config.TOMTOM_API_KEY, "bbox": b, "fields": INCIDENT_FIELDS,
-                            "language": config.TOMTOM_LANG, "timeValidityFilter": "present"}))
+                            "language": config.TOMTOM_LANG, "timeValidityFilter": "present"}),
+              empty=lambda r: not (r.json().get("incidents") or []))
     return r.json().get("incidents") or []
 
 
