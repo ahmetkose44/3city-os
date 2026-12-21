@@ -2,7 +2,7 @@
 
 Kurallar (docs/nasa-gece-isigi.md):
 - geçerli piksel oranı < %60 ise "bulutlu" (karar verilmez)
-- en az 5 iyi gece yoksa ya da ortanca ışık < 5 nW ise "veri_az" (karanlık kırsal hücrelerde oran gürültülü)
+- en az 5 iyi gece yoksa "veri_az"; ortanca ışık < 5 nW ise "karanlik" (kırsal hücrelerde oran gürültülü)
 - oran < 0,5 ise "olasi_kesinti", < 0,75 ise "dusus", yoksa "normal"
 """
 from __future__ import annotations
@@ -50,8 +50,11 @@ def assess(history: list[dict], night: str | None = None) -> dict:
     if not good(cur):
         out["status"] = "karli" if (cur.get("snow_frac") or 0) > MAX_SNOW and cur["valid_frac"] >= MIN_VALID else "bulutlu"
         return out
-    if base is None or len(base_vals) < MIN_BASE_NIGHTS or base < MIN_BASE_RAD:
+    if base is None or len(base_vals) < MIN_BASE_NIGHTS:
         out["status"] = "veri_az"
+        return out
+    if base < MIN_BASE_RAD:             # kırsal ya da seyrek yerleşim: oran gürültülü
+        out["status"] = "karanlik"
         return out
     ratio = cur["radiance"] / base
     out["ratio"] = round(ratio, 3)
@@ -60,4 +63,4 @@ def assess(history: list[dict], night: str | None = None) -> dict:
 
 
 LABELS = {"olasi_kesinti": "Olası kesinti", "dusus": "Işıkta düşüş", "normal": "Normal", "bulutlu": "Bulutlu, karar yok",
-          "karli": "Karlı, karar yok", "veri_az": "Karşılaştırma için veri az", "veri_yok": "Veri yok"}
+          "karli": "Karlı, karar yok", "veri_az": "Karşılaştırma için gece az", "karanlik": "Işık çok az, karar yok", "veri_yok": "Veri yok"}

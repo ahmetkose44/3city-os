@@ -42,7 +42,7 @@ export const NETWORKS: [string, string, string, string[] | null, number][] = [
 export const AIR_COLORS = { iyi: '#2e9e3e', orta: '#c9b800', hassas: '#f2a600', sagliksiz: '#ec4647', cok: '#8b1e8f' }
 export const GRID_COLORS = { ok: '#2e9e3e', watch: '#f2a600', alert: '#ec4647' }
 // Gece ışığı: kesinti kırmızı, düşüş turuncu, normal soluk mavi; bulutlu/veri az gri tarama
-export const NTL_COLORS: Record<string, string> = { olasi_kesinti: '#ec4647', dusus: '#f28c28', normal: '#338ced', bulutlu: '#6b6b6b', karli: '#9aa4ad', veri_az: '#4a4a4a', veri_yok: '#3a3a3a' }
+export const NTL_COLORS: Record<string, string> = { olasi_kesinti: '#ec4647', dusus: '#f28c28', normal: '#338ced', bulutlu: '#6b6b6b', karli: '#9aa4ad', veri_az: '#4a4a4a', karanlik: '#2c2c34', veri_yok: '#3a3a3a' }
 export const EXT_COLORS = { aircraft: '#e6f0ff', fire: '#ff6a2b', usgs: '#fbb315', eonet: '#8a6fe0' }
 
 // Gece-gündüz sınırı: Güneş'in deklinasyonu ve Güneş'in tam tepede olduğu boylamdan gece bölgesi çokgeni

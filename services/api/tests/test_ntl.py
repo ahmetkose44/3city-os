@@ -81,7 +81,7 @@ def test_assess_needs_clear_sky_and_history():
     h.append({**_hist([5])[0], "night": "2026-11-11", "valid_frac": 0.3})
     assert A.assess(h)["status"] == "bulutlu"
     assert A.assess(_hist([30, 30, 5]))["status"] == "veri_az"           # 5 iyi gece yok
-    assert A.assess(_hist([2] * 10 + [0.5]))["status"] == "veri_az"      # karanlık kırsal hücre
+    assert A.assess(_hist([2] * 10 + [0.5]))["status"] == "karanlik"     # karanlık kırsal hücre
 
 
 def test_best_satellite_per_night():

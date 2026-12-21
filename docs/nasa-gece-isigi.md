@@ -37,7 +37,7 @@ Bir sunucu reddederse işçi o turda yalnız o sunucuyu atlar, diğer kaynaklarl
    Pikselden küçük mahalleler en yakın pikseli kullanır.
 5. Karar (app/ntl/analyze.py): o gecenin ışığı, aynı hücrenin son 30 açık gecesinin ortancasıyla kıyaslanır.
    - Açık gök < %60: **bulutlu**, karar yok. Kar > %30: **karlı**, karar yok.
-   - 5'ten az açık gece ya da ortanca < 5 nW: **veri az** (karanlık kırsal mahallelerde oran gürültülüdür).
+   - 5'ten az açık gece: **gece az**. Ortanca < 5 nW: **ışık çok az, karar yok** (kırsal mahallelerde oran gürültülüdür).
    - Oran < 0,5: **olası kesinti**. Oran < 0,75: **ışıkta düşüş**. Yoksa **normal**.
    - Aynı gece birden çok uydu varsa açık gök oranı en yüksek olan seçilir.
 

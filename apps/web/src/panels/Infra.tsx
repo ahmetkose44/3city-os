@@ -52,7 +52,7 @@ export default function Infra({ tenant, nets, setNets, infra, focus }: {
 // NASA Black Marble: her gece ≈ 01:30'da uydunun ölçtüğü ışık, aynı mahallenin son 30 açık gecesiyle kıyaslanır.
 function NightLights({ d, focus }: { d: Any; focus: (c: [number, number]) => void }) {
   const c = d?.counts ?? {}
-  const order = ['olasi_kesinti', 'dusus', 'normal', 'bulutlu', 'karli', 'veri_az']
+  const order = ['olasi_kesinti', 'dusus', 'normal', 'bulutlu', 'karli', 'karanlik', 'veri_az']
   const total = order.reduce((a, k) => a + (c[k] ?? 0), 0)
   const note = 'Uydu her gece yaklaşık 01:30\'da ışığı ölçer (NASA Black Marble, 500 m). Bir mahallenin ışığı son 30 açık gecesinin ortancasının yarısının altına düşerse "olası kesinti", dörtte üçünün altına düşerse "düşüş" denir. Bulutlu gecelerde karar verilmez. Kesinti teyidi için Fırat EDAŞ arıza kaydına bakılmalıdır.'
   return (

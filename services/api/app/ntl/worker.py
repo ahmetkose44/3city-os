@@ -162,6 +162,11 @@ def main():
         while True:
             time.sleep(3600)
     log.info("ürünler: %s, aralık %s sn", ",".join(config.NTL_PRODUCTS), config.NTL_INTERVAL_S)
+    try:   # yeniden başlatma (sürüm güncellemesi, yeni jeton, lisans onayı) sonrası hatalı dosyalar hemen yeniden denenir
+        with psycopg.connect(config.ADMIN_DATABASE_URL, autocommit=True) as conn:
+            conn.execute("DELETE FROM ntl_granule WHERE status <> 'ok'")
+    except Exception as e:  # noqa: BLE001
+        log.warning("hata kayıtları temizlenemedi: %s", redact(e))
     while True:
         try:
             with psycopg.connect(config.ADMIN_DATABASE_URL, row_factory=dict_row, autocommit=True) as conn:
