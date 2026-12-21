@@ -218,3 +218,31 @@ def test_incidents_fall_back_on_400_and_routing_not_entitled(monkeypatch):
         client.route((38.3, 38.35), (38.31, 38.36))
     with pytest.raises(client.NotEntitled):          # ikinci kez istek bile atılmaz
         client.route((38.3, 38.35), (38.31, 38.36))
+
+
+def test_success_clears_old_error(monkeypatch):
+    """Yedek uç çalışınca eski hata satırı silinir; hata olursa yazılır."""
+    from app.traffic.tomtom import client, worker
+
+    class R:
+        def fetchall(self): return []
+        def fetchone(self): return None
+
+    class Conn:
+        def __init__(self): self.sql = []
+        def execute(self, q, p=None):
+            self.sql.append(q)
+            return R()
+
+    calls = []
+    monkeypatch.setattr(client, "take", lambda conn, product, n=1: True)
+    monkeypatch.setattr(client, "note_ok", lambda conn, product: calls.append(("ok", product)))
+    monkeypatch.setattr(client, "note_error", lambda conn, product, msg: calls.append(("err", product)))
+
+    def boom(bbox):
+        raise RuntimeError("400")
+    monkeypatch.setattr(client, "incidents", boom)
+    worker.poll_incidents(Conn())
+    monkeypatch.setattr(client, "incidents", lambda bbox: [])
+    worker.poll_incidents(Conn())
+    assert calls == [("err", "incidents"), ("ok", "incidents")]

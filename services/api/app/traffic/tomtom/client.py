@@ -93,6 +93,12 @@ def note_error(conn, product: str, msg: str):
                  "AND month = date_trunc('month', now())::date", (redact(msg)[:300], product))
 
 
+def note_ok(conn, product: str):
+    """Başarılı çağrıdan sonra eski hatayı siler (ör. Orbis 400 sonrası v5 yedeği çalıştıysa kart hata göstermesin)."""
+    conn.execute("UPDATE api_quota SET last_error = NULL, last_error_at = NULL WHERE provider='tomtom' AND product=%s "
+                 "AND last_error IS NOT NULL", (product,))
+
+
 # ---------------- uçlar ----------------
 def _get(path: str, params: dict) -> httpx.Response:
     with _client() as c:

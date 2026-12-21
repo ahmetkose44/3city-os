@@ -45,6 +45,7 @@ def poll_tiles(conn) -> int:
         return 0
     now, rows, best = datetime.now(timezone.utc), [], {}
     idx = None
+    errs = 0
     for z, x, y in tiles:
         try:
             feats = mvt.decode(client.flow_tile(z, x, y), z, x, y, "Traffic flow")
@@ -52,6 +53,7 @@ def poll_tiles(conn) -> int:
             raise
         except Exception as e:  # noqa: BLE001
             client.note_error(conn, "flow_tile", str(e))
+            errs += 1
             continue
         for f in feats:
             rel, closure = rel_from_tile(f["props"])
@@ -77,6 +79,8 @@ def poll_tiles(conn) -> int:
     for rid, (rel, closure, score, spd, how) in best.items():
         rows.append((now, rid, "tomtom_tile", 0, spd, None, rel, None, round(0.8 * score, 3), closure, how))
     _insert(conn, rows)
+    if not errs:
+        client.note_ok(conn, "flow_tile")
     return len(rows)
 
 
@@ -94,6 +98,7 @@ def poll_incidents(conn) -> int:
     except Exception as e:  # noqa: BLE001
         client.note_error(conn, "incidents", str(e))
         return 0
+    client.note_ok(conn, "incidents")
     seen = []
     for f in incs:
         p = client.incident_props(f)
@@ -148,6 +153,7 @@ def poll_segment(conn) -> int:
     except Exception as e:  # noqa: BLE001
         client.note_error(conn, "flow_segment", str(e))
         return 0
+    client.note_ok(conn, "flow_segment")
     if not d:
         return 0
     line = [(c["longitude"], c["latitude"]) for c in (d.get("coordinates") or {}).get("coordinate", [])]
@@ -171,7 +177,7 @@ def check_routes(conn) -> int:
         return 0
     from .. import engine                         # döngüsel içe aktarmayı önlemek için burada
     g, _, _, _ = engine.build_state(conn)
-    n = 0
+    n, errs = 0, 0
     for a, b in pairs:
         try:
             s = client.route((a["lon"], a["lat"]), (b["lon"], b["lat"]))
@@ -179,6 +185,7 @@ def check_routes(conn) -> int:
             raise
         except Exception as e:  # noqa: BLE001
             client.note_error(conn, "routing", str(e))
+            errs += 1
             continue
         if not s:
             continue
@@ -188,6 +195,8 @@ def check_routes(conn) -> int:
                                                  s.get("trafficDelayInSeconds"),
                                                  model_s if model_s != float("inf") else None, s.get("lengthInMeters")))
         n += 1
+    if not errs:
+        client.note_ok(conn, "routing")
     return n
 
 
