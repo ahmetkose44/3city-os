@@ -149,3 +149,22 @@ def test_edge_time_uses_observed_speed():
     assert abs(e.time() - 500 / (15 / 3.6)) < 1e-6          # ölçülen süre esas
     assert e.time() > model_t
     assert e.time(300) > e.time()                           # eklenen akış süreyi yine artırır
+
+
+def test_orbis_falls_back_to_legacy_on_403(monkeypatch):
+    import httpx
+    from app.traffic.tomtom import client
+    calls = []
+
+    def fake_get(path, params):
+        calls.append(path)
+        if path.startswith("/maps/orbis"):
+            raise httpx.HTTPStatusError("yasak", request=httpx.Request("GET", "http://x" + path),
+                                        response=httpx.Response(403))
+        return httpx.Response(200, json={"routes": [{"summary": {"travelTimeInSeconds": 300}}]})
+    monkeypatch.setattr(client, "_get", fake_get)
+    monkeypatch.setattr(client.config, "TOMTOM_API_FAMILY", "orbis")
+    client._legacy_only.clear()
+    assert client.route((38.3, 38.35), (38.31, 38.36))["travelTimeInSeconds"] == 300
+    assert client.route((38.3, 38.35), (38.31, 38.36))["travelTimeInSeconds"] == 300
+    assert [c.split("/")[1] for c in calls] == ["maps", "routing", "routing"]   # Orbis bir kez denendi

@@ -15,7 +15,9 @@ Anahtar yoksa hiçbir istek atılmaz; sistem temsili kamera akışı ve gün iç
    gelen yol sayısı ve güzergâh kontrolü burada izlenir. Aynı bilgi: `GET /api/v1/traffic/sources`.
 
 Varsayılan uçlar TomTom'un yeni **Orbis** ailesidir (`apiVersion=2`, anahtar `TomTom-Api-Key` başlığında).
-Hesabınız eski uçları kullanıyorsa `TOMTOM_API_FAMILY=legacy`. Adres `TOMTOM_BASE_URL` ile değiştirilebilir.
+Anahtar bir Orbis ucuna yetkili değilse (401, 403 ya da 404) o iş kendiliğinden eski uca (Traffic v4/v5, Routing v1)
+geçer; ücretsiz anahtarlarda bu sık görülür. Hep eski uçları kullanmak için `TOMTOM_API_FAMILY=legacy`. Adres
+`TOMTOM_BASE_URL` ile değiştirilebilir.
 
 ## Neler çekilir ve kota
 

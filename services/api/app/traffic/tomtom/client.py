@@ -31,8 +31,23 @@ def _client() -> httpx.Client:
     return httpx.Client(base_url=config.TOMTOM_BASE_URL, headers=h, timeout=20)
 
 
-def _orbis() -> bool:
-    return config.TOMTOM_API_FAMILY == "orbis"
+_legacy_only: set[str] = set()   # Orbis ucu bu anahtara kapalıysa (401/403/404) o iş için eski uca geçilir
+
+
+def _orbis(product: str) -> bool:
+    return config.TOMTOM_API_FAMILY == "orbis" and product not in _legacy_only
+
+
+def _call(product: str, orbis_fn, legacy_fn):
+    """Önce Orbis; anahtar o ürüne yetkili değilse bir kez eski uca düşer ve bunu hatırlar."""
+    if _orbis(product):
+        try:
+            return orbis_fn()
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code not in (401, 403, 404):
+                raise
+            _legacy_only.add(product)
+    return legacy_fn()
 
 
 # ---------------- kota ----------------
@@ -53,54 +68,47 @@ def note_error(conn, product: str, msg: str):
 
 
 # ---------------- uçlar ----------------
-def flow_tile(z: int, x: int, y: int) -> bytes:
+def _get(path: str, params: dict) -> httpx.Response:
     with _client() as c:
-        if _orbis():
-            params = {"apiVersion": 2}
-            if config.TOMTOM_FLOW_ATTRIBUTES:
-                params["attributes"] = config.TOMTOM_FLOW_ATTRIBUTES
-            r = c.get(f"/maps/orbis/traffic/flow/vector/tile/{z}/{x}/{y}", params=params)
-        else:
-            r = c.get(f"/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf",
-                      params={"key": config.TOMTOM_API_KEY, "tags": "[road_category,road_closure]"})
+        r = c.get(path, params=params)
         r.raise_for_status()
-        return r.content
+        return r
+
+
+def flow_tile(z: int, x: int, y: int) -> bytes:
+    params = {"apiVersion": 2} | ({"attributes": config.TOMTOM_FLOW_ATTRIBUTES} if config.TOMTOM_FLOW_ATTRIBUTES else {})
+    return _call("flow_tile",
+                 lambda: _get(f"/maps/orbis/traffic/flow/vector/tile/{z}/{x}/{y}", params).content,
+                 lambda: _get(f"/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf",
+                              {"key": config.TOMTOM_API_KEY, "tags": "[road_category,road_closure]"}).content)
 
 
 def incidents(bbox: tuple[float, float, float, float]) -> list[dict]:
     b = ",".join(f"{v:.5f}" for v in bbox)
-    with _client() as c:
-        if _orbis():
-            r = c.get("/maps/orbis/traffic/incidents/details", params={"apiVersion": 2, "bbox": b, "timeValidity": "present"})
-        else:
-            r = c.get("/traffic/services/5/incidentDetails",
-                      params={"key": config.TOMTOM_API_KEY, "bbox": b, "fields": INCIDENT_FIELDS,
-                              "language": config.TOMTOM_LANG, "timeValidityFilter": "present"})
-        r.raise_for_status()
-        return r.json().get("incidents") or []
+    r = _call("incidents",
+              lambda: _get("/maps/orbis/traffic/incidents/details", {"apiVersion": 2, "bbox": b, "timeValidity": "present"}),
+              lambda: _get("/traffic/services/5/incidentDetails",
+                           {"key": config.TOMTOM_API_KEY, "bbox": b, "fields": INCIDENT_FIELDS,
+                            "language": config.TOMTOM_LANG, "timeValidityFilter": "present"}))
+    return r.json().get("incidents") or []
 
 
 def flow_segment(lat: float, lon: float) -> dict:
-    with _client() as c:
-        r = c.get("/traffic/services/4/flowSegmentData/relative0/10/json",
-                  params={"key": config.TOMTOM_API_KEY, "point": f"{lat:.6f},{lon:.6f}", "unit": "kmph"})
-        r.raise_for_status()
-        return r.json().get("flowSegmentData") or {}
+    r = _get("/traffic/services/4/flowSegmentData/relative0/10/json",
+             {"key": config.TOMTOM_API_KEY, "point": f"{lat:.6f},{lon:.6f}", "unit": "kmph"})
+    return r.json().get("flowSegmentData") or {}
 
 
 def route(a: tuple[float, float], b: tuple[float, float]) -> dict:
     """a, b: (boylam, enlem). Dönen: summary (travelTimeInSeconds, trafficDelayInSeconds, lengthInMeters)."""
     loc = f"{a[1]:.6f},{a[0]:.6f}:{b[1]:.6f},{b[0]:.6f}"
-    with _client() as c:
-        if _orbis():
-            r = c.get(f"/maps/orbis/routing/calculateRoute/{loc}/json",
-                      params={"apiVersion": 2, "traffic": "live", "routeType": "fast"})
-        else:
-            r = c.get(f"/routing/1/calculateRoute/{loc}/json",
-                      params={"key": config.TOMTOM_API_KEY, "traffic": "true", "routeType": "fastest"})
-        r.raise_for_status()
-        routes = r.json().get("routes") or []
-        return routes[0]["summary"] if routes else {}
+    r = _call("routing",
+              lambda: _get(f"/maps/orbis/routing/calculateRoute/{loc}/json",
+                           {"apiVersion": 2, "traffic": "live", "routeType": "fast"}),
+              lambda: _get(f"/routing/1/calculateRoute/{loc}/json",
+                           {"key": config.TOMTOM_API_KEY, "traffic": "true", "routeType": "fastest"}))
+    routes = r.json().get("routes") or []
+    return routes[0]["summary"] if routes else {}
 
 
 def fetch_url(url: str) -> bytes:
