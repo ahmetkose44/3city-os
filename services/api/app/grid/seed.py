@@ -17,9 +17,16 @@ LAST = "YKDŞÇAÖADKAKTEGB"
 
 
 def seed_grid(cur):
-    cur.execute("SELECT count(*) FROM grid_cell")
-    if cur.fetchone()[0]:
+    cur.execute("SELECT count(*), count(officer_id) FROM grid_cell")
+    cells, assigned = cur.fetchone()
+    if cells and assigned:
         return
+    if not cells:
+        _make_cells(cur)
+    _assign_officers(cur)
+
+
+def _make_cells(cur):
     cur.execute(f"""
       CREATE TEMP TABLE _b ON COMMIT DROP AS
         SELECT floor(ST_X(c)/{CELL_M})::int AS i, floor(ST_Y(c)/{CELL_M})::int AS j, neighborhood_id AS nb
@@ -40,7 +47,10 @@ def seed_grid(cur):
              h.tenant_id, h.id, cell.n, round(cell.p)::int, cell.g
       FROM cell CROSS JOIN LATERAL (
         SELECT id, tenant_id FROM neighborhood ORDER BY geom <-> ST_Centroid(cell.g) LIMIT 1) h""", (i0, j0))
-    # görevli grupları: ilçe içinde komşu hücreler
+
+
+def _assign_officers(cur):
+    """Görevli grupları: ilçe içinde komşu hücreler (--reset-mock sonrası da yeniden atanır)."""
     cur.execute("SELECT tenant_id, count(*) FROM grid_cell GROUP BY 1 ORDER BY 1")
     k = 0
     for tenant, n in cur.fetchall():
@@ -59,6 +69,6 @@ def seed_grid(cur):
 
 
 def reset_grid(cur):
-    cur.execute("DELETE FROM grid_patrol")
-    cur.execute("UPDATE complaint SET grid_cell_id = NULL WHERE grid_cell_id IS NOT NULL")
-    cur.execute("DELETE FROM grid_cell")
+    # hücreler kalır (gerçek şikâyet ve sensörler onlara bağlı); yalnız TEMSİLİ devriyeler ve görevli atamaları gider
+    cur.execute("DELETE FROM grid_patrol WHERE is_mock")
+    cur.execute("UPDATE grid_cell SET officer_id = NULL WHERE officer_id IN (SELECT id FROM field_team WHERE is_mock)")

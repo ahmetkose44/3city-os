@@ -1,7 +1,8 @@
 """Veritabanını ilk kez doldurur: gerçek coğrafi veri + TEMSİLİ (mock) varlıklar.
 
 Çalıştırma: python -m app.seed   (yönetici bağlantısıyla, RLS'i atlar)
-Tekrar çalıştırmak güvenlidir: veri varsa atlanır. Sıfırlamak için: python -m app.seed --reset-mock
+Her açılışta çalışır ve güvenlidir: veri varsa atlanır, hiçbir şey silinmez.
+TEMSİLİ veriyi sıfırlamak için (elle): python -m app.seed --reset-mock. Yalnız is_mock kayıtları ve onlara bağlı satırlar silinir.
 """
 import gzip
 import hashlib
@@ -442,20 +443,24 @@ def seed_city_ops(cur):
 
 
 def reset_mock(cur):
+    """Yalnız TEMSİLİ (is_mock) kayıtları ve onlara bağlı satırları siler; gerçek kayıtlara dokunmaz.
+    Yalnız elle çalışır: python -m app.seed --reset-mock (normal açılışta asla)."""
     sensor_seed.reset_sensors(cur)
     grid_seed.reset_grid(cur)
-    cur.execute("DELETE FROM complaint_photo")
-    cur.execute("DELETE FROM citizen_notice")
-    cur.execute("DELETE FROM complaint_event WHERE complaint_id IN (SELECT id FROM complaint WHERE is_mock)")
+    mock_c = "SELECT id FROM complaint WHERE is_mock"
+    cur.execute(f"DELETE FROM complaint_photo WHERE complaint_id IN ({mock_c})")
+    cur.execute(f"DELETE FROM citizen_notice WHERE complaint_id IN ({mock_c})")
+    cur.execute(f"DELETE FROM complaint_event WHERE complaint_id IN ({mock_c})")
     cur.execute("DELETE FROM complaint WHERE is_mock")
     cur.execute("DELETE FROM field_team WHERE is_mock")
     cur.execute("DELETE FROM media_post WHERE is_mock")
-    cur.execute("DELETE FROM alert_delivery")
+    cur.execute("DELETE FROM alert_delivery WHERE subscriber_id IN (SELECT id FROM subscriber WHERE is_mock)")
     cur.execute("DELETE FROM subscriber WHERE is_mock")
     cur.execute("DELETE FROM observation WHERE source = 'mock'")
     cur.execute("DELETE FROM incident WHERE is_mock")
+    cur.execute("DELETE FROM traffic_camera_obs WHERE is_mock")
+    cur.execute("DELETE FROM traffic_camera WHERE is_mock")
     cur.execute("DELETE FROM asset WHERE is_mock")
-    cur.execute("DELETE FROM control_setting")
 
 
 def connect_with_retry(url, attempts=30):

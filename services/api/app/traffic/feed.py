@@ -38,8 +38,11 @@ ORDER BY n.p <-> ST_SetSRID(ST_MakePoint(%(x)s, %(y)s), 4326), n.deg DESC LIMIT 
 
 def seed_cameras(cur):
     """Her TrafficFlowObserved kavşağına bir kamera: en yakın, en az 3 ana yol parçasının buluştuğu düğüm."""
-    cur.execute("DELETE FROM traffic_camera_obs WHERE is_mock")
-    cur.execute("DELETE FROM traffic_camera WHERE is_mock")
+    cur.execute("SELECT count(*) FROM traffic_camera")
+    row = cur.fetchone()
+    if (row["count"] if isinstance(row, dict) else row[0]) > 0:
+        print("Kameralar zaten yüklü, atlanıyor.")
+        return
     cur.execute("SELECT props->>'code' AS code, name, ST_X(geom) AS x, ST_Y(geom) AS y FROM asset "
                 "WHERE type='TrafficFlowObserved' ORDER BY id")
     used = []

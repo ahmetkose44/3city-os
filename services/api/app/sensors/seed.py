@@ -42,5 +42,8 @@ def seed_sensors(cur):
 
 
 def reset_sensors(cur):
-    for t in ("pole_event", "smart_pole", "air_hotspot", "air_reading", "air_sensor"):
-        cur.execute(f"DELETE FROM {t}")
+    cur.execute("DELETE FROM pole_event WHERE pole_id IN (SELECT id FROM smart_pole WHERE is_mock)")
+    cur.execute("DELETE FROM smart_pole WHERE is_mock")
+    cur.execute("DELETE FROM air_hotspot WHERE sensor_id IN (SELECT id FROM air_sensor WHERE is_mock)")
+    cur.execute("DELETE FROM air_reading WHERE sensor_id IN (SELECT id FROM air_sensor WHERE is_mock)")
+    cur.execute("DELETE FROM air_sensor WHERE is_mock")

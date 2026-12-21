@@ -129,7 +129,16 @@ def _approach_points(conn) -> list[dict]:
                ST_Y(ST_LineInterpolatePoint(r.geom, 0.5)) AS lat, o.occupancy
         FROM traffic_camera_obs o JOIN road r ON r.id = o.road_id
         WHERE o.ts > now() - interval '30 minutes'
-        ORDER BY o.road_id, o.ts DESC""").fetchall()
+        ORDER BY o.road_id, o.ts DESC""").fetchall() or _static_approach_points(conn)
+
+
+def _static_approach_points(conn) -> list[dict]:
+    """Yeniden başlatmadan hemen sonra kamera okuması yokken: kameralı kavşağa bağlanan yol parçaları."""
+    return conn.execute("""
+        SELECT DISTINCT ON (r.id) r.id AS road_id, ST_X(ST_LineInterpolatePoint(r.geom, 0.5)) AS lon,
+               ST_Y(ST_LineInterpolatePoint(r.geom, 0.5)) AS lat, NULL::float AS occupancy
+        FROM traffic_camera c JOIN road r ON ST_DWithin(r.geom::geography, c.geom::geography, 15)
+        ORDER BY r.id""").fetchall()
 
 
 _seg_turn = 0
