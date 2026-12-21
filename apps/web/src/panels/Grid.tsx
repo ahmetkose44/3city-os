@@ -137,8 +137,10 @@ function Mahalle({ s, cell, offs, q, setQ, pick, close, loopMax }: {
 
       {cell && (
         <Section title={`${cell.neighborhood ?? cell.id} Mahallesi`} right={<button className="btn ghost" onClick={close}>Kapat</button>}>
-          <p><Pill level={STATE[cell.state][0]}>{STATE[cell.state][1]}</Pill> Muhtar <b>{cell.muhtar ?? '—'}</b>
-            {cell.officer_phone && <> · <a href={`tel:${cell.officer_phone.replace(/\s/g, '')}`}>{cell.officer_phone}</a></>}</p>
+          {cell.person_hidden
+            ? <p><Pill level={STATE[cell.state][0]}>{STATE[cell.state][1]}</Pill> <Mock /> <small className="muted">İş sayıları temsili olduğu için muhtarın adı burada gösterilmiyor; iletişim için aşağıdaki muhtar rehberine bakın.</small></p>
+            : <p><Pill level={STATE[cell.state][0]}>{STATE[cell.state][1]}</Pill> Muhtar <b>{cell.muhtar ?? '—'}</b>
+              {cell.officer_phone && <> · <a href={`tel:${cell.officer_phone.replace(/\s/g, '')}`}>{cell.officer_phone}</a></>}</p>}
           <p className="muted"><small>{n0(cell.buildings)} bina{cell.population_est ? ` · yaklaşık ${n0(cell.population_est)} kişi` : ''} · sınır: {cell.geom_source}
             {cell.officer_source && <> · kaynak: <a href={cell.officer_source} target="_blank" rel="noreferrer">belediye sitesi</a> ({cell.officer_source_date})</>}</small></p>
           <p className="muted">{cell.open} açık iş{cell.overdue ? `, ${cell.overdue} SLA aşımı` : ''}{cell.pending_verify ? ` · ${cell.pending_verify} iş muhtar teyidi bekliyor` : ''}</p>
@@ -149,10 +151,11 @@ function Mahalle({ s, cell, offs, q, setQ, pick, close, loopMax }: {
         </Section>
       )}
 
-      {s.hot_cells.length > 0 && <Section title="Açık işi en çok olan mahalleler">
-        <table className="tbl"><thead><tr><th>Mahalle</th><th>Muhtar</th><th>Açık</th><th>Durum</th></tr></thead><tbody>
+      {s.hot_cells.length > 0 && <Section title="Açık işi en çok olan mahalleler" right={s.metrics_mock ? <Mock /> : undefined}
+        note={s.metrics_mock ? 'İş kayıtları TEMSİLİ (deneme verisi). Bu sayılar muhtarların gerçek performansını göstermez; bu yüzden tabloda kişi adı yok.' : undefined}>
+        <table className="tbl"><thead><tr><th>Mahalle</th><th>Açık</th><th>Durum</th></tr></thead><tbody>
           {s.hot_cells.map((r: Any) => <tr key={r.id} onClick={() => pick(r.id)} style={{ cursor: 'pointer' }}>
-            <td>{r.neighborhood}</td><td>{(r.officer ?? '').replace(/^.* Muhtarı /, '')}</td><td>{r.open}{r.overdue ? ` (${r.overdue} gecikmiş)` : ''}</td>
+            <td>{r.neighborhood}</td><td>{r.open}{r.overdue ? ` (${r.overdue} gecikmiş)` : ''}</td>
             <td><Pill level={STATE[r.state][0]}>{STATE[r.state][1]}</Pill></td></tr>)}
         </tbody></table>
       </Section>}

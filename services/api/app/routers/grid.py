@@ -39,7 +39,8 @@ CELL_STATS = """
                count(*) FILTER (WHERE status NOT IN ('resolved','rejected') AND sla_due < now()) AS overdue,
                count(*) FILTER (WHERE channel='grid' AND created_at > now() - interval '24 hours') AS reports24,
                count(*) FILTER (WHERE created_at > now() - interval '7 days') AS n7,
-               count(*) FILTER (WHERE verify_status='pending') AS verify
+               count(*) FILTER (WHERE verify_status='pending') AS verify,
+               count(*) FILTER (WHERE is_mock) AS mock_n
         FROM complaint WHERE grid_cell_id IS NOT NULL AND (status NOT IN ('resolved','rejected')
              OR created_at > now() - interval '7 days' OR verify_status='pending') GROUP BY 1)
   SELECT g.id, g.tenant_id, g.officer_id, t.name AS officer, t.status AS officer_status,
@@ -48,7 +49,7 @@ CELL_STATS = """
          g.buildings, g.population_est, p.last AS last_patrol, coalesce(p.n24, 0) AS patrols_24h, coalesce(p.now_, false) AS patrolling,
          round((extract(epoch FROM now() - p.last) / 3600)::numeric, 1)::float AS hours_since,
          coalesce(k.open, 0) AS open, coalesce(k.overdue, 0) AS overdue, coalesce(k.reports24, 0) AS reports_24h,
-         coalesce(k.n7, 0) AS complaints_7d, coalesce(k.verify, 0) AS pending_verify {extra}
+         coalesce(k.n7, 0) AS complaints_7d, coalesce(k.verify, 0) AS pending_verify, coalesce(k.mock_n, 0) > 0 AS metrics_mock, t.unit AS officer_unit {extra}
   FROM grid_cell g LEFT JOIN p ON p.cell_id = g.id LEFT JOIN k ON k.cell_id = g.id
   LEFT JOIN field_team t ON t.id = g.officer_id LEFT JOIN neighborhood n ON n.id = g.neighborhood_id
   {where}"""
@@ -71,9 +72,20 @@ def _cells(c, where: str = "", params=(), geom: bool = False, center: bool = Fal
     if center:
         extra += ", ST_X(ST_Centroid(g.geom)) AS lon, ST_Y(ST_Centroid(g.geom)) AS lat"
     rows = c.execute(CELL_STATS.format(extra=extra, where=where), params).fetchall()
+    any_mock = c.execute("SELECT EXISTS (SELECT 1 FROM complaint WHERE is_mock) AS m").fetchone()["m"]
     for r in rows:
         r["state"] = cell_state(r)
+        r["metrics_mock"] = r["metrics_mock"] or any_mock   # sıfır sayısı da temsili veri kümesinin parçası
+        hide_person(r)
     return rows
+
+
+def hide_person(r: dict) -> dict:
+    """Gerçek kişinin (muhtar) adı TEMSİLİ iş sayılarıyla yan yana çıkmasın: sayılar temsili kayıt içeriyorsa
+    hücrede ad, unvan ve telefon gizlenir. İletişim bilgisi sayı içermeyen muhtar rehberinde kalır."""
+    if r.get("officer_unit") == "muhtar" and r.get("metrics_mock"):
+        r.update(muhtar=None, officer=None, officer_phone=None, person_hidden=True)
+    return r
 
 
 @router.get("/api/v1/grid/cells")
@@ -117,14 +129,14 @@ def summary(me: Identity = Ident):
                  (SELECT count(*) FROM complaint WHERE verified_by=t.id AND verified_at > now() - interval '24 hours') AS verified
           FROM field_team t JOIN grid_cell g ON g.officer_id = t.id
           LEFT JOIN grid_patrol p ON p.cell_id = g.id AND p.officer_id = t.id AND p.started_at > now() - interval '24 hours'
-          WHERE t.unit IN ('grid','muhtar') GROUP BY t.id ORDER BY t.id""").fetchall()
+          WHERE t.unit = 'grid' GROUP BY t.id ORDER BY t.id""").fetchall()   # muhtarlar sıralanmaz (gerçek kişi)
     for o in league:
         o["coverage"] = round(100 * o["covered"] / o["cells"]) if o["cells"] else 0
     league.sort(key=lambda o: (-o["coverage"], -o["reports"]))
     covered24 = sum(1 for r in rows if r["hours_since"] is not None and r["hours_since"] <= 24)
     covered8 = sum(1 for r in rows if r["hours_since"] is not None and r["hours_since"] <= 8)
     states = {s: sum(1 for r in rows if r["state"] == s) for s in ("ok", "watch", "alert")}
-    lean = lambda r: {key: r[key] for key in ("id", "neighborhood", "officer", "hours_since", "open", "overdue", "state")}  # noqa: E731
+    lean = lambda r: {key: r[key] for key in ("id", "neighborhood", "officer", "hours_since", "open", "overdue", "state", "metrics_mock")}  # noqa: E731
     stale = sorted(rows, key=lambda r: -(r["hours_since"] if r["hours_since"] is not None else 1e9))[:8]
     hot = sorted((r for r in rows if r["open"]), key=lambda r: (-r["overdue"], -r["open"]))[:8]
     return {
@@ -141,6 +153,7 @@ def summary(me: Identity = Ident):
         "stale_cells": [lean(r) for r in stale], "hot_cells": [lean(r) for r in hot],
         "league_top": league[:6], "league_bottom": [o for o in league[-6:] if o not in league[:6]][::-1],
         "rules": {"watch_h": PATROL_WATCH_H, "alert_h": PATROL_ALERT_H},
+        "metrics_mock": any(r["metrics_mock"] for r in rows),
         "mode": "mahalle" if rows and rows[0].get("kind") == "mahalle" else "kare",
         "note": ("Her mahalle bir hücre; sorumlu, belediye sitesinde yayımlanan muhtar (kaynak ve tarih hücrede). "
                  "Sınırlar Overture/OSM; muhtar adına devriye ve bildirim üretilmez."
