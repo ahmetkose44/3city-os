@@ -33,6 +33,11 @@ def test_assess_wind_and_rain_no_snow():
     assert keys["ruzgar"]["level"] == "alert" and keys["yagis"]["level"] == "watch" and "kar" not in keys
 
 
+def test_dry_frost_is_not_icing():
+    keys = {w["key"]: w for w in weather.assess(weather.parse(_om(-4, 0, 0, 10), [{"id": "a"}]))}
+    assert "buzlanma" not in keys and keys["don"]["level"] == "watch"
+
+
 def test_assess_quiet_day():
     assert weather.assess(weather.parse(_om(8, 0, 0, 20), [{"id": "a"}])) == []
 

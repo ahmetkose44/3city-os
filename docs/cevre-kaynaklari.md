@@ -8,7 +8,7 @@ Pano: Hava ve trafik ekranı. Harita: Katmanlar > Canlı akışlar > "Uydudan ha
 - Saatte bir, 5 nokta (merkez, Battalgazi, Yeşilyurt, Erhaç, Gündüzbey) için 4 günlük saatlik tahmin.
   Model: Open-Meteo en iyi eşleşme (ECMWF IFS 9 km dahil); `OPENMETEO_MODELS=ecmwf_ifs` ile sabitlenebilir.
 - Ekip uyarıları (önümüzdeki 24 saat, app/env/weather.py): kar ≥ 2 cm (≥ 10 cm kırmızı), sıfır altı ve ıslak zemin ya da
-  ≤ -2 °C buzlanma (≤ -5 °C kırmızı), rüzgâr hamlesi ≥ 50 km/sa (≥ 75 kırmızı), yağış ≥ 15 mm (≥ 30 kırmızı).
+  ıslak zeminde sıfır altı buzlanma (≤ -5 °C ya da karla kırmızı), yağışsız ≤ -3 °C kuru don (≤ -10 °C kırmızı), rüzgâr hamlesi ≥ 50 km/sa (≥ 75 kırmızı), yağış ≥ 15 mm (≥ 30 kırmızı).
 - **Lisans:** ücretsiz uç ticari olmayan kullanım içindir. Belediye üretimde kullanacaksa Open-Meteo ticari
   aboneliği alınıp `OPENMETEO_API_KEY` girilmeli (adres kendiliğinden `customer-api` olur). Veri CC BY 4.0.
 

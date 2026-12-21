@@ -16,7 +16,8 @@ HOURLY = ["temperature_2m", "precipitation", "snowfall", "wind_gusts_10m", "wind
 # Belediye ekipleri için eşikler (24 saatlik pencere). Değerler MGM sarı uyarı düzeyine yakın seçildi.
 RULES = {
     "kar": {"label": "Kar yağışı", "unit": "cm", "watch": 2.0, "alert": 10.0, "team": "Kar ve tuzlama ekipleri"},
-    "buzlanma": {"label": "Buzlanma / don", "unit": "°C", "watch": 0.0, "alert": -5.0, "team": "Tuzlama, köprü ve rampalar"},
+    "buzlanma": {"label": "Buzlanma", "unit": "°C", "watch": 0.0, "alert": -5.0, "team": "Tuzlama, köprü ve rampalar"},
+    "don": {"label": "Don (kuru)", "unit": "°C", "watch": -3.0, "alert": -10.0, "team": "Gölgeli yokuşlarda kırağı, su sayacı ve açıkta boru"},
     "ruzgar": {"label": "Kuvvetli rüzgâr", "unit": "km/sa", "watch": 50.0, "alert": 75.0, "team": "Ağaç, çatı, reklam panosu"},
     "yagis": {"label": "Kuvvetli yağış", "unit": "mm", "watch": 15.0, "alert": 30.0, "team": "Kanal, mazgal, dere yatakları"},
 }
@@ -83,10 +84,12 @@ def assess(rows: list[dict]) -> list[dict]:
         return next((r["ts"] for r in rows if pred(r)), rows[0]["ts"])
     if snow >= RULES["kar"]["watch"]:
         add("kar", snow, first(lambda r: (r["snow_cm"] or 0) > 0), "alert" if snow >= RULES["kar"]["alert"] else "watch")
-    if tmin is not None and (tmin <= RULES["buzlanma"]["alert"] or (tmin <= RULES["buzlanma"]["watch"] and wet_cold)
-                             or tmin <= -2):
-        add("buzlanma", tmin, first(lambda r: r["temp_c"] is not None and r["temp_c"] <= 0),
-            "alert" if tmin <= RULES["buzlanma"]["alert"] or wet_cold else "watch")
+    if tmin is not None and wet_cold:          # sıfır altı ve ıslak zemin (yağış, kar, eriyen kar)
+        add("buzlanma", tmin, first(lambda r: r["temp_c"] is not None and r["temp_c"] <= 1 and (r["precip_mm"] or 0) > 0.1),
+            "alert" if tmin <= RULES["buzlanma"]["alert"] or snow >= RULES["kar"]["watch"] else "watch")
+    elif tmin is not None and tmin <= RULES["don"]["watch"]:    # yağışsız soğuk: daha hafif uyarı
+        add("don", tmin, first(lambda r: r["temp_c"] is not None and r["temp_c"] <= 0),
+            "alert" if tmin <= RULES["don"]["alert"] else "watch")
     if gust >= RULES["ruzgar"]["watch"]:
         add("ruzgar", gust, first(lambda r: (r["gust_kmh"] or 0) >= RULES["ruzgar"]["watch"]),
             "alert" if gust >= RULES["ruzgar"]["alert"] else "watch")
