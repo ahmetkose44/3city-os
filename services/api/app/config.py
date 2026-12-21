@@ -66,3 +66,23 @@ NTL_INTERVAL_S = int(os.environ.get("NTL_INTERVAL_S", "10800"))        # 3 saatt
 NTL_BACKFILL_DAYS = int(os.environ.get("NTL_BACKFILL_DAYS", "90"))     # ilk çalışmada geriye doğru doldurulan gece (arşiv ≈ 7 hafta geriden gelir)
 NTL_MAX_PER_CYCLE = int(os.environ.get("NTL_MAX_PER_CYCLE", "60"))
 NTL_KEEP_DAYS = int(os.environ.get("NTL_KEEP_DAYS", "400"))
+
+# Ücretsiz çevre kaynakları (bkz. docs/cevre-kaynaklari.md)
+OPENMETEO_ENABLED = os.environ.get("OPENMETEO_ENABLED", "1") == "1"
+OPENMETEO_URL = os.environ.get("OPENMETEO_URL", "https://api.open-meteo.com/v1/forecast")
+OPENMETEO_API_KEY = os.environ.get("OPENMETEO_API_KEY", "").strip()      # ticari kullanım için (customer- ucu)
+OPENMETEO_MODELS = os.environ.get("OPENMETEO_MODELS", "")                # boş: en iyi eşleşme; ör. ecmwf_ifs
+WEATHER_INTERVAL_S = int(os.environ.get("WEATHER_INTERVAL_S", "3600"))
+# Tahmin noktaları: kimlik, ad, enlem, boylam (yaklaşık; ilçe merkezleri, havalimanı, yüksek kesim)
+WEATHER_POINTS = [
+    {"id": "merkez", "name": "Malatya merkez", "lat": 38.3554, "lon": 38.3335},
+    {"id": "battalgazi", "name": "Battalgazi", "lat": 38.4260, "lon": 38.3640},
+    {"id": "yesilyurt", "name": "Yeşilyurt", "lat": 38.2960, "lon": 38.2470},
+    {"id": "havalimani", "name": "Erhaç Havalimanı", "lat": 38.4354, "lon": 38.0910},
+    {"id": "gunduzbey", "name": "Gündüzbey (yüksek kesim)", "lat": 38.1660, "lon": 38.1900},
+]
+CDSE_CLIENT_ID = os.environ.get("CDSE_CLIENT_ID", "").strip()
+CDSE_CLIENT_SECRET = os.environ.get("CDSE_CLIENT_SECRET", "").strip()
+CDSE_TOKEN_URL = os.environ.get("CDSE_TOKEN_URL", "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token")
+CDSE_STATS_URL = os.environ.get("CDSE_STATS_URL", "https://sh.dataspace.copernicus.eu/api/v1/statistics")
+CDSE_BUDGET = int(os.environ.get("CDSE_BUDGET", "8000"))                  # ücretsiz hesap ayda 10.000 istek

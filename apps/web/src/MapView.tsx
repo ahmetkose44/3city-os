@@ -9,7 +9,7 @@ import type { Any, FC } from './api'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social' | 'score'
-export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean; grid: boolean; sensors: boolean; ntl?: boolean }
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean; grid: boolean; sensors: boolean; ntl?: boolean; airsat?: boolean; heat?: boolean }
 
 export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
@@ -22,6 +22,7 @@ export type Overlays = {
   aircraft?: FC; fires?: FC; eonet?: FC
   traffic?: FC; cameras?: FC; trafficPlan?: FC   // akıllı yönlendirme: yük oranı, kameralar, seçili öneri
   gridCells?: FC; gridOfficers?: FC                // grid yönetimi: mahalle hücreleri ve muhtarlar (ya da 500 m hücreler)
+  airSat?: FC; heat?: FC                           // Sentinel-5P bölgeleri, Landsat yaz sıcaklığı
   nightLights?: FC                                 // NASA gece ışığı: mahalle başına olası elektrik kesintisi
   airSensors?: FC; poles?: FC                      // mikro hava sensörleri ve akıllı direkler
 }
@@ -164,7 +165,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'aircraft', 'fires', 'eonet', 'night', 'traffic', 'cameras', 'traffic-plan', 'grid-cells', 'grid-officers', 'air-sensors', 'poles', 'ntl-cells'].forEach(gj)
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'aircraft', 'fires', 'eonet', 'night', 'traffic', 'cameras', 'traffic-plan', 'grid-cells', 'grid-officers', 'air-sensors', 'poles', 'ntl-cells', 'airsat', 'heat'].forEach(gj)
 
       // Başlangıçta da durum (feature-state) okuyan ifade: sabit renkten bu ifadeye sonradan geçmek MapLibre'de hata veriyor
       m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#000814', 'fill-opacity': 0.35 } })
@@ -187,6 +188,14 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.addLayer({ id: 'grid-line', type: 'line', source: 'grid-cells', layout: { visibility: 'none' }, paint: {
         'line-color': ['match', ['get', 'state'], 'ok', GRID_COLORS.ok, 'watch', GRID_COLORS.watch, GRID_COLORS.alert], 'line-opacity': 0.55,
         'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.3, 16, 1.2] } })
+      // Sentinel-5P: 30 günlük ortancaya oran (×1 normal, ×1,5 üstü belirgin artış); veri yoksa çizilmez
+      m.addLayer({ id: 'airsat', type: 'fill', source: 'airsat', layout: { visibility: 'none' }, filter: ['has', 'ratio'], paint: {
+        'fill-color': ['interpolate', ['linear'], ['coalesce', ['get', 'ratio'], 1], 0.6, '#3b7dd8', 1, '#8a8a8a', 1.3, '#f2a600', 1.8, '#ec4647'],
+        'fill-opacity': 0.32, 'fill-outline-color': 'rgba(255,255,255,0.25)' } })
+      // Landsat: kent ortalamasından fark (°C), mavi serin → kırmızı sıcak
+      m.addLayer({ id: 'heat', type: 'fill', source: 'heat', layout: { visibility: 'none' }, filter: ['has', 'anomaly'], paint: {
+        'fill-color': ['interpolate', ['linear'], ['coalesce', ['get', 'anomaly'], 0], -4, '#2f6fd0', -1, '#7fa8dc', 0, '#9a9a9a', 1.5, '#f2a600', 4, '#ec4647'],
+        'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.6, 0.38] } })
       m.addLayer({ id: 'ntl-cells', type: 'fill', source: 'ntl-cells', layout: { visibility: 'none' }, paint: {
         'fill-color': ['match', ['get', 'status'], ...Object.entries(NTL_COLORS).flat(), '#3a3a3a'] as unknown as maplibregl.ExpressionSpecification,
         'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.6,
@@ -294,7 +303,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
       hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
       let hoveredNb: string | number | undefined
-      const interactive = ['air-sensors', 'poles', 'grid-officers', 'cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'grid-cells', 'ntl-cells', 'nb-fill']
+      const interactive = ['air-sensors', 'poles', 'grid-officers', 'cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'grid-cells', 'ntl-cells', 'heat', 'airsat', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
         m.getCanvas().style.cursor = f ? 'pointer' : ''
@@ -361,6 +370,8 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     set('traffic-plan', overlays.trafficPlan)
     set('grid-cells', overlays.gridCells)
     set('ntl-cells', overlays.nightLights)
+    set('airsat', overlays.airSat)
+    set('heat', overlays.heat)
     set('grid-officers', overlays.gridOfficers)
     set('air-sensors', overlays.airSensors)
     set('poles', overlays.poles)
@@ -408,6 +419,8 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     vis('night', layers.daynight)
     ;['grid-cells', 'grid-line', 'grid-officers'].forEach(l => vis(l, layers.grid))
     ;['ntl-cells', 'ntl-line'].forEach(l => vis(l, !!layers.ntl))
+    vis('airsat', !!layers.airsat)
+    vis('heat', !!layers.heat)
     ;['air-sensors', 'poles'].forEach(l => vis(l, layers.sensors))
     vis('zoning', layers.works)
     NETWORKS.filter(n => n[3]).forEach(([k]) => vis(`net-${k}`, layers.infra && infraNets.includes(k)))
@@ -512,6 +525,10 @@ function tooltipHtml(f: MapGeoJSONFeature) {
       if (p.kind === 'mahalle')
         return `<b>${esc(p.neighborhood)} Mahallesi</b><br>${p.person_hidden ? '<small>iş sayıları temsili · muhtar rehberde</small>' : 'Muhtar ' + esc(p.muhtar ?? '—') + (p.officer_phone ? ' · ' + esc(p.officer_phone) : '')}<br><small>${p.metrics_mock ? 'TEMSİLİ · ' : ''}${esc(p.open)} açık iş${Number(p.overdue) ? ' · ' + esc(p.overdue) + ' SLA aşımı' : ''}${Number(p.pending_verify) ? ' · ' + esc(p.pending_verify) + ' teyit bekliyor' : ''}</small>`
       return `<b>Grid hücresi ${esc(p.id)}</b> · ${esc(p.neighborhood)}<br>${esc(p.officer)}<br><small>${p.hours_since == null ? 'son 7 günde devriye yok' : 'son devriye ' + esc(p.hours_since) + ' sa önce'} · ${esc(p.open)} açık iş${Number(p.overdue) ? ' · ' + esc(p.overdue) + ' SLA aşımı' : ''}</small>`
+    case 'airsat':
+      return `<b>Uydu NO₂ bölgesi</b><br>${p.value != null ? esc(p.value) + ' µmol/m²' : 'veri yok'}${p.ratio != null ? ' · normalin ×' + esc(p.ratio) : ''}<br><small>Sentinel-5P, ≈ 5 km</small>`
+    case 'heat':
+      return `<b>${esc(p.name ?? p.id)}</b><br>yaz ortalaması ${esc(p.mean_c)} °C · kent ortalamasından ${p.anomaly > 0 ? '+' : ''}${esc(p.anomaly)} °C<br><small>Landsat 8-9 termal bant</small>`
     case 'ntl-cells':
       return `<b style="color:${NTL_COLORS[p.status] ?? '#ccc'}">${esc(p.name ?? p.id)}</b><br>${esc(p.label)}${p.ratio != null ? ' · normalin %' + Math.round(p.ratio * 100) + "'i" : ''}<br><small>${p.radiance != null ? 'ışık ' + esc(Number(p.radiance).toFixed(1)) + ' nW' + (p.baseline != null ? ' (normal ' + esc(Number(p.baseline).toFixed(1)) + ')' : '') + ' · ' : ''}${p.night ? esc(p.night) + ' gecesi · ' : ''}NASA Black Marble</small>`
     case 'air-sensors':

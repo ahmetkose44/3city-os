@@ -23,7 +23,7 @@ export function useStored<T>(key: string, initial: T): [T, (v: T | ((prev: T) =>
 const GROUPS: [string, [keyof Layers, string][]][] = [
   ['Temel harita', [['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['daynight', 'Gece-gündüz çizgisi']]],
   ['Şehir verisi', [['assets', 'Sensör ve tesisler'], ['poi', 'Kurumlar ve ibadethaneler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['grid', 'Grid hücreleri ve görevliler'], ['sensors', 'Mikro hava sensörleri ve akıllı direkler'], ['coverage', 'İtfaiye 8 dk kapsama']]],
-  ['Canlı akışlar', [['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)']]],
+  ['Canlı akışlar', [['incidents', 'Olaylar'], ['airsat', 'Uydudan hava kirliliği (Sentinel-5P)'], ['heat', 'Yaz ısı adası (Landsat)'], ['quakes', 'Depremler'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)']]],
   ['Ulaşım', [['traffic', 'Trafik yükü ve kavşak kameraları'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları']]],
   ['Altyapı', [['infra', 'Altyapı şebekeleri'], ['ntl', 'Gece ışığı ve olası elektrik kesintisi (NASA)'], ['works', 'Yol çalışmaları ve kazılar']]],
 ]

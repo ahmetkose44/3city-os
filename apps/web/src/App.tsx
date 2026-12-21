@@ -75,6 +75,8 @@ export default function App() {
   const aircraft = usePoll<Any>(layers.aircraft ? '/api/v1/ext/aircraft' : null, 'all', 10000).data
   const traffic = usePoll<Any>(layers.traffic ? '/api/v1/traffic/state' : null, t, 30000).data
   const [trafficPlan, setTrafficPlan] = useState<FC | null>(null)
+  const airSat = usePoll<Any>(layers.airsat || view === 'mobility' ? '/api/v1/env/air?gas=NO2' : null, t, 1800000).data
+  const heatMap = usePoll<Any>(layers.heat ? '/api/v1/env/heat' : null, t, 3600000).data
   const nightLights = usePoll<FC>(layers.ntl || view === 'infra' ? '/api/v1/ntl/cells' : null, t, 600000).data
   const gridCells = usePoll<FC>(layers.grid || view === 'grid' ? '/api/v1/grid/cells' : null, t, 60000).data
   const gridOfficers = usePoll<FC>(layers.grid || view === 'grid' ? '/api/v1/grid/officers' : null, t, 30000).data
@@ -119,10 +121,10 @@ export default function App() {
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
     quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: poi ?? undefined, nbValues,
     vehicles: fleet ?? undefined, transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined, aircraft: aircraft ?? undefined, fires: fires ?? undefined, eonet: eonet ?? undefined,
-    traffic: traffic ?? undefined, trafficPlan: trafficPlan ?? undefined, gridCells: gridCells ?? undefined, nightLights: nightLights ?? undefined, gridOfficers: gridOfficers ?? undefined, airSensors: sensorsAir.data?.sensors, poles: sensorsPoles.data?.poles,
+    traffic: traffic ?? undefined, trafficPlan: trafficPlan ?? undefined, gridCells: gridCells ?? undefined, nightLights: nightLights ?? undefined, airSat: airSat?.zones, heat: heatMap?.cells, gridOfficers: gridOfficers ?? undefined, airSensors: sensorsAir.data?.sensors, poles: sensorsPoles.data?.poles,
     cameras: traffic && { type: 'FeatureCollection', features: traffic.cameras.map((k: Any) => ({ type: 'Feature', id: k.id, properties: k, geometry: { type: 'Point', coordinates: [k.lon, k.lat] } })) } as FC,
     works: ops && { type: 'FeatureCollection', features: [...ops.works.urgent, ...ops.works.planned, ...ops.works.permits].map((w: Any) => ({ type: 'Feature', id: w.id, properties: w, geometry: { type: 'Point', coordinates: [w.lon, w.lat] } })) } as FC,
-  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, nightLights, gridOfficers, sensorsAir.data, sensorsPoles.data])
+  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, nightLights, airSat, heatMap, gridOfficers, sensorsAir.data, sensorsPoles.data])
 
   return (
     <div className="app">
@@ -190,7 +192,7 @@ export default function App() {
         {view === 'infra' && <Infra tenant={t} nets={nets} setNets={setNets} infra={infra} focus={setFocus} />}
         {view === 'ops' && <Ops tenant={t} fleet={fleet} focus={setFocus} />}
         {view === 'water' && <Water tenant={t} focus={setFocus} notify={notify} />}
-        {view === 'mobility' && <Mobility tenant={t} notify={notify} onPlan={setTrafficPlan} />}
+        {view === 'mobility' && <Mobility tenant={t} notify={notify} onPlan={setTrafficPlan} focus={setFocus} />}
         {view === 'emergency' && <Emergency tenant={t} incidents={incidents.data} reloadIncidents={incidents.reload} quakes={quakes} coverage={coverage} onQuake={onQuake} focus={setFocus} notify={notify} />}
         {view === 'complaints' && <Complaints tenant={t} live={complaintsLive} data={complaints.data} reload={complaints.reload} teams={teams.data} reloadTeams={teams.reload} neighborhoods={neighborhoods} focus={setFocus} notify={notify} />}
         {view === 'field' && <Field teams={teams.data} focus={setFocus} />}
