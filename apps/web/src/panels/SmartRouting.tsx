@@ -127,6 +127,35 @@ export default function SmartRouting({ tenant, notify, onPlan }: { tenant: strin
           <button onClick={() => { setOpen(null); onPlan(planFC(wi)) }}>Haritada göster</button>
         </>}
       </Section>
+      <Sources tenant={tenant} />
     </>
+  )
+}
+
+const PRODUCT: Record<string, string> = { flow_tile: 'Akış karosu', incidents: 'Olay ayrıntısı', flow_segment: 'Kavşak kolu hızı', routing: 'Güzergâh kontrolü' }
+const SRC: Record<string, string> = { tomtom_tile: 'TomTom karo', tomtom_segment: 'TomTom segment', tomtom_feed: 'TomTom kurumsal akış', tomtom_datex: 'TomTom DATEX II' }
+
+function Sources({ tenant }: { tenant: string }) {
+  const d = usePoll<Any>('/api/v1/traffic/sources', tenant, 60000).data
+  if (!d) return null
+  const tt = d.tomtom
+  return (
+    <Section title="Veri kaynakları" right={d.camera?.all_mock ? <Mock /> : undefined}
+      note={tt.enabled ? `TomTom ${tt.family === 'orbis' ? 'Orbis' : 'klasik'} uçları açık. Kamerası olmayan yollarda hız TomTom'dan gelir; güven düşükse gün içi profil ağır basar.`
+        : 'TomTom anahtarı girilmedi: kamerası olmayan yollar gün içi profil ile tahmin ediliyor. Ücretsiz anahtar eklenince canlı hız otomatik gelir.'}>
+      <div className="compare">
+        <div><span>Kavşak kamerası</span><b>{d.camera?.cameras ?? 0}</b><small>{d.camera?.note}</small></div>
+        <div><span>TomTom</span><b>{tt.enabled ? 'açık' : 'kapalı'}</b><small>{tt.enterprise_feed ? 'kurumsal akış bağlı' : 'ücretsiz katman'}</small></div>
+        <div><span>Canlı hız gelen yol</span><b>{n0((tt.recent ?? []).reduce((a: number, r: Any) => a + r.roads, 0))}</b><small>son 15 dk</small></div>
+        <div><span>Trafik olayı</span><b>{tt.incidents}</b><small>kaza, kapanma, çalışma</small></div>
+      </div>
+      {(tt.quota_month ?? []).length > 0 && <table className="tbl"><thead><tr><th>Bu ay</th><th>Kullanılan</th><th>Bütçe</th><th>Son hata</th></tr></thead><tbody>
+        {tt.quota_month.map((q: Any) => <tr key={q.product}><td>{PRODUCT[q.product] ?? q.product}</td><td>{n0(q.used)} (%{n1(q.used_pct)})</td><td>{n0(q.budget)}</td><td>{q.last_error ?? '—'}</td></tr>)}
+      </tbody></table>}
+      {(tt.recent ?? []).length > 0 && <p className="note">{tt.recent.map((r: Any) => `${SRC[r.source] ?? r.source}: ${n0(r.roads)} yol, ortalama güven %${n0(r.mean_conf * 100)}`).join(' · ')}</p>}
+      {(d.route_checks ?? []).length > 0 && <table className="tbl"><thead><tr><th>Koridor</th><th>TomTom süre</th><th>Gecikme</th><th>Model / TomTom</th></tr></thead><tbody>
+        {d.route_checks.map((c: Any) => <tr key={c.corridor}><td>{c.corridor}</td><td>{n0(c.tomtom_s / 60)} dk</td><td>{n0((c.tomtom_delay_s ?? 0) / 60)} dk</td><td>{c.model_vs_tomtom ?? '—'}</td></tr>)}
+      </tbody></table>}
+    </Section>
   )
 }

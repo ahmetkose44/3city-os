@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import graph as G
 from .feed import PEAK_DEMO, _noise, approaches
+from .tomtom.fuse import fuse_x
 from .model import PCU, ROAD_CLASS, VC_LIMIT, Graph, demand_hour, alternatives, blended_forecast, evaluate_shift, green_split, \
     load_ratio, tod_profile
 
@@ -44,6 +45,15 @@ def latest_obs(c) -> list[dict]:
         WHERE o.ts > now() - interval '5 minutes' ORDER BY o.camera_id, o.road_id, o.ts DESC""").fetchall()
 
 
+def latest_speeds(c, minutes_ahead: int = 0) -> dict[int, dict]:
+    """Yol parçası başına son 15 dakikadaki en güvenilir dış hız kaydı (TomTom)."""
+    rows = c.execute("""
+        SELECT DISTINCT ON (road_id) road_id, source, rel_speed, speed_kmh, confidence, closure, ts
+        FROM traffic_speed_obs WHERE ts > now() - interval '15 minutes' AND minutes_ahead = %s
+        ORDER BY road_id, confidence DESC NULLS LAST, ts DESC""", (minutes_ahead,)).fetchall()
+    return {r["road_id"]: r for r in rows}
+
+
 def pcu_h(o: dict) -> float:
     return sum(o[k] * w for k, w in PCU.items()) * 3600 / o["interval_s"]
 
@@ -57,6 +67,17 @@ def build_state(c) -> tuple[Graph, dict, list[dict], list[dict]]:
     prof = tod_profile(h)
     for e in g.edges.values():
         e.flow = e.cap * ROAD_CLASS[e.cls]["base"] * prof * (0.75 + 0.5 * _noise(e.id, e.u))
+    # dış hız verisi (TomTom): kamerası olmayan yollar için gün içi profili düzeltir
+    speeds = latest_speeds(c)
+    for e in g.edges.values():
+        s = speeds.get(e.id)
+        if s and (s["rel_speed"] is not None or s["closure"]):
+            e.flow = fuse_x(e.flow / e.cap, s["rel_speed"], s["confidence"], s["closure"]) * e.cap
+            e.source, e.conf = s["source"], s["confidence"]
+            if s["closure"]:
+                e.obs_kmh = 3.0
+            elif (s["confidence"] or 0) >= 0.5:
+                e.obs_kmh = s["speed_kmh"] or (s["rel_speed"] * e.vf if s["rel_speed"] else None)
     obs = latest_obs(c)
     for o in obs:
         k = next(((u, v) for u, v in approaches(g, o["node_key"]) if g.edges[(u, v)].id == o["road_id"]), None)
@@ -64,7 +85,7 @@ def build_state(c) -> tuple[Graph, dict, list[dict], list[dict]]:
             continue
         e = g.edges[k]
         x = load_ratio(pcu_h(o), e.cap, o["occupancy"])
-        e.flow, e.measured = x * e.cap, True
+        e.flow, e.measured, e.source, e.conf = x * e.cap, True, "kamera", 0.9
         o["edge"], o["x"] = k, x
     plans = active_plans(c)
     for p in plans:   # onaylı plan: koridordan alınan akış alternatiflere eklenir
@@ -88,18 +109,25 @@ def series(c, camera_id: str, road_id: int, cap: float) -> list[float]:
 def forecast(c) -> list[dict]:
     g, _, obs, _ = build_state(c)
     h = now_hour()
+    pred = {m: latest_speeds(c, m) for m in (15, 30)}
     out = []
     for o in obs:
         e = g.edges[o["edge"]]
         s = series(c, o["camera_id"], o["road_id"], e.cap)
         f = blended_forecast(s, 5, h)
+        tt = {m: pred[m].get(o["road_id"]) for m in (15, 30)}
+        for m, p in tt.items():           # TomTom tahmini varsa (kurumsal akış) güvenle ağırlıklı karıştır
+            if p and p["rel_speed"] is not None:
+                w = 0.5 * float(p["confidence"] or 0.6)
+                f[m] = (1 - w) * f[m] + w * fuse_x(f[m], p["rel_speed"], 1.0, p["closure"])
         worst = max([o["x"], *f.values()])
         out.append({"camera_id": o["camera_id"], "junction": o["junction_id"], "junction_name": o["cam_name"],
                     "road_id": o["road_id"], "road": G.label(e), "heading": o["heading"], "cls": e.cls,
                     "x_now": round(o["x"], 2), "x_5": round(f[5], 2), "x_15": round(f[15], 2), "x_30": round(f[30], 2),
                     "queue_m": o["queue_m"], "occupancy": o["occupancy"],
                     "heavy_share": round(o["heavy"] / max(o["cars"] + o["heavy"] + o["buses"] + o["motorcycles"], 1), 3),
-                    "flag": worst > VC_LIMIT, "trend": s[-12:], "is_mock": o["is_mock"]})
+                    "flag": worst > VC_LIMIT, "trend": s[-12:], "is_mock": o["is_mock"],
+                    "tomtom_forecast": any(v for v in tt.values())})
     out.sort(key=lambda r: -max(r["x_now"], r["x_15"]))
     return out
 
@@ -294,17 +322,27 @@ def state_geojson(c, min_x: float = 0.6) -> dict:
     seen: dict[int, dict] = {}
     for e in g.edges.values():
         x = e.x()
-        if not e.measured and (x < min_x or e.cls in ("residential", "living_street", "unclassified")):
+        ext = e.source.startswith("tomtom")
+        if not e.measured and not ext and (x < min_x or e.cls in ("residential", "living_street", "unclassified")):
             continue
         cur = seen.get(e.id)
         if cur is None or x > cur["x"]:
             seen[e.id] = {"x": round(x, 2), "measured": e.measured, "name": G.label(e), "cls": e.cls,
-                          "sensitive": e.sensitive, "speed_kmh": round(e.length_m / e.time() * 3.6)}
+                          "sensitive": e.sensitive, "speed_kmh": round(e.length_m / e.time() * 3.6),
+                          "source": e.source, "confidence": round(e.conf, 2) if e.conf is not None else None}
     feats = [{"type": "Feature", "id": rid, "properties": p | {"road_id": rid},
               "geometry": {"type": "LineString", "coordinates": geoms[rid]}} for rid, p in seen.items()]
     cams = c.execute("SELECT id, junction_id, name, ST_X(geom) AS lon, ST_Y(geom) AS lat FROM traffic_camera").fetchall()
     xs = [e.x() for e in g.edges.values() if e.cls in G.MAJOR]
+    by_src: dict[str, int] = {}
+    for f in feats:
+        by_src[f["properties"]["source"]] = by_src.get(f["properties"]["source"], 0) + 1
+    incs = c.execute("""SELECT id, category, magnitude, description, from_name, to_name, delay_s, length_m, road_ids,
+                               ST_AsGeoJSON(geom, 5)::json AS geometry FROM traffic_incident_ext
+                        ORDER BY magnitude DESC NULLS LAST, delay_s DESC NULLS LAST LIMIT 50""").fetchall()
     return {"type": "FeatureCollection", "features": feats, "cameras": cams,
             "summary": {"edges": len(g.edges) // 2, "measured_approaches": len(obs),
                         "over_limit": sum(1 for f in feats if f["properties"]["x"] > VC_LIMIT),
-                        "major_mean_x": round(sum(xs) / max(len(xs), 1), 2), "active_plans": len(plans)}}
+                        "major_mean_x": round(sum(xs) / max(len(xs), 1), 2), "active_plans": len(plans),
+                        "by_source": by_src},
+            "incidents": incs}

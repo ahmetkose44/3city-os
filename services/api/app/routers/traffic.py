@@ -31,6 +31,30 @@ def forecast(me: Identity = Ident):
         return {"horizons_min": [5, 15, 30], "limit": 0.85, "approaches": engine.forecast(c)}
 
 
+@router.get("/sources")
+def sources(me: Identity = Ident):
+    """Veri kaynakları: kamera (temsili ya da gerçek), TomTom (açık mı, kota, son yoklama), güzergâh çapraz kontrolü."""
+    with _metro() as c:
+        quota = c.execute("""SELECT product, used, budget, last_at, last_error, last_error_at FROM api_quota
+                             WHERE provider='tomtom' AND month = date_trunc('month', now())::date ORDER BY product""").fetchall()
+        recent = c.execute("""SELECT source, count(DISTINCT road_id) AS roads, max(ts) AS last_ts,
+                                     round(avg(confidence)::numeric, 2)::float AS mean_conf
+                              FROM traffic_speed_obs WHERE ts > now() - interval '15 minutes' AND minutes_ahead = 0
+                              GROUP BY source ORDER BY source""").fetchall()
+        cams = c.execute("""SELECT count(*) AS cameras, bool_and(is_mock) AS all_mock FROM traffic_camera""").fetchone()
+        checks = c.execute("""SELECT DISTINCT ON (corridor) corridor, ts, tomtom_s, tomtom_delay_s, model_s, length_m,
+                                     round((model_s / NULLIF(tomtom_s, 0))::numeric, 2)::float AS model_vs_tomtom
+                              FROM traffic_route_check ORDER BY corridor, ts DESC""").fetchall()
+        incs = c.execute("SELECT count(*) AS n FROM traffic_incident_ext").fetchone()["n"]
+    for q in quota:
+        q["used_pct"] = round(100 * q["used"] / q["budget"], 1) if q["budget"] else None
+    return {"camera": cams | {"note": "temsili kamera akışı" if cams["all_mock"] else "gerçek kamera"},
+            "tomtom": {"enabled": bool(config.TOMTOM_API_KEY), "family": config.TOMTOM_API_FAMILY,
+                       "enterprise_feed": bool(config.TOMTOM_FEED_URL or config.TOMTOM_DATEX_URL),
+                       "quota_month": quota, "recent": recent, "incidents": incs},
+            "route_checks": checks}
+
+
 class ScenarioIn(BaseModel):
     road_id: int
     shift_pct: float = Field(ge=0, le=60)

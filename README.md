@@ -137,6 +137,11 @@ güzergâhlara kaydırmayı, mahalle içi ve okul yollarına taşma olmadan, den
 sinyal süresi, ağır araç). Öneriler iki aşamalı onaydan geçer. Ekran: Hava ve trafik. Ayrıntı:
 [docs/trafik-yonlendirme.md](docs/trafik-yonlendirme.md).
 
+Kamerası olmayan yollarda hız TomTom'dan gelir: `.env` dosyasına `TOMTOM_API_KEY` yazıp `docker compose up -d`
+yeterli. Ücretsiz katmanda aylık kota sayılır ve aşılmaz; kurumsal akış (protobuf, DATEX II) adresi verilince o
+da kullanılır. Anahtar yoksa sistem temsili kamera akışıyla çalışmaya devam eder. Ayrıntı:
+[docs/tomtom-trafik.md](docs/tomtom-trafik.md).
+
 
 ## Grid yönetimi
 

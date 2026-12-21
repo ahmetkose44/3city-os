@@ -495,7 +495,7 @@ function tooltipHtml(f: MapGeoJSONFeature) {
     case 'eonet':
       return `<b style="color:${EXT_COLORS.eonet}">${esc(p.title)}</b><br>${esc(p.category)}<br><small>NASA EONET</small>`
     case 'traffic':
-      return `<b>${esc(p.name)}</b><br>yük oranı ${esc(p.x)} · ${esc(p.speed_kmh)} km/sa<br><small>${p.measured ? 'kamera ölçümü' : 'tahmini arka plan akışı'}${p.sensitive ? ' · ' + (p.sensitive === 'okul' ? 'okul bölgesi' : 'mahalle içi') : ''}</small>`
+      return `<b>${esc(p.name)}</b><br>yük oranı ${esc(p.x)} · ${esc(p.speed_kmh)} km/sa<br><small>${p.measured ? 'kamera ölçümü' : String(p.source ?? '').startsWith('tomtom') ? 'TomTom canlı hız' : 'tahmini arka plan akışı'}${p.sensitive ? ' · ' + (p.sensitive === 'okul' ? 'okul bölgesi' : 'mahalle içi') : ''}</small>`
     case 'grid-cells':
       return `<b>Grid hücresi ${esc(p.id)}</b> · ${esc(p.neighborhood)}<br>${esc(p.officer)}<br><small>${p.hours_since == null ? 'son 7 günde devriye yok' : 'son devriye ' + esc(p.hours_since) + ' sa önce'} · ${esc(p.open)} açık iş${Number(p.overdue) ? ' · ' + esc(p.overdue) + ' SLA aşımı' : ''}</small>`
     case 'air-sensors':

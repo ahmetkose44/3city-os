@@ -114,12 +114,23 @@ class Edge:
     flow: float = 0.0              # PCU/sa, bu yönde
     measured: bool = False
     junction: bool = False         # bitiş düğümü ana yol kavşağı mı (kavşak gecikmesi eklenir)
+    source: str = "model"          # model (gün içi profil) | kamera | tomtom_tile | tomtom_segment | tomtom_feed | tomtom_datex
+    conf: float | None = None      # 0-1, ölçümün güveni
+    obs_kmh: float | None = None   # dış kaynağın ölçtüğü ortalama hız (kavşak gecikmeleri dahil)
 
     @property
     def t0(self) -> float:          # sn
         return self.length_m / (self.vf / 3.6)
 
     def time(self, extra: float = 0.0) -> float:
+        if self.obs_kmh:
+            # ölçülen süre esas; eklenen akışın etkisi BPR ve kavşak gecikmesindeki artış kadar eklenir
+            t = self.length_m / (max(self.obs_kmh, 3.0) / 3.6)
+            if extra:
+                t *= bpr_time(1.0, self.flow + extra, self.cap) / bpr_time(1.0, self.flow, self.cap)
+                if self.junction:
+                    t += junction_delay(self.x(extra), self.cap) - junction_delay(self.x(), self.cap)
+            return t
         t = bpr_time(self.t0, self.flow + extra, self.cap)
         if self.junction:
             t += junction_delay(self.x(extra), self.cap)

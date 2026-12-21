@@ -37,6 +37,16 @@ services:
       EXT_MOCK_FALLBACK: ${EXT_MOCK_FALLBACK:-1}         # dış kaynağa ulaşılamazsa TEMSİLİ örnek göster
       WATER_UNIT_COST_TL: ${WATER_UNIT_COST_TL:-12}
       VALUE_OF_TIME_TL_H: ${VALUE_OF_TIME_TL_H:-150}
+      # TomTom trafik (bkz. docs/tomtom-trafik.md). Boşsa TomTom kapalı, temsili kamera akışı sürer.
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
+      TOMTOM_API_FAMILY: ${TOMTOM_API_FAMILY:-orbis}
+      TOMTOM_FLOW_ZOOM: ${TOMTOM_FLOW_ZOOM:-13}
+      TOMTOM_FLOW_TILE_BUDGET: ${TOMTOM_FLOW_TILE_BUDGET:-60000}
+      TOMTOM_INCIDENT_BUDGET: ${TOMTOM_INCIDENT_BUDGET:-2200}
+      TOMTOM_SEGMENT_BUDGET: ${TOMTOM_SEGMENT_BUDGET:-15000}
+      TOMTOM_ROUTING_BUDGET: ${TOMTOM_ROUTING_BUDGET:-2000}
+      TOMTOM_FEED_URL: ${TOMTOM_FEED_URL:-}
+      TOMTOM_DATEX_URL: ${TOMTOM_DATEX_URL:-}
       # ALO 153 / Beyaz Masa entegrasyonu (bkz. docs/entegrasyon/alo153.md). Üretimde uzun rastgele anahtar verin.
       INTAKE_SECRETS: ${INTAKE_SECRETS:-alo153=dev-alo153-anahtar,beyaz_masa=dev-beyazmasa-anahtar}
       INTAKE_CODE_MAP: ${INTAKE_CODE_MAP:-1201:su_ariza,1202:su_ariza,1305:temizlik,1410:yol_kaldirim}
@@ -74,6 +84,14 @@ services:
   fleet:                                         # canlı araç konumları: toplu taşıma, zabıta, itfaiye, hizmet, tuzlama (TEMSİLİ)
     build: ./services/api
     command: ["python", "-m", "app.feeds.fleet"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  traffic-feed:                                  # TomTom canlı trafik (anahtar yoksa bekler; temsili kameralar sürer)
+    build: ./services/api
+    command: ["python", "-m", "app.traffic.tomtom.worker"]
     environment: *apienv
     depends_on:
       seed: { condition: service_completed_successfully }

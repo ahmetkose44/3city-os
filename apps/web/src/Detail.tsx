@@ -154,7 +154,7 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
           <p className="note">Uydu 375 m çözünürlükte ısı anomalisi görür; anız ve tarla yakma da çıkar. İtfaiye ihbar kaydıyla karşılaştırın.</p></>
       )}
       {sel.kind === 'eonet' && <><small className="kind">NASA EONET doğal olay</small><h3>{p.title}</h3><p>{p.category}</p>{p.link && <p><a href={p.link} target="_blank" rel="noreferrer">Kaynak</a></p>}</>}
-      {sel.kind === 'traffic' && (<><small className="kind">Yol yükü {p.measured ? '· kamera ölçümü' : '· tahmini'} <Mock /></small><h3>{p.name}</h3>
+      {sel.kind === 'traffic' && (<><small className="kind">Yol yükü · {p.measured ? 'kamera ölçümü' : String(p.source ?? '').startsWith('tomtom') ? `TomTom canlı hız, güven %${Math.round(Number(p.confidence ?? 0) * 100)}` : 'tahmini'} {!String(p.source ?? '').startsWith('tomtom') && <Mock />}</small><h3>{p.name}</h3>
         <p>Yük oranı %{Math.round(Number(p.x) * 100)} · ortalama {p.speed_kmh} km/sa{p.sensitive ? ` · ${p.sensitive === 'okul' ? 'okul bölgesi' : 'mahalle içi'}` : ''}</p>
         <p className="note">Öneriler ve “ne olur” denemesi: Hava ve trafik ekranı, Akıllı yönlendirme.</p></>)}
       {sel.kind === 'grid-cell' && <GridCell id={p.id} />}

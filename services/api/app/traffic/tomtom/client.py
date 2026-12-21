@@ -1,0 +1,123 @@
+"""TomTom HTTP istemcisi ve aylık kota sayacı.
+
+Uçlar (2026-12 belgeleri): Orbis ailesi `apiVersion=2` ister, anahtar `TomTom-Api-Key` başlığında gider.
+- Akış karosu:  Orbis /maps/orbis/traffic/flow/vector/tile/{z}/{x}/{y}  (özellik: relative_speed, road_closure,
+                road_category; isteğe bağlı absolute_speed, openlr)
+                Eski  /traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf  (özellik: traffic_level 0-1)
+- Olaylar:      Orbis /maps/orbis/traffic/incidents/details?bbox=...      Eski /traffic/services/5/incidentDetails
+- Segment:      /traffic/services/4/flowSegmentData/relative0/10/json?point=enlem,boylam (Orbis karşılığı yok)
+- Güzergâh:     Orbis /maps/orbis/routing/calculateRoute/{a}:{b}/json?traffic=live
+"""
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import httpx
+
+from ... import config
+
+INCIDENT_FIELDS = ("{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,"
+                   "events{description,code},startTime,endTime,from,to,length,delay,roadNumbers}}}")
+
+
+def enabled() -> bool:
+    return bool(config.TOMTOM_API_KEY)
+
+
+def _client() -> httpx.Client:
+    h = {"TomTom-Api-Key": config.TOMTOM_API_KEY, "Accept-Language": config.TOMTOM_LANG,
+         "User-Agent": "3city-os-traffic/1.0"}
+    return httpx.Client(base_url=config.TOMTOM_BASE_URL, headers=h, timeout=20)
+
+
+def _orbis() -> bool:
+    return config.TOMTOM_API_FAMILY == "orbis"
+
+
+# ---------------- kota ----------------
+def take(conn, product: str, n: int = 1) -> bool:
+    """Bu ayın bütçesinden n istek düşer; bütçe biterse False (istek atılmaz)."""
+    month = date.today().replace(day=1)
+    budget = config.TOMTOM_BUDGET.get(product, 0)
+    conn.execute("INSERT INTO api_quota (provider, product, month, used, budget) VALUES ('tomtom', %s, %s, 0, %s) "
+                 "ON CONFLICT (provider, product, month) DO UPDATE SET budget = EXCLUDED.budget", (product, month, budget))
+    r = conn.execute("UPDATE api_quota SET used = used + %s, last_at = now() WHERE provider='tomtom' AND product=%s "
+                     "AND month=%s AND used + %s <= budget RETURNING used", (n, product, month, n)).fetchone()
+    return r is not None
+
+
+def note_error(conn, product: str, msg: str):
+    conn.execute("UPDATE api_quota SET last_error = %s, last_error_at = now() WHERE provider='tomtom' AND product=%s "
+                 "AND month = date_trunc('month', now())::date", (msg[:300], product))
+
+
+# ---------------- uçlar ----------------
+def flow_tile(z: int, x: int, y: int) -> bytes:
+    with _client() as c:
+        if _orbis():
+            params = {"apiVersion": 2}
+            if config.TOMTOM_FLOW_ATTRIBUTES:
+                params["attributes"] = config.TOMTOM_FLOW_ATTRIBUTES
+            r = c.get(f"/maps/orbis/traffic/flow/vector/tile/{z}/{x}/{y}", params=params)
+        else:
+            r = c.get(f"/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf",
+                      params={"key": config.TOMTOM_API_KEY, "tags": "[road_category,road_closure]"})
+        r.raise_for_status()
+        return r.content
+
+
+def incidents(bbox: tuple[float, float, float, float]) -> list[dict]:
+    b = ",".join(f"{v:.5f}" for v in bbox)
+    with _client() as c:
+        if _orbis():
+            r = c.get("/maps/orbis/traffic/incidents/details", params={"apiVersion": 2, "bbox": b, "timeValidity": "present"})
+        else:
+            r = c.get("/traffic/services/5/incidentDetails",
+                      params={"key": config.TOMTOM_API_KEY, "bbox": b, "fields": INCIDENT_FIELDS,
+                              "language": config.TOMTOM_LANG, "timeValidityFilter": "present"})
+        r.raise_for_status()
+        return r.json().get("incidents") or []
+
+
+def flow_segment(lat: float, lon: float) -> dict:
+    with _client() as c:
+        r = c.get("/traffic/services/4/flowSegmentData/relative0/10/json",
+                  params={"key": config.TOMTOM_API_KEY, "point": f"{lat:.6f},{lon:.6f}", "unit": "kmph"})
+        r.raise_for_status()
+        return r.json().get("flowSegmentData") or {}
+
+
+def route(a: tuple[float, float], b: tuple[float, float]) -> dict:
+    """a, b: (boylam, enlem). Dönen: summary (travelTimeInSeconds, trafficDelayInSeconds, lengthInMeters)."""
+    loc = f"{a[1]:.6f},{a[0]:.6f}:{b[1]:.6f},{b[0]:.6f}"
+    with _client() as c:
+        if _orbis():
+            r = c.get(f"/maps/orbis/routing/calculateRoute/{loc}/json",
+                      params={"apiVersion": 2, "traffic": "live", "routeType": "fast"})
+        else:
+            r = c.get(f"/routing/1/calculateRoute/{loc}/json",
+                      params={"key": config.TOMTOM_API_KEY, "traffic": "true", "routeType": "fastest"})
+        r.raise_for_status()
+        routes = r.json().get("routes") or []
+        return routes[0]["summary"] if routes else {}
+
+
+def fetch_url(url: str) -> bytes:
+    """Kurumsal akış: sözleşmede verilen adres (anahtar adrese gömülü olabilir)."""
+    with httpx.Client(timeout=60, headers={"Accept-Encoding": "gzip"}) as c:
+        r = c.get(url)
+        r.raise_for_status()
+        return r.content
+
+
+def incident_props(f: dict) -> dict:
+    """Orbis (lengthInMeters, delayInSeconds) ve v5 (length, delay) adlarını birleştirir."""
+    p = f.get("properties") or {}
+    ev = p.get("events") or []
+    return {"id": p.get("id"), "category": p.get("iconCategory"), "magnitude": p.get("magnitudeOfDelay"),
+            "description": "; ".join(e.get("description", "") for e in ev if e.get("description")) or None,
+            "from_name": p.get("from"), "to_name": p.get("to"),
+            "length_m": p.get("lengthInMeters", p.get("length")), "delay_s": p.get("delayInSeconds", p.get("delay")),
+            "start_time": p.get("startTime"), "end_time": p.get("endTime"),
+            "roads": p.get("roadNumbers") or [], "geometry": json.dumps(f.get("geometry"))}

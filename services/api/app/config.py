@@ -36,3 +36,24 @@ OIDC_JWKS_URL = os.environ.get("OIDC_JWKS_URL", OIDC_ISSUER + "/protocol/openid-
 OIDC_CLIENT_ID = os.environ.get("OIDC_CLIENT_ID", "3city-web")
 OIDC_PUBLIC_URL = os.environ.get("OIDC_PUBLIC_URL", "http://localhost:8081")                # tarayıcının gittiği adres
 OIDC_REALM = os.environ.get("OIDC_REALM", "3city")
+
+# TomTom trafik (bkz. docs/tomtom-trafik.md). Anahtar yoksa hiçbir istek atılmaz, temsili kamera akışı sürer.
+TOMTOM_API_KEY = os.environ.get("TOMTOM_API_KEY", "")
+TOMTOM_BASE_URL = os.environ.get("TOMTOM_BASE_URL", "https://api.tomtom.com").rstrip("/")
+TOMTOM_API_FAMILY = os.environ.get("TOMTOM_API_FAMILY", "orbis")          # orbis (apiVersion=2) | legacy (v4/v5)
+TOMTOM_FLOW_ZOOM = int(os.environ.get("TOMTOM_FLOW_ZOOM", "13"))
+TOMTOM_FLOW_ATTRIBUTES = os.environ.get("TOMTOM_FLOW_ATTRIBUTES", "")      # Orbis karo "attributes" (ör. openlr eklemek için)
+TOMTOM_LANG = os.environ.get("TOMTOM_LANG", "tr-TR")
+# Aylık bütçe (istek). Ücretsiz katman: karo 200 bin, olay ayrıntısı 2,5 bin, segment 20 bin. Pay bırakılır.
+TOMTOM_BUDGET = {
+    "flow_tile": int(os.environ.get("TOMTOM_FLOW_TILE_BUDGET", "60000")),
+    "incidents": int(os.environ.get("TOMTOM_INCIDENT_BUDGET", "2200")),
+    "flow_segment": int(os.environ.get("TOMTOM_SEGMENT_BUDGET", "15000")),
+    "routing": int(os.environ.get("TOMTOM_ROUTING_BUDGET", "2000")),
+}
+TOMTOM_MIN_INTERVAL_S = int(os.environ.get("TOMTOM_MIN_INTERVAL_S", "300"))   # karo yoklaması en sık 5 dk
+TOMTOM_KEEP_HOURS = int(os.environ.get("TOMTOM_KEEP_HOURS", "48"))            # ham hız kayıtları ne kadar saklanır
+# Kurumsal akış (sözleşme sonrası): protobuf TrafficFlowGroup ve/veya DATEX II adresi
+TOMTOM_FEED_URL = os.environ.get("TOMTOM_FEED_URL", "")
+TOMTOM_DATEX_URL = os.environ.get("TOMTOM_DATEX_URL", "")
+TOMTOM_FEED_INTERVAL_S = int(os.environ.get("TOMTOM_FEED_INTERVAL_S", "60"))
