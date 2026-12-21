@@ -7,7 +7,7 @@ sinyalize kavşak sayısı saklanır. Biriken ölçümlerden şu doğrusal model
 
 f: sınıfın süre çarpanı (>1: model o sınıfta fazla hızlı), D: boş yolda kavşak başına gecikme (sn).
 Az ölçümde çarpanlar 1'e, D önsel değere çekilir (sönüm), böylece tek ölçüm modeli savurmaz.
-Yolun uzunluğu TomTom'unkinden %20'den fazla farklıysa iki taraf aynı yolu gitmemiştir (tek yön, kapalı yol,
+Yolun uzunluğu TomTom'unkinden %10'dan fazla farklıysa iki taraf aynı yolu gitmemiştir (tek yön, kapalı yol,
 farklı kavşak noktası): o ölçüm dışarıda bırakılır ve sayılır.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from .model import ROAD_CLASS, junction_delay
 D_PRIOR = round(junction_delay(0.0, 1800.0), 1)   # boş yolda HCM d1 ≈ 13,6 sn
 F_MIN, F_MAX = 0.5, 3.0
 D_MIN, D_MAX = 0.0, 90.0
-LEN_TOL = 0.20          # uzunluk farkı bundan büyükse yol eşleşmedi
+LEN_TOL = 0.10          # uzunluk farkı bundan büyükse yol eşleşmedi (aynı yolu gitmemiş sayılır)
 LAMBDA = 0.2            # sönüm (ortalama bir ölçümün 0,2 katı); ölçüm sayısı arttıkça etkisi azalır
 TARGET_MAPE = 15.0      # bunun altında ve yeterli ölçümle "kalibre"
 MIN_SAMPLES = 8

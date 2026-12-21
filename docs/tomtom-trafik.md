@@ -108,7 +108,7 @@ Güzergâh kontrolü (kameralı kavşaklar arası 4 koridor) her çalıştığı
 `TomTom serbest akış süresi ≈ Σ çarpan(sınıf) × model süresi(sınıf) + kavşak gecikmesi × kavşak sayısı`
 
 - Az ölçümde ya da koridor sayısı az iken tek ortak çarpan kullanılır; farklı koridor arttıkça sınıf bazında çarpanlara geçilir. Sönüm, tek ölçümün modeli savurmasını önler.
-- Model yolunun uzunluğu TomTom'unkinden %20'den fazla farklıysa iki taraf aynı yolu gitmemiştir (tek yön, kapalı yol). Bu ölçüm dışarıda bırakılır ve panoda "farklı yol" olarak görünür.
+- Model yolunun uzunluğu TomTom'unkinden %10'dan fazla farklıysa iki taraf aynı yolu gitmemiştir (tek yön, kapalı yol). Bu ölçüm dışarıda bırakılır ve panoda "farklı yol" olarak görünür.
 - Sonuç `traffic_calibration` tablosunda saklanır (30 gün) ve trafik motoruna uygulanır: sınıf hızı ve kavşak gecikmesi.
 - "Veri kaynakları" kartı canlı model ↔ TomTom hatasını (son 48 saat) gösterir. Hata %15'in altına inene ve en az 8 ölçüm birikene kadar karar önerilerindeki kazançlar "kalibre edilmedi" diye işaretlenir.
 - Yeni şema göçleri (015 ve sonrası) mevcut veritabanına her açılışta seed tarafından uygulanır (`schema_migration` tablosu); veritabanını silmek gerekmez.
