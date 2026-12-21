@@ -97,7 +97,7 @@ export default function Saha() {
 
   const refresh = useCallback(async () => {
     if (!team || !net) return
-    try { const d = await call<Any>(team, 'GET', team.unit === 'grid' ? '/api/v1/field/grid' : '/api/v1/field/jobs'); setData(d); save(tk('data'), d) } catch { /* çevrimdışı: son kopya */ }
+    try { const d = await call<Any>(team, 'GET', (team.unit === 'grid' || team.unit === 'muhtar') ? '/api/v1/field/grid' : '/api/v1/field/jobs'); setData(d); save(tk('data'), d) } catch { /* çevrimdışı: son kopya */ }
   }, [team, net])
 
   const flush = useCallback(async () => {
@@ -170,7 +170,7 @@ export default function Saha() {
     </div>
   )
 
-  if (team.unit === 'grid') return (
+  if (team.unit === 'grid' || team.unit === 'muhtar') return (
     <GridHome team={team} data={data} net={net} outbox={outbox.length} demoLoc={demoLoc} busy={busy} setBusy={setBusy} toast={toast} msg={msg}
       send={(path, body, label, patch) => {
         const a: Act = { id: uid(), cid: path, action: label, client_ts: new Date().toISOString(), path, body }

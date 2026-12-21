@@ -70,7 +70,7 @@ def history(cur, days: int = 60, per_day: int = 110):
     nbs = cur.execute("SELECT id, tenant_id, population, ST_X(ST_PointOnSurface(geom)) AS x, ST_Y(ST_PointOnSurface(geom)) AS y "
                       "FROM neighborhood WHERE population > 0").fetchall()
     teams: dict = {}
-    for t in cur.execute("SELECT id, unit, tenant_id FROM field_team WHERE unit <> 'grid'").fetchall():
+    for t in cur.execute("SELECT id, unit, tenant_id FROM field_team WHERE unit NOT IN ('grid', 'muhtar')").fetchall():
         teams.setdefault((t["unit"], t["tenant_id"]), []).append(t["id"])
     now = datetime.now(timezone.utc)
     rnd = random.Random(7)

@@ -70,6 +70,7 @@ services:
     volumes:
       - ./data/geo:/data/geo:ro
       - ./data/sql-migrations:/data/sql-migrations:ro   # 015 ve sonrası mevcut veritabanına burada uygulanır
+      - ./data/private:/data/private:ro                 # depoya girmeyen dosyalar (ör. muhtar-iletisim.csv); klasör yoksa boş bağlanır
     depends_on:
       db: { condition: service_healthy }
     restart: "no"

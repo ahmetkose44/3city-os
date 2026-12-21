@@ -15,13 +15,13 @@ export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
   coverage?: { stations: Any[]; recommended?: Any }
   quakeResult?: { neighborhoods: Any[]; fault_line: number[][] } | null
-  focus?: [number, number] | null
+  focus?: [number, number] | [number, number, number] | null   // [boylam, enlem, (yakınlık)]
   complaints?: FC; teams?: FC; poi?: FC
   nbValues?: Record<string, number> | null   // sosyal göstergeler: mahalle başına değer (renklendirme)
   vehicles?: FC; transitLines?: FC; transitStops?: FC; infra?: FC; works?: FC; zoning?: FC
   aircraft?: FC; fires?: FC; eonet?: FC
   traffic?: FC; cameras?: FC; trafficPlan?: FC   // akıllı yönlendirme: yük oranı, kameralar, seçili öneri
-  gridCells?: FC; gridOfficers?: FC                // grid yönetimi: 500 m hücreler ve grid görevlileri
+  gridCells?: FC; gridOfficers?: FC                // grid yönetimi: mahalle hücreleri ve muhtarlar (ya da 500 m hücreler)
   airSensors?: FC; poles?: FC                      // mikro hava sensörleri ve akıllı direkler
 }
 
@@ -431,7 +431,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
 
   useEffect(() => {
     const m = map.current
-    if (ready && m && overlays.focus) m.flyTo({ center: overlays.focus, zoom: 15.5, pitch: 60, duration: 1400 })
+    if (ready && m && overlays.focus) m.flyTo({ center: [overlays.focus[0], overlays.focus[1]], zoom: overlays.focus[2] ?? 15.5, pitch: 60, duration: 1400 })
   }, [ready, overlays.focus])
 
   useEffect(() => {
@@ -497,12 +497,16 @@ function tooltipHtml(f: MapGeoJSONFeature) {
     case 'traffic':
       return `<b>${esc(p.name)}</b><br>yük oranı ${esc(p.x)} · ${esc(p.speed_kmh)} km/sa<br><small>${p.measured ? 'kamera ölçümü' : String(p.source ?? '').startsWith('tomtom') ? 'TomTom canlı hız' : 'tahmini arka plan akışı'}${p.sensitive ? ' · ' + (p.sensitive === 'okul' ? 'okul bölgesi' : 'mahalle içi') : ''}</small>`
     case 'grid-cells':
+      if (p.kind === 'mahalle')
+        return `<b>${esc(p.neighborhood)} Mahallesi</b><br>Muhtar ${esc(p.muhtar ?? '—')}${p.officer_phone ? ' · ' + esc(p.officer_phone) : ''}<br><small>${esc(p.open)} açık iş${Number(p.overdue) ? ' · ' + esc(p.overdue) + ' SLA aşımı' : ''}${Number(p.pending_verify) ? ' · ' + esc(p.pending_verify) + ' teyit bekliyor' : ''}</small>`
       return `<b>Grid hücresi ${esc(p.id)}</b> · ${esc(p.neighborhood)}<br>${esc(p.officer)}<br><small>${p.hours_since == null ? 'son 7 günde devriye yok' : 'son devriye ' + esc(p.hours_since) + ' sa önce'} · ${esc(p.open)} açık iş${Number(p.overdue) ? ' · ' + esc(p.overdue) + ' SLA aşımı' : ''}</small>`
     case 'air-sensors':
       return `<b>Mikro hava sensörü ${esc(p.id)}</b> · ${esc(p.neighborhood)}<br>PM2.5 ${esc(p.pm25)} µg/m³ · ${esc(p.level_tr)}<br><small>PM10 ${esc(p.pm10)} · NO₂ ${esc(p.no2)} · 24 sa ort. ${esc(p.pm25_24h)} (temsili)</small>`
     case 'poles':
       return `<b>Akıllı direk ${esc(p.id)}</b><br>${esc(p.road_name)}<br><small>${p.status !== 'ok' ? 'ARIZALI' : p.dim_pct ? 'ışık %' + esc(p.dim_pct) : 'gündüz kapalı'} · ${[p.has_camera && 'kamera', p.has_air && 'hava', p.has_noise && 'gürültü', p.has_5g && '5G', p.has_ev && 'şarj', p.has_sos && 'acil buton'].filter(Boolean).join(', ')} (temsili)</small>`
     case 'grid-officers':
+      if (p.unit === 'muhtar')
+        return `<b style="color:#a78bfa">● ${esc(p.person_name)}</b><br><small>${esc(String(p.name).replace(/ Muhtarı .*$/, ''))} muhtarı${p.phone ? ' · ' + esc(p.phone) : ''}</small>`
       return `<b style="color:#a78bfa">● ${esc(p.name)}</b><br><small>${esc(p.id)} · ${esc(p.cells)} hücre · ${p.status === 'off_duty' ? 'mesai dışı' : p.current_cell ? esc(p.current_cell) + ' hücresinde devriyede' : 'görevde'} (temsili)</small>`
     case 'cameras':
       return `<b style="color:#338ced">◉ ${esc(p.name)}</b><br><small>Kavşak kamerası ${esc(p.id)} · temsili sayım</small>`

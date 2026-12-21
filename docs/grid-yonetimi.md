@@ -60,3 +60,23 @@ Telefon eylemleri `client_action_id` taşır; internet yokken telefonda bekler, 
 
 Görevliler, devriyeler, görevli bildirimleri ve teyitler `MOCK_GRID=1` ile üretilir (gündüz görevlilerin %90'ı, gece
 üçte biri sahada; %6'sı izinli). Gerçek kullanımda `MOCK_GRID=0` yapılır, kayıtlar yalnız telefondan gelir.
+
+## Mahalle kipi: hücre = mahalle, sorumlu = muhtar (varsayılan, 2026-12-21)
+
+`GRID_MODE=mahalle` (varsayılan) ile her mahalle bir hücredir ve sorumlusu mahalle muhtarıdır. `GRID_MODE=kare` eski
+500 m hücreleri ve TEMSİLİ grid görevlilerini kullanır.
+
+- **Kaynak:** Battalgazi (104 mahalle) https://www.battalgazi.bel.tr/mahalle-ve-muhtarlarimiz/ ve Yeşilyurt (82 mahalle)
+  https://yesilyurt.bel.tr/muhtarlar, 2026-12-21'de okundu (`data/muhtar/*.txt`). Seçim ya da muhtar değişikliğinden
+  sonra listeyi güncelleyip `scripts/overture/muhtar_grid.py` ile `data/geo/mahalle_grid.json` yeniden üretilmeli.
+- **Sınırlar:** 111 kentsel mahalle mevcut sınırla, 72 kırsal mahalle Overture mahalle/köy alanıyla (kentsel mahallelerle
+  çakışan kısım çıkarıldı), 2 mahalle yaklaşık (köy noktasından Voronoi, 1,5 km ile sınırlı). Fırıncı'nın haritada
+  karşılığı yok, hücresi üretilmedi. Cumhuriyet Örnek Köy, Yeşilyurt'taki Cumhuriyet köy noktasıyla eşlendi (doğrulanmalı).
+  2. Organize Sanayi Bölgesi'nin muhtarı olmadığı için hücresi yok.
+- **Telefonlar depoda tutulmaz.** `data/private/muhtar-iletisim.csv` (ilce, mahalle, telefon, kaynak, tarih) varsa seed
+  okur; klasör git'e girmez. Telefonlar yalnız personel ekranlarında görünür.
+- **Muhtarlar gerçek kişidir:** onların adına TEMSİLİ devriye, bildirim ya da teyit üretilmez. Hücre rengi yalnız açık,
+  geciken ve teyit bekleyen işlere bakar. Çözülen iş teyit için muhtara düşer; muhtar saha uygulamasına kendi koduyla
+  (`MHT-BG-…`, `MHT-YS-…`) girebilir.
+- **Mevcut kurulum:** seed bir kez dönüştürür. TEMSİLİ devriyeler silinir, şikâyet ve sensör kayıtları konumla yeni
+  hücreye taşınır, kare hücreler kaldırılır.

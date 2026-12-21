@@ -1,5 +1,5 @@
-// Grid yönetimi (Pekin modeli): şehir 500 m hücrelere bölünür, her hücrenin bir grid görevlisi vardır.
-// Görevli hücresini dolaşır, sorunu vatandaş aramadan görür ve fotoğrafla bildirir; iş bitince yerinde teyit eder.
+// Grid yönetimi (Pekin modeli). Varsayılan: her mahalle bir hücre, sorumlusu mahalle muhtarı (belediye sitesinden).
+// Eski kip (GRID_MODE=kare): 500 m hücreler ve TEMSİLİ grid görevlileri; görevli dolaşır, bildirir, teyit eder.
 import { useEffect, useState } from 'react'
 import { api, type Any, type FC } from '../api'
 import { n0 } from '../format'
@@ -10,12 +10,13 @@ const STATE: Record<string, [string, string]> = { ok: ['ok', 'Düzenli'], watch:
 const since = (h: number | null) => (h == null ? 'kayıt yok' : h < 1 ? `${Math.round(h * 60)} dk önce` : `${h.toLocaleString('tr-TR')} sa önce`)
 
 export default function Grid({ tenant, cells, officers, focus }: {
-  tenant: string; cells: FC | null; officers: FC | null; focus: (c: [number, number]) => void
+  tenant: string; cells: FC | null; officers: FC | null; focus: (c: [number, number] | [number, number, number]) => void
 }) {
   const [s, setS] = useState<Any>(null)
   const [sel, setSel] = useState<string | null>(null)
   const [cell, setCell] = useState<Any>(null)
   const [phone, setPhone] = useState<string>('')
+  const [q, setQ] = useState('')
   useEffect(() => {
     let on = true
     const load = () => api.get<Any>('/api/v1/grid/summary').then(d => on && setS(d)).catch(() => {})
@@ -28,10 +29,12 @@ export default function Grid({ tenant, cells, officers, focus }: {
   const pick = (id: string) => {
     setSel(id)
     const f = cells?.features.find(x => x.id === id)
-    if (f) { const ring = f.geometry.coordinates[0] as number[][]; focus([(ring[0][0] + ring[2][0]) / 2, (ring[0][1] + ring[2][1]) / 2]) }
+    if (f) focus(center(f.geometry))
   }
   if (!s) return <div className="empty">Yükleniyor…</div>
   const loopMax = Math.max(1, ...s.loop_today.map((x: Any) => x.n))
+  const mh = s.mode === 'mahalle'
+  if (mh) return <Mahalle s={s} cell={cell} offs={offs} q={q} setQ={setQ} pick={pick} close={() => setSel(null)} loopMax={loopMax} />
   return (
     <>
       <div className="kpis">
@@ -105,4 +108,83 @@ function Officer({ o }: { o: Any }) {
   return <tr><td>{o.name.replace('Grid görevlisi ', '')} <small className="muted">{o.id}</small></td>
     <td><Pill level={o.coverage >= 90 ? 'ok' : o.coverage >= 60 ? 'warn' : 'crit'}>%{o.coverage}</Pill> <small>{o.covered}/{o.cells}</small></td>
     <td>{o.patrols}</td><td>{o.reports}</td><td>{o.verified}</td></tr>
+}
+
+// GeoJSON (Polygon / MultiPolygon) için kaba merkez: sınır kutusunun ortası
+function center(g: Any): [number, number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  const walk = (c: Any) => { if (typeof c[0] === 'number') { x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); y0 = Math.min(y0, c[1]); y1 = Math.max(y1, c[1]) } else c.forEach(walk) }
+  walk(g.coordinates)
+  const span = Math.max(x1 - x0, (y1 - y0) * 1.27, 0.002)
+  return [(x0 + x1) / 2, (y0 + y1) / 2, Math.min(16, Math.max(10, Math.log2(360 / span) - 1.2))]
+}
+
+const tr = (s: string) => s.toLocaleLowerCase('tr-TR')
+
+// Mahalle kipi: hücre = mahalle, sorumlu = muhtar. Muhtar adına devriye ya da bildirim üretilmez.
+function Mahalle({ s, cell, offs, q, setQ, pick, close, loopMax }: {
+  s: Any; cell: Any; offs: Any[]; q: string; setQ: (v: string) => void; pick: (id: string) => void; close: () => void; loopMax: number
+}) {
+  const list = offs.filter(o => !q || tr(`${o.name} ${o.person_name ?? ''}`).includes(tr(q)))
+  return (
+    <>
+      <div className="kpis">
+        <Kpi label="Mahalle hücresi" value={n0(s.cells)} sub={<>{s.states.alert} uyarı · {s.states.watch} izlenmeli</>} level={s.states.alert ? 'warn' : 'ok'} />
+        <Kpi label="Muhtar" value={n0(s.officers)} sub="belediye sitelerinden" />
+        <Kpi label="Açık iş" value={n0(s.hot_cells.reduce((a: number, r: Any) => a + r.open, 0))} sub="en yoğun mahallelerde" />
+        <Kpi label="Kapalı döngü" value={`%${s.closed_loop_rate}`} sub={`${s.pending_verify} iş muhtar teyidi bekliyor`} level={s.closed_loop_rate >= 90 ? 'ok' : 'warn'} />
+      </div>
+
+      {cell && (
+        <Section title={`${cell.neighborhood ?? cell.id} Mahallesi`} right={<button className="btn ghost" onClick={close}>Kapat</button>}>
+          <p><Pill level={STATE[cell.state][0]}>{STATE[cell.state][1]}</Pill> Muhtar <b>{cell.muhtar ?? '—'}</b>
+            {cell.officer_phone && <> · <a href={`tel:${cell.officer_phone.replace(/\s/g, '')}`}>{cell.officer_phone}</a></>}</p>
+          <p className="muted"><small>{n0(cell.buildings)} bina{cell.population_est ? ` · yaklaşık ${n0(cell.population_est)} kişi` : ''} · sınır: {cell.geom_source}
+            {cell.officer_source && <> · kaynak: <a href={cell.officer_source} target="_blank" rel="noreferrer">belediye sitesi</a> ({cell.officer_source_date})</>}</small></p>
+          <p className="muted">{cell.open} açık iş{cell.overdue ? `, ${cell.overdue} SLA aşımı` : ''}{cell.pending_verify ? ` · ${cell.pending_verify} iş muhtar teyidi bekliyor` : ''}</p>
+          {cell.complaints.length > 0 && <table className="tbl"><thead><tr><th>Kayıt</th><th>Konu</th><th>Durum</th></tr></thead><tbody>
+            {cell.complaints.slice(0, 8).map((k: Any) => <tr key={k.id}><td>{k.id}</td><td>{k.category_tr}</td>
+              <td>{k.status_tr}{k.verify_status === 'pending' ? ' · teyit bekliyor' : k.verify_status === 'confirmed' ? ' · teyitli' : k.reopen_count ? ' · yeniden açıldı' : ''}</td></tr>)}
+          </tbody></table>}
+        </Section>
+      )}
+
+      {s.hot_cells.length > 0 && <Section title="Açık işi en çok olan mahalleler">
+        <table className="tbl"><thead><tr><th>Mahalle</th><th>Muhtar</th><th>Açık</th><th>Durum</th></tr></thead><tbody>
+          {s.hot_cells.map((r: Any) => <tr key={r.id} onClick={() => pick(r.id)} style={{ cursor: 'pointer' }}>
+            <td>{r.neighborhood}</td><td>{(r.officer ?? '').replace(/^.* Muhtarı /, '')}</td><td>{r.open}{r.overdue ? ` (${r.overdue} gecikmiş)` : ''}</td>
+            <td><Pill level={STATE[r.state][0]}>{STATE[r.state][1]}</Pill></td></tr>)}
+        </tbody></table>
+      </Section>}
+
+      <Section title="Muhtar rehberi" right={<input placeholder="Mahalle ya da muhtar ara" value={q} onChange={e => setQ(e.target.value)} style={{ width: 170 }} />}
+        note="Adlar ve telefonlar Battalgazi ve Yeşilyurt belediyelerinin sitelerinden alındı; tarih ve kaynak her satırda. Seçim ya da değişiklik sonrası güncellenmeli.">
+        <div style={{ maxHeight: 340, overflow: 'auto' }}>
+          <table className="tbl"><thead><tr><th>Mahalle</th><th>Muhtar</th><th>Telefon</th></tr></thead><tbody>
+            {list.map(o => <tr key={o.id} onClick={() => pick(o.id.replace(/^MHT-/, 'M-'))} style={{ cursor: 'pointer' }}>
+              <td>{o.name.replace(/ Muhtarı .*$/, '')}<small className="muted"> {o.tenant_id === 'battalgazi' ? 'Battalgazi' : 'Yeşilyurt'}</small></td>
+              <td>{o.person_name}</td>
+              <td>{o.phone ? <a href={`tel:${o.phone.replace(/\s/g, '')}`} onClick={e => e.stopPropagation()}>{o.phone}</a> : <small className="muted">yok</small>}</td></tr>)}
+          </tbody></table>
+        </div>
+      </Section>
+
+      <Section title="Bugünkü kapalı döngü"
+        note="Bulma, kayıt, sevk, işlem, çözüm, teyit, kapanış. Çözüldü denen iş mahallenin muhtarına teyit için düşer; muhtar saha uygulamasından onaylar ya da yeniden açar.">
+        <ol className="loop">{s.loop_today.map((x: Any, i: number) => (
+          <li key={x.step}><span>{i + 1}. {x.step}</span><i style={{ width: `${(x.n / loopMax) * 100}%` }} /><b>{x.n}</b></li>
+        ))}</ol>
+      </Section>
+
+      <Section title="Nasıl çalışır">
+        <ul className="incidents">
+          <li><b>Her mahalle bir hücre</b><small>{n0(s.cells)} mahalle; kentte gerçek mahalle sınırı, kırsalda Overture köy/mahalle alanı kullanıldı. Sınırı olmayanlar yaklaşık çizildi.</small></li>
+          <li><b>Sorumlu muhtar</b><small>İş bitince teyit mahallenin muhtarına düşer. Muhtar, saha uygulamasına kendi koduyla girip fotoğraflı bildirim de yapabilir.</small></li>
+          <li><b>Renk</b><small>Yeşil düzenli, sarı açık iş ya da teyit bekliyor, kırmızı SLA aşımı.</small></li>
+        </ul>
+        <div className="legend-row">{Object.entries(GRID_COLORS).map(([k, c]) => <span key={k}><i style={{ background: c }} />{STATE[k][1]}</span>)}</div>
+      </Section>
+      <p className="note">{s.note}</p>
+    </>
+  )
 }

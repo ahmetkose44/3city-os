@@ -1,6 +1,7 @@
 """Grid (hücre) yönetimi.
 
-Şehir 500 m'lik hücrelere bölünür, her hücrenin sorumlu bir grid görevlisi vardır. Kapalı döngü yedi adımdır:
+Her mahalle bir hücredir (GRID_MODE=mahalle, varsayılan), sorumlusu mahalle muhtarıdır; GRID_MODE=kare ile 500 m'lik
+hücreler ve TEMSİLİ grid görevlileri kullanılır. Kapalı döngü yedi adımdır:
 1 bulma (görevli ya da vatandaş), 2 kayıt, 3 sevk (ilgili birime), 4 işlem, 5 çözüm, 6 teyit (hücrenin görevlisi
 yerinde bakar), 7 kapanış. Teyitte sorun sürüyorsa kayıt yeniden açılır.
 
@@ -41,7 +42,9 @@ CELL_STATS = """
                count(*) FILTER (WHERE verify_status='pending') AS verify
         FROM complaint WHERE grid_cell_id IS NOT NULL AND (status NOT IN ('resolved','rejected')
              OR created_at > now() - interval '7 days' OR verify_status='pending') GROUP BY 1)
-  SELECT g.id, g.tenant_id, g.officer_id, t.name AS officer, t.status AS officer_status, n.name AS neighborhood,
+  SELECT g.id, g.tenant_id, g.officer_id, t.name AS officer, t.status AS officer_status,
+         coalesce(g.name, n.name) AS neighborhood, g.kind, g.geom_source, t.person_name AS muhtar, t.phone AS officer_phone,
+         t.source_url AS officer_source, t.source_date AS officer_source_date,
          g.buildings, g.population_est, p.last AS last_patrol, coalesce(p.n24, 0) AS patrols_24h, coalesce(p.now_, false) AS patrolling,
          round((extract(epoch FROM now() - p.last) / 3600)::numeric, 1)::float AS hours_since,
          coalesce(k.open, 0) AS open, coalesce(k.overdue, 0) AS overdue, coalesce(k.reports24, 0) AS reports_24h,
@@ -53,6 +56,9 @@ CELL_STATS = """
 
 def cell_state(r: dict) -> str:
     h = r["hours_since"]
+    if r.get("kind") == "mahalle":
+        # muhtar devriye kaydı tutmaz: durum yalnız açık ve geciken işlere bakar
+        return "alert" if r["overdue"] else "watch" if r["open"] or r.get("pending_verify") else "ok"
     if r["overdue"] or h is None or h > PATROL_ALERT_H:
         return "alert"
     if r["open"] or h > PATROL_WATCH_H:
@@ -84,7 +90,8 @@ def summary(me: Identity = Ident):
         rows = _cells(c)
         n = len(rows) or 1
         off = c.execute("""SELECT count(*) AS n, count(*) FILTER (WHERE status <> 'off_duty') AS duty
-                           FROM field_team WHERE unit='grid'""").fetchone()
+                           FROM field_team t WHERE unit IN ('grid','muhtar')
+                             AND EXISTS (SELECT 1 FROM grid_cell g WHERE g.officer_id = t.id)""").fetchone()
         k = c.execute("""
           SELECT count(*) FILTER (WHERE created_at > now() - interval '24 hours') AS new24,
                  count(*) FILTER (WHERE channel='grid' AND created_at > now() - interval '24 hours') AS grid24,
@@ -104,13 +111,13 @@ def summary(me: Identity = Ident):
                  count(*) FILTER (WHERE verify_status='confirmed') AS kapanis
           FROM complaint WHERE created_at >= %s AND grid_cell_id IS NOT NULL""", (day0,)).fetchone()
         league = c.execute("""
-          SELECT t.id, t.name, t.tenant_id, t.status, count(DISTINCT g.id) AS cells,
+          SELECT t.id, t.name, t.tenant_id, t.status, t.unit, t.person_name, count(DISTINCT g.id) AS cells,
                  count(DISTINCT p.cell_id) AS covered, count(DISTINCT p.id) AS patrols,
                  (SELECT count(*) FROM complaint WHERE reported_by=t.id AND created_at > now() - interval '24 hours') AS reports,
                  (SELECT count(*) FROM complaint WHERE verified_by=t.id AND verified_at > now() - interval '24 hours') AS verified
           FROM field_team t JOIN grid_cell g ON g.officer_id = t.id
           LEFT JOIN grid_patrol p ON p.cell_id = g.id AND p.officer_id = t.id AND p.started_at > now() - interval '24 hours'
-          WHERE t.unit='grid' GROUP BY t.id ORDER BY t.id""").fetchall()
+          WHERE t.unit IN ('grid','muhtar') GROUP BY t.id ORDER BY t.id""").fetchall()
     for o in league:
         o["coverage"] = round(100 * o["covered"] / o["cells"]) if o["cells"] else 0
     league.sort(key=lambda o: (-o["coverage"], -o["reports"]))
@@ -134,7 +141,11 @@ def summary(me: Identity = Ident):
         "stale_cells": [lean(r) for r in stale], "hot_cells": [lean(r) for r in hot],
         "league_top": league[:6], "league_bottom": [o for o in league[-6:] if o not in league[:6]][::-1],
         "rules": {"watch_h": PATROL_WATCH_H, "alert_h": PATROL_ALERT_H},
-        "note": "Hücreler gerçek bina verisinden (Overture/OSM) üretildi; görevliler, devriye ve bildirimler TEMSİLİ.",
+        "mode": "mahalle" if rows and rows[0].get("kind") == "mahalle" else "kare",
+        "note": ("Her mahalle bir hücre; sorumlu, belediye sitesinde yayımlanan muhtar (kaynak ve tarih hücrede). "
+                 "Sınırlar Overture/OSM; muhtar adına devriye ve bildirim üretilmez."
+                 if rows and rows[0].get("kind") == "mahalle" else
+                 "Hücreler gerçek bina verisinden (Overture/OSM) üretildi; görevliler, devriye ve bildirimler TEMSİLİ."),
     }
 
 
@@ -168,11 +179,13 @@ def cell(cell_id: str, me: Identity = Ident):
 def officers(me: Identity = Ident):
     with tenant_tx(me.tenant) as c:
         rows = c.execute("""
-          SELECT t.id, t.name, t.tenant_id, t.status, ST_X(t.geom) AS lon, ST_Y(t.geom) AS lat,
+          SELECT t.id, t.name, t.tenant_id, t.status, t.unit, t.person_name, t.phone, t.source_url, t.source_date,
+                 ST_X(t.geom) AS lon, ST_Y(t.geom) AS lat,
                  (SELECT count(*) FROM grid_cell g WHERE g.officer_id = t.id) AS cells,
                  (SELECT cell_id FROM grid_patrol p WHERE p.officer_id = t.id AND p.ended_at IS NULL
                   ORDER BY started_at DESC LIMIT 1) AS current_cell
-          FROM field_team t WHERE t.unit='grid' ORDER BY t.id""").fetchall()
+          FROM field_team t WHERE t.unit IN ('grid','muhtar')
+            AND EXISTS (SELECT 1 FROM grid_cell g WHERE g.officer_id = t.id) ORDER BY t.id""").fetchall()
     for r in rows:
         r["geom"] = {"type": "Point", "coordinates": [r.pop("lon"), r.pop("lat")]}
     return feature_collection(rows)
@@ -182,8 +195,8 @@ def officers(me: Identity = Ident):
 
 def _officer(c, me: Identity) -> dict:
     t = _team(c, me)
-    if t["unit"] != "grid":
-        raise HTTPException(403, "Bu uç yalnız grid görevlilerine açık")
+    if t["unit"] not in ("grid", "muhtar"):
+        raise HTTPException(403, "Bu uç yalnız grid görevlilerine ve muhtarlara açık")
     return t
 
 

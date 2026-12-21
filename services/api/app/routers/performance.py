@@ -115,7 +115,7 @@ def neighborhoods(days: int = Query(30, ge=7, le=90), me: Identity = Ident):
 def units(days: int = Query(30, ge=7, le=90), me: Identity = Ident):
     rows, _ = _load(days)
     with tenant_tx(me.tenant) as c:
-        teams = {t["id"]: t for t in c.execute("SELECT id, name, unit, tenant_id FROM field_team WHERE unit <> 'grid'").fetchall()}
+        teams = {t["id"]: t for t in c.execute("SELECT id, name, unit, tenant_id FROM field_team WHERE unit NOT IN ('grid', 'muhtar')").fetchall()}
     by: dict[str, list] = {}
     for r in rows:
         if r["cur"] and r["team_id"] in teams:

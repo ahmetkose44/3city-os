@@ -43,7 +43,8 @@ def on_duty(officer_id: str, ts: datetime) -> bool:
 def _cells(cur):
     rows = cur.execute("""SELECT g.id, g.officer_id, ST_X(ST_Centroid(g.geom)) AS x, ST_Y(ST_Centroid(g.geom)) AS y,
                                  (SELECT max(started_at) FROM grid_patrol p WHERE p.cell_id = g.id) AS last
-                          FROM grid_cell g WHERE g.officer_id IS NOT NULL""").fetchall()
+                          FROM grid_cell g JOIN field_team t ON t.id = g.officer_id
+                          WHERE t.is_mock""").fetchall()   # gerçek kişiler (muhtarlar) adına temsili devriye üretilmez
     by: dict[str, list] = {}
     for r in rows:
         by.setdefault(r["officer_id"], []).append(r)
@@ -85,7 +86,8 @@ def backfill(cur, now: datetime):
     # geçmişte çözülmüş kayıtların teyidi yapılmış sayılır
     cur.execute("""UPDATE complaint SET verify_status='confirmed', verified_by=g.officer_id,
                    verified_at=resolved_at + make_interval(mins => 15 + (random()*70)::int)
-                   FROM grid_cell g WHERE g.id = complaint.grid_cell_id AND complaint.status='resolved'
+                   FROM grid_cell g JOIN field_team t ON t.id = g.officer_id AND t.is_mock
+                   WHERE g.id = complaint.grid_cell_id AND complaint.status='resolved'
                      AND complaint.verify_status='pending' AND complaint.resolved_at < now() - interval '90 minutes'""")
     return True
 
@@ -161,6 +163,7 @@ def step(conn, backfill_first: bool = False):
         _report(cur, now)
     # teyit: çözülen işe hücrenin görevlisi bakar; çoğu onaylanır, bir kısmı yeniden açılır
     for k in cur.execute("""SELECT k.id, k.resolved_at, g.officer_id FROM complaint k JOIN grid_cell g ON g.id = k.grid_cell_id
+                            JOIN field_team t ON t.id = g.officer_id AND t.is_mock
                             WHERE k.verify_status='pending' AND k.is_mock
                               AND k.resolved_at < now() - interval '15 minutes' LIMIT 20""").fetchall():
         if now - k["resolved_at"] < timedelta(minutes=VERIFY_AFTER_MIN[0] + _h(k["id"]) * (VERIFY_AFTER_MIN[1] - VERIFY_AFTER_MIN[0])):

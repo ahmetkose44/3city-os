@@ -17,6 +17,12 @@ LAST = "YKDŞÇAÖADKAKTEGB"
 
 
 def seed_grid(cur):
+    if os.environ.get("GRID_MODE", "mahalle") == "mahalle":
+        from . import mahalle
+        mahalle.seed(cur)
+        cur.execute("SELECT count(*) FROM grid_cell WHERE kind = 'mahalle'")
+        if cur.fetchone()[0]:
+            return
     cur.execute("SELECT count(*), count(officer_id) FROM grid_cell")
     cells, assigned = cur.fetchone()
     if cells and assigned:
@@ -44,7 +50,7 @@ def _make_cells(cur):
                FROM _c c LEFT JOIN pop p ON p.i = c.i AND p.j = c.j)
       INSERT INTO grid_cell (id, tenant_id, neighborhood_id, buildings, population_est, geom)
       SELECT format('G-%%s-%%s', lpad((cell.i - %s)::text, 2, '0'), lpad((cell.j - %s)::text, 2, '0')),
-             h.tenant_id, h.id, cell.n, round(cell.p)::int, cell.g
+             h.tenant_id, h.id, cell.n, round(cell.p)::int, ST_Multi(cell.g)
       FROM cell CROSS JOIN LATERAL (
         SELECT id, tenant_id FROM neighborhood ORDER BY geom <-> ST_Centroid(cell.g) LIMIT 1) h""", (i0, j0))
 

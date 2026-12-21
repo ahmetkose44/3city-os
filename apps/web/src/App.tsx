@@ -51,7 +51,7 @@ export default function App() {
   const [choro, setChoro] = useState<ChoroMode>('none')
   const [sel, setSel] = useState<{ kind: string; props: Any } | null>(null)
   const [quake, setQuake] = useState<Any>(null)
-  const [focus, setFocus] = useState<[number, number] | null>(null)
+  const [focus, setFocus] = useState<[number, number] | [number, number, number] | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [clock, setClock] = useState(new Date())
 
