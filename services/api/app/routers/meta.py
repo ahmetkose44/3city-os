@@ -40,3 +40,50 @@ def meta(me: Identity = Ident, authorization: str | None = Header(default=None))
             "my_roles": my_roles, "my_tenants": my_tenants, "display_name": name,
             "attribution": "Harita verisi: Overture Maps Foundation, © OpenStreetMap katkıcıları (ODbL). "
                            "Arazi: AWS Terrain Tiles (Mapzen)."}
+
+
+# Her veri kaynağının canlı mı temsili mi olduğu ve son güncellemesi. Üst bant ve "Veri kaynakları" kartı bunu kullanır.
+_SOURCES = [
+    # anahtar, ad, canlı sayımı ve son zaman, temsili sayımı (sorgular yönetici gerektirmez; RLS kiracıya göre süzer)
+    ("traffic_speed", "Trafik hızları",
+     "SELECT count(DISTINCT road_id) AS n, max(ts) AS last FROM traffic_speed_obs WHERE ts > now() - interval '30 minutes' AND minutes_ahead = 0",
+     None, "TomTom"),
+    ("traffic_incidents", "Trafik olayları",
+     "SELECT count(*) AS n, max(seen_at) AS last FROM traffic_incident_ext WHERE seen_at > now() - interval '2 hours'",
+     None, "TomTom"),
+    ("earthquakes", "Deprem",
+     "SELECT count(*) FILTER (WHERE source <> 'mock') AS n, max(ts) FILTER (WHERE source <> 'mock') AS last FROM earthquake_event",
+     "SELECT count(*) AS n FROM earthquake_event WHERE source = 'mock'", "AFAD / USGS"),
+    ("cameras", "Kavşak kameraları",
+     "SELECT count(*) AS n, max(o.ts) AS last FROM traffic_camera_obs o WHERE NOT o.is_mock AND o.ts > now() - interval '30 minutes'",
+     "SELECT count(*) AS n FROM traffic_camera WHERE is_mock", None),
+    ("sensors", "Su ve hava sensörleri",
+     "SELECT count(*) AS n, max(ts) AS last FROM observation WHERE source <> 'mock' AND ts > now() - interval '2 hours'",
+     "SELECT count(*) AS n FROM observation WHERE source = 'mock' AND ts > now() - interval '2 hours'", None),
+    ("air_micro", "Mikro hava sensörleri",
+     "SELECT count(*) AS n, max(ts) AS last FROM air_reading WHERE NOT is_mock AND ts > now() - interval '2 hours'",
+     "SELECT count(*) AS n FROM air_sensor WHERE is_mock", None),
+    ("teams", "Saha ekipleri",
+     "SELECT count(*) FILTER (WHERE NOT is_mock) AS n, NULL::timestamptz AS last FROM field_team",
+     "SELECT count(*) AS n FROM field_team WHERE is_mock", None),
+    ("complaints", "İhbar ve şikâyetler",
+     "SELECT count(*) AS n, max(created_at) AS last FROM complaint WHERE NOT is_mock",
+     "SELECT count(*) AS n FROM complaint WHERE is_mock", None),
+]
+
+
+@router.get("/api/v1/data-status")
+def data_status(me: Identity = Ident):
+    """Kaynak bazında canlı / temsili durum. canlı: son dönemde gerçek kayıt var; temsili: yalnız TEMSİLİ kayıt."""
+    out = []
+    with tenant_tx(me.tenant) as c:
+        for key, name, live_sql, mock_sql, provider in _SOURCES:
+            lv = c.execute(live_sql).fetchone()
+            mk = c.execute(mock_sql).fetchone()["n"] if mock_sql else 0
+            state = "canli" if lv["n"] else ("temsili" if mk else "yok")
+            out.append({"key": key, "name": name, "state": state, "live_n": lv["n"], "mock_n": mk,
+                        "last": lv["last"], "provider": provider if state == "canli" else None})
+    live = [s["name"] for s in out if s["state"] == "canli"]
+    mock = [s["name"] for s in out if s["state"] == "temsili"]
+    return {"sources": out, "live": live, "mock": mock,
+            "summary": "Canlı veri" if not mock else ("Temsili veri" if not live else "Kısmen canlı")}

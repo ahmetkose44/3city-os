@@ -12,6 +12,7 @@ import hashlib
 import time
 from datetime import datetime, timedelta, timezone
 
+from . import calibrate
 from . import graph as G
 from .feed import PEAK_DEMO, _noise, approaches
 from .tomtom.fuse import fuse_x
@@ -63,6 +64,7 @@ def build_state(c) -> tuple[Graph, dict, list[dict], list[dict]]:
     base, geoms = G.load(c)
     g = copy.copy(base)
     g.edges = {k: copy.copy(e) for k, e in base.edges.items()}
+    calibrate.apply(g, calibrate.current(c))
     h = now_hour()
     prof = tod_profile(h)
     for e in g.edges.values():
@@ -286,11 +288,25 @@ def recommendations(c, force: bool = False) -> dict:
          "considered": considered, "active_plans": [{k: p.get(k) for k in ("key", "title", "expires_at", "shift_pct")}
                                                     for p in plans],
          "recommendations": recs, "is_mock": any(o["is_mock"] for o in obs),
+         "calibration": _cal_summary(c),
          "method": "BPR gecikme + Greenshields yoğunluk, Holt + gün içi profil tahmini, k=3 alternatif güzergâh, "
                    "MSA atama ile yayılma denetimi (ana yol 0,85, mahalle/okul 0,70 sınırı), Webster sinyal bölüşümü. "
                    "Geçen trafik payı %50 varsayıldı (TEMSİLİ); tek yön bilgisi yok, yollar iki yönlü kabul edildi."}
     _rec_cache.update(t=time.time(), v=v)
     return v
+
+
+def _cal_summary(c) -> dict:
+    """Kazanç rakamlarının güvenilirliği: model TomTom güzergâh sürelerine göre kalibre mi?"""
+    cal = calibrate.current(c)
+    if not cal:
+        return {"calibrated": False, "live_mape": None, "n_samples": 0,
+                "note": "Kalibre edilmedi: henüz TomTom güzergâh ölçümü yok. Kazançlar göreli karşılaştırma içindir."}
+    note = None if cal["calibrated"] else (
+        f"Kalibre edilmedi: model ↔ TomTom hatası %{cal['live_mape'] if cal['live_mape'] is not None else '?'}, "
+        f"{cal['n_samples']} ölçüm (hedef <%{calibrate.TARGET_MAPE:.0f}, en az {calibrate.MIN_SAMPLES}). "
+        "Kazançlar göreli karşılaştırma içindir.")
+    return {"calibrated": cal["calibrated"], "live_mape": cal["live_mape"], "n_samples": cal["n_samples"], "note": note}
 
 
 def scenario(c, road_id: int, shift_pct: float, camera_id: str | None = None) -> dict:
@@ -307,6 +323,7 @@ def scenario(c, road_id: int, shift_pct: float, camera_id: str | None = None) ->
     paths = alternatives(g, src, dst, avoid=_avoid_junction(g, o["edge"][1]), k=3)
     r = evaluate_shift(g, corridor, paths, e.flow * THROUGH_SHARE, shift_pct / 100)
     return {"road": G.label(e), "junction_name": o["cam_name"], "shift_pct": shift_pct, "ok": r.ok,
+            "calibration": _cal_summary(c),
             "moved_pcu_h": round(r.moved), "saving_veh_h": round(r.saving_veh_h, 1),
             "per_vehicle_min": round(r.per_vehicle_min, 1), "corridor_x_before": round(r.corridor_x_before, 2),
             "corridor_x_after": round(r.corridor_x_after, 2), "violations": _named(r.violations),

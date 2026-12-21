@@ -43,4 +43,5 @@ Onay `POST /api/v1/actions/{id}/approve` ile verilir (Vardiya amiri / Başkan, �
 - Yol tablosunda tek yön bilgisi yok, yollar iki yönlü kabul edildi; belediye yol envanteri (şerit, tek yön,
   sinyal planı) bağlanınca kapasite ve yönler düzelir.
 - Mevcut sinyal planı eşit bölünmüş varsayıldı; sinyal kontrolcüsü bağlanınca gerçek plan okunur.
-- `MOCK_TRAFFIC_PEAK=1` gösterimde trafiği akşam zirvesinde tutar; gerçek kamera bağlanınca 0 yapılmalı.
+- `MOCK_TRAFFIC_PEAK` temsili kameralar için: `1` akşam zirvesinde tutar (gösterim), `0` gün içi profil, `auto` (varsayılan) TomTom anahtarı varsa `0`.
+- Sinyalize kavşak varsayımı: en az 4 ana yol kolunun buluştuğu düğüm. Gerçek sinyal envanteri gelince ona bağlanmalı.

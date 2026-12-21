@@ -117,6 +117,7 @@ class Edge:
     source: str = "model"          # model (gün içi profil) | kamera | tomtom_tile | tomtom_segment | tomtom_feed | tomtom_datex
     conf: float | None = None      # 0-1, ölçümün güveni
     obs_kmh: float | None = None   # dış kaynağın ölçtüğü ortalama hız (kavşak gecikmeleri dahil)
+    jd_scale: float = 1.0          # kavşak gecikmesi ölçeği (TomTom kalibrasyonu)
 
     @property
     def t0(self) -> float:          # sn
@@ -125,15 +126,16 @@ class Edge:
     def time(self, extra: float = 0.0) -> float:
         if self.obs_kmh:
             # ölçülen süre esas; eklenen akışın etkisi BPR ve kavşak gecikmesindeki artış kadar eklenir
+            # ölçülen hız yol kesiminin hızıdır; kavşakta bekleme ayrıca eklenir (TomTom güzergâh süresi de böyle hesaplanır)
             t = self.length_m / (max(self.obs_kmh, 3.0) / 3.6)
             if extra:
                 t *= bpr_time(1.0, self.flow + extra, self.cap) / bpr_time(1.0, self.flow, self.cap)
-                if self.junction:
-                    t += junction_delay(self.x(extra), self.cap) - junction_delay(self.x(), self.cap)
+            if self.junction:
+                t += self.jd_scale * junction_delay(self.x(extra), self.cap)
             return t
         t = bpr_time(self.t0, self.flow + extra, self.cap)
         if self.junction:
-            t += junction_delay(self.x(extra), self.cap)
+            t += self.jd_scale * junction_delay(self.x(extra), self.cap)
         return t
 
     def x(self, extra: float = 0.0) -> float:

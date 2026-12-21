@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from .. import auth, config
 from ..redact import redact
-from ..traffic import engine
+from ..traffic import calibrate, engine
 from .actions import ActionIn, propose
 from .common import Ident, Identity, tenant_tx
 
@@ -44,8 +44,12 @@ def sources(me: Identity = Ident):
                               GROUP BY source ORDER BY source""").fetchall()
         cams = c.execute("""SELECT count(*) AS cameras, bool_and(is_mock) AS all_mock FROM traffic_camera""").fetchone()
         checks = c.execute("""SELECT DISTINCT ON (corridor) corridor, ts, tomtom_s, tomtom_delay_s, model_s, length_m,
+                                     model_len_m, n_junctions,
                                      round((model_s / NULLIF(tomtom_s, 0))::numeric, 2)::float AS model_vs_tomtom
                               FROM traffic_route_check ORDER BY corridor, ts DESC""").fetchall()
+        for ch in checks:
+            ch["path_matched"] = calibrate.matched(ch) if ch.get("model_len_m") else None
+        cal = calibrate.current(c)
         incs = c.execute("SELECT count(*) AS n FROM traffic_incident_ext").fetchone()["n"]
     for q in quota:
         q["used_pct"] = round(100 * q["used"] / q["budget"], 1) if q["budget"] else None
@@ -54,7 +58,8 @@ def sources(me: Identity = Ident):
             "tomtom": {"enabled": bool(config.TOMTOM_API_KEY), "family": config.TOMTOM_API_FAMILY,
                        "enterprise_feed": bool(config.TOMTOM_FEED_URL or config.TOMTOM_DATEX_URL),
                        "quota_month": quota, "recent": recent, "incidents": incs},
-            "route_checks": checks}
+            "route_checks": checks,
+            "calibration": (cal | {"target_mape": calibrate.TARGET_MAPE, "min_samples": calibrate.MIN_SAMPLES}) if cal else None}
 
 
 class ScenarioIn(BaseModel):

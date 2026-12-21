@@ -146,7 +146,8 @@ def test_edge_time_uses_observed_speed():
     e = Edge(1, "a", "b", "primary", "X", 500.0, 2600, 50, flow=2600 * 0.9, junction=True)
     model_t = e.time()
     e.obs_kmh = 15.0
-    assert abs(e.time() - 500 / (15 / 3.6)) < 1e-6          # ölçülen süre esas
+    from app.traffic.model import junction_delay
+    assert abs(e.time() - 500 / (15 / 3.6) - junction_delay(e.x(), e.cap)) < 1e-6   # ölçülen süre + kavşak bekleme
     assert e.time() > model_t
     assert e.time(300) > e.time()                           # eklenen akış süreyi yine artırır
 
@@ -246,3 +247,46 @@ def test_success_clears_old_error(monkeypatch):
     monkeypatch.setattr(client, "incidents", lambda bbox: [])
     worker.poll_incidents(Conn())
     assert calls == [("err", "incidents"), ("ok", "incidents")]
+
+
+def test_calibration_fit_recovers_factors():
+    """Model birincil yollarda 1,6 kat hızlı, kavşak başına 25 sn eksik: biriken ölçümle bulunur."""
+    from app.traffic import calibrate
+    true_f, true_d = {"primary": 1.6, "secondary": 1.2}, 25.0
+    samples = []
+    for i in range(12):
+        ff = {"primary": 200.0 + 30 * i, "secondary": 120.0 + 17 * (i % 5)}
+        nj = 3 + i % 4
+        tt = sum(true_f[c] * t for c, t in ff.items()) + true_d * nj
+        samples.append({"ff_by_class": ff, "n_junctions": nj, "tomtom_ff_s": tt, "model_len_m": 5000, "length_m": 5100,
+                        "corridor": f"K{i}"})
+    samples.append({"ff_by_class": {"primary": 100.0}, "n_junctions": 1, "tomtom_ff_s": 900,
+                    "model_len_m": 2000, "length_m": 7400})          # yol tutmuyor: dışarıda
+    r = calibrate.fit(samples)
+    assert r["n_samples"] == 12 and r["n_mismatch"] == 1
+    assert abs(r["factors"]["primary"] - 1.6) < 0.2 and abs(r["factors"]["secondary"] - 1.2) < 0.3
+    assert abs(r["junction_delay_s"] - 25) < 8
+    assert r["mape_after"] < 3 < r["mape_before"]
+
+
+def test_calibration_single_sample_is_damped():
+    from app.traffic import calibrate
+    r = calibrate.fit([{"ff_by_class": {"primary": 300.0}, "n_junctions": 2, "tomtom_ff_s": 900,
+                        "model_len_m": 5000, "length_m": 5000}])
+    assert 1.0 < r["factors"]["primary"] < 3.0 and r["n_samples"] == 1
+
+
+def test_migrate_pending_skips_baseline():
+    from app import migrate
+    files = ["/x/001_a.sql", "/x/014_b.sql", "/x/015_c.sql", "/x/016_d.sql"]
+    assert [f[-9:] for f in migrate.pending({"015_c.sql"}, files)] == ["016_d.sql"]
+
+
+def test_calibration_repeated_corridors_use_common_factor():
+    from app.traffic import calibrate
+    base = [{"ff_by_class": {"primary": 300.0, "secondary": 100.0}, "n_junctions": 5, "tomtom_ff_s": 700,
+             "model_len_m": 6000, "length_m": 6100, "corridor": "A"},
+            {"ff_by_class": {"primary": 200.0, "secondary": 250.0}, "n_junctions": 8, "tomtom_ff_s": 800,
+             "model_len_m": 7000, "length_m": 7100, "corridor": "B"}]
+    r = calibrate.fit(base * 6)
+    assert r["mode"] == "ortak çarpan" and r["factors"]["primary"] == r["factors"]["secondary"]

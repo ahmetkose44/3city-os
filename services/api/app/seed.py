@@ -18,6 +18,7 @@ from .sensors import seed as sensor_seed
 from .traffic import feed as traffic_feed
 
 from . import config
+from . import migrate
 
 CLASS_CODES = {0: None, 1: "apartments", 2: "school", 3: "mosque", 4: "industrial", 5: "hospital",
                6: "commercial", 7: "house", 8: "shelter", 9: "public"}
@@ -479,6 +480,7 @@ def connect_with_retry(url, attempts=30):
 def main():
     with connect_with_retry(config.ADMIN_DATABASE_URL) as conn:
         with conn.cursor() as cur:
+            migrate.run(cur)
             if "--reset-mock" in sys.argv:
                 reset_mock(cur)
             seed_geo(cur)

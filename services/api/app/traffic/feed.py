@@ -17,7 +17,9 @@ from .graph import node_key
 from .model import ROAD_CLASS, demand_hour, tod_profile
 
 TR = timezone(timedelta(hours=3))
-PEAK_DEMO = os.environ.get("MOCK_TRAFFIC_PEAK", "0") == "1"
+# 1: temsili kameralar akşam zirvesinde tutulur (gösterim); 0: gün içi profil; auto: TomTom anahtarı varsa 0, yoksa 1
+_peak = os.environ.get("MOCK_TRAFFIC_PEAK", "auto")
+PEAK_DEMO = _peak == "1" or (_peak == "auto" and not os.environ.get("TOMTOM_API_KEY"))
 INTERVAL_S = 60
 # Hangi kavşak ne kadar yüklü (TEMSİLİ): J1 merkez ve J2 Turgut Özal zirvede sınırı aşar
 HOT = {"J1": 1.6, "J2": 1.5, "J3": 1.2}

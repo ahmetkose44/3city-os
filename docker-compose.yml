@@ -60,7 +60,7 @@ services:
       ALERT_AUTO_SEND_QUAKE_M: ${ALERT_AUTO_SEND_QUAKE_M:-5.0}   # Ahmet Bey kararı: M5+ uyarı onaysız gider
       MOCK_COMPLAINTS: ${MOCK_COMPLAINTS:-1}
       MOCK_TRAFFIC_CAMERAS: ${MOCK_TRAFFIC_CAMERAS:-1}     # TEMSİLİ kavşak kamera sayımları
-      MOCK_TRAFFIC_PEAK: ${MOCK_TRAFFIC_PEAK:-1}           # gösterimde trafik akşam zirvesinde tutulur (gerçek kamera: 0)
+      MOCK_TRAFFIC_PEAK: ${MOCK_TRAFFIC_PEAK:-auto}        # temsili kameralar: 1 akşam zirvesi, 0 gün içi profil, auto = TomTom varsa 0
       # Oturum: dev = başlıklarla seçilebilir kimlik (gösterim). oidc = Keycloak girişi zorunlu
       # (docker compose --profile auth up, AUTH_MODE=oidc; bkz. docs/kimlik-dogrulama.md)
       AUTH_MODE: ${AUTH_MODE:-dev}
@@ -69,6 +69,7 @@ services:
       OIDC_PUBLIC_URL: ${OIDC_PUBLIC_URL:-http://localhost:8081}
     volumes:
       - ./data/geo:/data/geo:ro
+      - ./data/sql-migrations:/data/sql-migrations:ro   # 015 ve sonrası mevcut veritabanına burada uygulanır
     depends_on:
       db: { condition: service_healthy }
     restart: "no"

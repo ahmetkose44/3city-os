@@ -33,6 +33,9 @@ WHERE r.class = ANY(%(classes)s) AND r.geom && ST_MakeEnvelope(%(x0)s, %(y0)s, %
 """
 
 
+JUNCTION_MIN_LEGS = 4
+
+
 def build(rows) -> tuple[Graph, dict]:
     g, geoms = Graph(), {}
     for r in rows:
@@ -45,13 +48,15 @@ def build(rows) -> tuple[Graph, dict]:
         for a, b in ((u, v), (v, u)):
             g.add(Edge(r["id"], a, b, r["class"], r["name"], float(r["len"]), c["cap"], c["vf"], sens))
         geoms[r["id"]] = json.loads(r["gj"])["coordinates"]
-    # ana yol kavşağı: en az 3 ana yol kenarının buluştuğu düğüm; oraya giren kenara kavşak gecikmesi eklenir
+    # sinyalize kavşak varsayımı: en az 4 ana yol kolunun buluştuğu düğüm (dört kollu ana yol kavşağı); oraya giren
+    # kenara kavşak gecikmesi eklenir. 3 kollu T kavşakların çoğu sinyalsizdir: TomTom güzergâh karşılaştırmasında
+    # 3 kolla sayım km başına 2-5 kavşak verip süreyi şişiriyordu. Gerçek sinyal envanteri gelince ona bağlanmalı.
     deg: dict[str, int] = {}
     for (a, b), e in g.edges.items():
         if e.cls in MAJOR:
             deg[b] = deg.get(b, 0) + 1
     for (a, b), e in g.edges.items():
-        if deg.get(b, 0) >= 3 and e.cls in MAJOR | {"unclassified", "residential"}:
+        if deg.get(b, 0) >= JUNCTION_MIN_LEGS and e.cls in MAJOR | {"unclassified", "residential"}:
             e.junction = True
     return g, geoms
 

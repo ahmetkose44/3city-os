@@ -3,6 +3,8 @@ import { getSession, setSession, type Any, type FC } from './api'
 import { allowedForAccount, logout } from './auth'
 import Detail from './Detail'
 import { useEventStream, usePoll } from './hooks'
+import { DataBadge } from './DataBadge'
+import { LayersButton, LegendChip, useStored } from './LayersPanel'
 import MapView, { BUILDING_USE, POI_CATS, RISK, VEHICLE_KINDS, type BuildingMode, type ChoroMode, type Layers } from './MapView'
 import Alerts from './panels/Alerts'
 import Approvals from './panels/Approvals'
@@ -40,12 +42,12 @@ export default function App() {
   const acct = allowedForAccount()
   const [s, setS] = useState(getSession())
   const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
-  const [layers, setLayers] = useState<Layers>({ buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false, aircraft: true, fires: true, eonet: true, daynight: true, traffic: true, grid: false, sensors: false })
+  const [layers, setLayers] = useStored<Layers>('3c.layers', { buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false, aircraft: true, fires: true, eonet: true, daynight: true, traffic: true, grid: false, sensors: false })
   const [nets, setNets] = useState<string[]>(['elek', 'su', 'kanal', 'gaz', 'fiber', 'ilet'])
   const [zoning, setZoning] = useState<FC | null>(null)
-  const [poiOn, setPoiOn] = useState<string[]>(POI_CATS.map(c => c[0]))
+  const [poiOn, setPoiOn] = useStored<string[]>('3c.poi', POI_CATS.map(c => c[0]))
   const [nbValues, setNbValues] = useState<Record<string, number> | null>(null)
-  const [bMode, setBMode] = useState<BuildingMode>('use')
+  const [bMode, setBMode] = useStored<BuildingMode>('3c.bmode', 'use')
   const [choro, setChoro] = useState<ChoroMode>('none')
   const [sel, setSel] = useState<{ kind: string; props: Any } | null>(null)
   const [quake, setQuake] = useState<Any>(null)
@@ -54,6 +56,7 @@ export default function App() {
   const [clock, setClock] = useState(new Date())
 
   const t = s.tenant
+  const trafficLive = usePoll<Any>('/api/v1/data-status', t, 60000).data?.sources?.find((x: Any) => x.key === 'traffic_speed')?.state === 'canli'
   const districts = usePoll<FC>('/api/v1/geo/districts', t, 0).data
   const neighborhoods = usePoll<FC>('/api/v1/geo/neighborhoods', t, 0).data
   const assets = usePoll<FC>('/api/v1/assets', t, 30000).data
@@ -139,7 +142,7 @@ export default function App() {
             <input value={s.user} onChange={e => update({ user: e.target.value })} title="Kullanıcı adı (geliştirme kipi; AUTH_MODE=oidc ile Keycloak girişi)" />
           </>}
         </div>
-        <span className="mockbadge" title="Sensör değerleri, DMA'lar, istasyonlar ve olaylar temsilidir. Harita, binalar, sınırlar gerçektir.">TEMSİLİ SENSÖR VERİSİ</span>
+        <DataBadge tenant={t} />
         <span className="clock">{clock.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul' })}</span>
       </header>
 
@@ -155,22 +158,20 @@ export default function App() {
       <main className="stage">
         <MapView overlays={overlays} layers={layers} buildingMode={bMode} choro={choro} poiFilter={poiOn}
           onSelect={f => setSel(f)} infraNets={nets} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
-        <div className="layers card">
-          <h4>Katmanlar</h4>
-          {([['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['assets', 'Sensör ve tesisler'], ['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['coverage', 'İtfaiye 8 dk kapsama'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları'], ['infra', 'Altyapı şebekeleri'], ['works', 'Yol çalışmaları ve kazılar'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)'], ['daynight', 'Gece-gündüz çizgisi'], ['traffic', 'Trafik yükü ve kavşak kameraları'], ['grid', 'Grid hücreleri ve görevliler'], ['sensors', 'Mikro hava sensörleri ve akıllı direkler'], ['poi', 'Kurumlar ve ibadethaneler']] as [keyof Layers, string][]).map(([k, label]) => (
-            <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{label}</label>
-          ))}
-          {layers.vehicles && <ul className="legend-list">{VEHICLE_KINDS.map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul>}
-          {layers.poi && <ul className="legend-list poi-legend">{POI_CATS.map(([k, l, c]) => (
-            <li key={k}><label><input type="checkbox" checked={poiOn.includes(k)} onChange={e => setPoiOn(e.target.checked ? [...poiOn, k] : poiOn.filter(x => x !== k))} /><i style={{ background: c, borderRadius: '50%' }} />{l} <small>{poi ? poi.features.filter(f => f.properties.category === k).length : ''}</small></label></li>
-          ))}</ul>}
+        <LayersButton layers={layers} setLayers={setLayers} trafficLive={trafficLive}>
           <h4>Bina rengi</h4>
           <div className="seg">{([['height', 'Yükseklik'], ['risk', 'Risk'], ['use', 'Kullanım']] as [BuildingMode, string][]).map(([k, l]) => <button key={k} className={bMode === k ? 'on' : ''} onClick={() => setBMode(k)}>{l}</button>)}</div>
           <Legend mode={bMode} />
           <h4>Mahalle renklendirme</h4>
           <select value={choro} onChange={e => setChoro(e.target.value as ChoroMode)}>{CHORO.map(([k, l]) => <option key={k} value={k} disabled={(k === 'quake' && !quake) || ((k === 'social' || k === 'score') && !nbValues)}>{l}</option>)}</select>
           {choro !== 'none' && <div className="ramp" data-mode={choro}><span>düşük</span><span>yüksek</span></div>}
-        </div>
+        </LayersButton>
+        {(layers.vehicles || layers.poi) && <LegendChip>
+          {layers.vehicles && <><h4>Canlı araçlar</h4><ul className="legend-list">{VEHICLE_KINDS.map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul></>}
+          {layers.poi && <><h4>Kurumlar</h4><ul className="legend-list poi-legend">{POI_CATS.map(([k, l, c]) => (
+            <li key={k}><label><input type="checkbox" checked={poiOn.includes(k)} onChange={e => setPoiOn(e.target.checked ? [...poiOn, k] : poiOn.filter(x => x !== k))} /><i style={{ background: c, borderRadius: '50%' }} />{l} <small>{poi ? poi.features.filter(f => f.properties.category === k).length : ''}</small></label></li>
+          ))}</ul></>}
+        </LegendChip>}
         <Detail sel={sel} onClose={() => setSel(null)} />
         {toast && <div className="toast">{toast}</div>}
       </main>

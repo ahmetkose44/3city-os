@@ -39,10 +39,20 @@ small { color: var(--ink-2); }
 .map-tools button.on { border-color: var(--accent); color: var(--accent); }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
-.layers { position: absolute; top: 12px; left: 12px; width: 230px; max-height: calc(100% - 24px); overflow: auto; background: rgba(25, 25, 25, .94); backdrop-filter: blur(6px); }
-.layers h4 { margin: 10px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); } .layers h4:first-child { margin-top: 0; }
-.layers label { display: flex; gap: 8px; align-items: center; padding: 2px 0; cursor: pointer; }
-.layers select { width: 100%; }
+.layers-wrap { position: absolute; top: 12px; left: 12px; z-index: 3; }
+.map-btn { background: rgba(25, 25, 25, .92); font-weight: 700; display: inline-flex; gap: 6px; align-items: center; }
+.map-btn.on { border-color: var(--accent); color: var(--accent); }
+.map-btn small { font-weight: 400; color: var(--ink-2); }
+.layers-pop { margin-top: 6px; width: 290px; max-height: calc(100vh - 220px); overflow: auto; background: rgba(25, 25, 25, .96); backdrop-filter: blur(6px); padding: 10px 12px; }
+.layers-pop section + section { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
+.layers-pop h4, .legend-pop h4 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); display: flex; justify-content: space-between; align-items: center; }
+.layers-pop h4 .link { background: none; border: 0; padding: 0; font-size: 11px; text-transform: none; letter-spacing: 0; color: var(--accent); cursor: pointer; }
+.layers-pop label { display: flex; gap: 8px; align-items: center; padding: 2px 0; cursor: pointer; font-size: 13px; }
+.layers-pop label .live-tag, .layers-pop label .mock { margin-left: auto; }
+.layers-pop select { width: 100%; }
+.legend-chip { position: absolute; left: 12px; bottom: 40px; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.legend-pop { width: 240px; max-height: 45vh; overflow: auto; background: rgba(25, 25, 25, .96); padding: 8px 12px; }
+.legend-pop h4:first-child { margin-top: 0; }
 .seg { display: flex; } .seg button { flex: 1; border-radius: 0; padding: 5px 4px; font-size: 12px; }
 .seg button:first-child { border-radius: 8px 0 0 8px; } .seg button:last-child { border-radius: 0 8px 8px 0; } .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .legend-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; } .legend-list li { display: flex; gap: 8px; align-items: center; padding: 1px 0; }
@@ -138,7 +148,7 @@ small { color: var(--ink-2); }
           position: sticky; top: 0; z-index: 20; padding: 4px 6px; }
   .rail button { flex: 0 0 auto; min-width: 64px; padding: 6px 4px; }
   .rail button.on { box-shadow: inset 0 -3px 0 var(--accent); }
-  .panel { grid-column: 1 / -1; border-left: 0; overflow: visible; } .stage { height: 55vh; } .layers { width: 190px; font-size: 12px; }
+  .panel { grid-column: 1 / -1; border-left: 0; overflow: visible; } .stage { height: 55vh; } .layers-pop { width: 240px; max-height: 45vh; }
   .who, .clock { display: none; }
 }
 .tpls { display: flex; flex-wrap: wrap; gap: 6px; } .tpls button { font-size: 12px; padding: 4px 8px; } .tpls button.on { border-color: var(--accent); color: var(--accent); }
@@ -217,3 +227,9 @@ ul.plain .dot { display: inline-block; width: 8px; height: 8px; border-radius: 5
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
 .bar { display: inline-block; width: 120px; height: 8px; background: var(--panel-2); border-radius: 0 4px 4px 0; vertical-align: middle; }
 .bar i { display: block; height: 100%; background: #338ced; border-radius: 0 4px 4px 0; }
+.mockbadge.mixed { background: linear-gradient(90deg, var(--good) 0 6px, var(--warning) 6px); padding-left: 12px; }
+.mockbadge.live { background: var(--good); }
+.live-tag { font-size: 9px; font-weight: 700; letter-spacing: .05em; color: var(--good); border: 1px solid var(--good); border-radius: 4px; padding: 0 4px; vertical-align: middle; }
+.srcs { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; font-size: 12px; margin: 6px 0; }
+.srcs small { color: var(--muted, #9a9a9a); }
+.live-tag, .mock { white-space: nowrap; }

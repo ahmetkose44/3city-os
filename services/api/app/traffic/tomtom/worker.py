@@ -6,6 +6,7 @@ Her iş kendi aylık bütçesine göre aralığını hesaplar; bütçe biterse o
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,7 @@ from psycopg.rows import dict_row
 
 from ... import config
 from ...redact import install_log_redaction, redact
+from .. import calibrate
 from .. import graph as G
 from . import client, conflate, datex, flowpb, mvt
 from .fuse import poll_interval_s, rel_from_tile
@@ -198,12 +200,18 @@ def check_routes(conn) -> int:
             continue
         if not s:
             continue
-        model_s, _ = g.shortest(a["node_key"], b["node_key"])
-        conn.execute("INSERT INTO traffic_route_check (corridor, tomtom_s, tomtom_delay_s, model_s, length_m) "
-                     "VALUES (%s,%s,%s,%s,%s)", (f"{a['id']}→{b['id']}", s.get("travelTimeInSeconds"),
-                                                 s.get("trafficDelayInSeconds"),
-                                                 model_s if model_s != float("inf") else None, s.get("lengthInMeters")))
+        model_s, path = g.shortest(a["node_key"], b["node_key"])
+        bd = calibrate.path_breakdown(g, path) if path else {}
+        conn.execute("INSERT INTO traffic_route_check (corridor, tomtom_s, tomtom_delay_s, model_s, length_m, "
+                     "model_len_m, model_ff_s, ff_by_class, n_junctions) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                     (f"{a['id']}→{b['id']}", s.get("travelTimeInSeconds"), s.get("trafficDelayInSeconds"),
+                      model_s if model_s != float("inf") else None, s.get("lengthInMeters"),
+                      bd.get("model_len_m"), bd.get("model_ff_s"),
+                      json.dumps(bd["ff_by_class"]) if bd else None, bd.get("n_junctions")))
         n += 1
+    if n:
+        calibrate.refit(conn)
+        conn.execute("DELETE FROM traffic_route_check WHERE ts < now() - interval '30 days'")
     if not errs:
         client.note_ok(conn, "routing")
     return n
