@@ -233,3 +233,8 @@ ul.plain .dot { display: inline-block; width: 8px; height: 8px; border-radius: 5
 .srcs { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; font-size: 12px; margin: 6px 0; }
 .srcs small { color: var(--muted, #9a9a9a); }
 .live-tag, .mock { white-space: nowrap; }
+
+/* Gece ışığı: mahalle durumlarının yüzdelik şeridi (2 px aralıklı) */
+.stackbar { display: flex; gap: 2px; height: 10px; margin: 10px 0 6px; }
+.stackbar span { border-radius: 2px; min-width: 3px; }
+.tbl i.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }

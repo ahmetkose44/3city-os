@@ -75,6 +75,7 @@ export default function App() {
   const aircraft = usePoll<Any>(layers.aircraft ? '/api/v1/ext/aircraft' : null, 'all', 10000).data
   const traffic = usePoll<Any>(layers.traffic ? '/api/v1/traffic/state' : null, t, 30000).data
   const [trafficPlan, setTrafficPlan] = useState<FC | null>(null)
+  const nightLights = usePoll<FC>(layers.ntl || view === 'infra' ? '/api/v1/ntl/cells' : null, t, 600000).data
   const gridCells = usePoll<FC>(layers.grid || view === 'grid' ? '/api/v1/grid/cells' : null, t, 60000).data
   const gridOfficers = usePoll<FC>(layers.grid || view === 'grid' ? '/api/v1/grid/officers' : null, t, 30000).data
   const sensorsAir = usePoll<Any>(layers.sensors || view === 'sensors' ? '/api/v1/sensors/air' : null, t, 60000)
@@ -100,7 +101,7 @@ export default function App() {
   useEffect(() => { if (view === 'emergency') setLayers(l => ({ ...l, coverage: true })) }, [view])
   useEffect(() => {
     // Bu ekranlarda kurum noktaları ve ihbarlar araçları ve şebekeleri örtmesin (katman panelinden geri açılabilir)
-    if (view === 'infra') setLayers(l => ({ ...l, infra: true, works: true, poi: false, complaints: false }))
+    if (view === 'infra') setLayers(l => ({ ...l, infra: true, works: true, ntl: true, poi: false, complaints: false }))
     if (view === 'ops') setLayers(l => ({ ...l, works: true, poi: false, complaints: false }))
     if (view === 'transit') setLayers(l => ({ ...l, transit: true, vehicles: true, poi: false, complaints: false }))
     if (view === 'performance') setLayers(l => ({ ...l, poi: false, complaints: false, vehicles: false, traffic: false, teams: false }))
@@ -118,10 +119,10 @@ export default function App() {
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
     quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: poi ?? undefined, nbValues,
     vehicles: fleet ?? undefined, transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined, aircraft: aircraft ?? undefined, fires: fires ?? undefined, eonet: eonet ?? undefined,
-    traffic: traffic ?? undefined, trafficPlan: trafficPlan ?? undefined, gridCells: gridCells ?? undefined, gridOfficers: gridOfficers ?? undefined, airSensors: sensorsAir.data?.sensors, poles: sensorsPoles.data?.poles,
+    traffic: traffic ?? undefined, trafficPlan: trafficPlan ?? undefined, gridCells: gridCells ?? undefined, nightLights: nightLights ?? undefined, gridOfficers: gridOfficers ?? undefined, airSensors: sensorsAir.data?.sensors, poles: sensorsPoles.data?.poles,
     cameras: traffic && { type: 'FeatureCollection', features: traffic.cameras.map((k: Any) => ({ type: 'Feature', id: k.id, properties: k, geometry: { type: 'Point', coordinates: [k.lon, k.lat] } })) } as FC,
     works: ops && { type: 'FeatureCollection', features: [...ops.works.urgent, ...ops.works.planned, ...ops.works.permits].map((w: Any) => ({ type: 'Feature', id: w.id, properties: w, geometry: { type: 'Point', coordinates: [w.lon, w.lat] } })) } as FC,
-  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, gridOfficers, sensorsAir.data, sensorsPoles.data])
+  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, nightLights, gridOfficers, sensorsAir.data, sensorsPoles.data])
 
   return (
     <div className="app">

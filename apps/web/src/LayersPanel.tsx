@@ -25,7 +25,7 @@ const GROUPS: [string, [keyof Layers, string][]][] = [
   ['Şehir verisi', [['assets', 'Sensör ve tesisler'], ['poi', 'Kurumlar ve ibadethaneler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['grid', 'Grid hücreleri ve görevliler'], ['sensors', 'Mikro hava sensörleri ve akıllı direkler'], ['coverage', 'İtfaiye 8 dk kapsama']]],
   ['Canlı akışlar', [['incidents', 'Olaylar'], ['quakes', 'Depremler'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)']]],
   ['Ulaşım', [['traffic', 'Trafik yükü ve kavşak kameraları'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları']]],
-  ['Altyapı', [['infra', 'Altyapı şebekeleri'], ['works', 'Yol çalışmaları ve kazılar']]],
+  ['Altyapı', [['infra', 'Altyapı şebekeleri'], ['ntl', 'Gece ışığı ve olası elektrik kesintisi (NASA)'], ['works', 'Yol çalışmaları ve kazılar']]],
 ]
 
 // Haritanın sol üstünde küçük düğme; tıklayınca katman listesi açılır (varsayılan kapalı).

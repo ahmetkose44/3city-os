@@ -47,6 +47,8 @@ services:
       TOMTOM_ROUTING_BUDGET: ${TOMTOM_ROUTING_BUDGET:-2000}
       TOMTOM_FEED_URL: ${TOMTOM_FEED_URL:-}
       TOMTOM_DATEX_URL: ${TOMTOM_DATEX_URL:-}
+      # NASA Black Marble gece ışığı ve elektrik kesintisi (bkz. docs/nasa-gece-isigi.md). Boşsa katman kapalı.
+      EARTHDATA_TOKEN: ${EARTHDATA_TOKEN:-}
       # ALO 153 / Beyaz Masa entegrasyonu (bkz. docs/entegrasyon/alo153.md). Üretimde uzun rastgele anahtar verin.
       INTAKE_SECRETS: ${INTAKE_SECRETS:-alo153=dev-alo153-anahtar,beyaz_masa=dev-beyazmasa-anahtar}
       INTAKE_CODE_MAP: ${INTAKE_CODE_MAP:-1201:su_ariza,1202:su_ariza,1305:temizlik,1410:yol_kaldirim}
@@ -94,6 +96,14 @@ services:
   traffic-feed:                                  # TomTom canlı trafik (anahtar yoksa bekler; temsili kameralar sürer)
     build: ./services/api
     command: ["python", "-m", "app.traffic.tomtom.worker"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  night-lights:                                  # NASA gece ışığı: olası elektrik kesintisi (jeton yoksa bekler)
+    build: ./services/api
+    command: ["python", "-m", "app.ntl.worker"]
     environment: *apienv
     depends_on:
       seed: { condition: service_completed_successfully }

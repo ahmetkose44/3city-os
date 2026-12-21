@@ -57,3 +57,12 @@ TOMTOM_KEEP_HOURS = int(os.environ.get("TOMTOM_KEEP_HOURS", "48"))            # 
 TOMTOM_FEED_URL = os.environ.get("TOMTOM_FEED_URL", "")
 TOMTOM_DATEX_URL = os.environ.get("TOMTOM_DATEX_URL", "")
 TOMTOM_FEED_INTERVAL_S = int(os.environ.get("TOMTOM_FEED_INTERVAL_S", "60"))
+
+# NASA Black Marble gece ışığı ve elektrik kesintisi (bkz. docs/nasa-gece-isigi.md). Jeton yoksa katman kapalı.
+EARTHDATA_TOKEN = os.environ.get("EARTHDATA_TOKEN", "").strip()
+NTL_PRODUCTS = [p.strip() for p in os.environ.get("NTL_PRODUCTS", "VNP46A2_NRT,VJ146A2_NRT,VJ246A2_NRT,VNP46A2,VJ146A2").split(",") if p.strip()]
+NTL_CMR_URL = os.environ.get("NTL_CMR_URL", "https://cmr.earthdata.nasa.gov")
+NTL_INTERVAL_S = int(os.environ.get("NTL_INTERVAL_S", "10800"))        # 3 saatte bir yeni dosya ara
+NTL_BACKFILL_DAYS = int(os.environ.get("NTL_BACKFILL_DAYS", "40"))     # ilk çalışmada geriye doğru doldurulan gece
+NTL_MAX_PER_CYCLE = int(os.environ.get("NTL_MAX_PER_CYCLE", "60"))
+NTL_KEEP_DAYS = int(os.environ.get("NTL_KEEP_DAYS", "400"))

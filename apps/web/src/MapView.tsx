@@ -9,7 +9,7 @@ import type { Any, FC } from './api'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social' | 'score'
-export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean; grid: boolean; sensors: boolean }
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean; grid: boolean; sensors: boolean; ntl?: boolean }
 
 export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
@@ -22,6 +22,7 @@ export type Overlays = {
   aircraft?: FC; fires?: FC; eonet?: FC
   traffic?: FC; cameras?: FC; trafficPlan?: FC   // akıllı yönlendirme: yük oranı, kameralar, seçili öneri
   gridCells?: FC; gridOfficers?: FC                // grid yönetimi: mahalle hücreleri ve muhtarlar (ya da 500 m hücreler)
+  nightLights?: FC                                 // NASA gece ışığı: mahalle başına olası elektrik kesintisi
   airSensors?: FC; poles?: FC                      // mikro hava sensörleri ve akıllı direkler
 }
 
@@ -40,6 +41,8 @@ export const NETWORKS: [string, string, string, string[] | null, number][] = [
 // Dış canlı katmanlar (OpenSky, NASA FIRMS, USGS, NASA EONET) — prototiple aynı renkler
 export const AIR_COLORS = { iyi: '#2e9e3e', orta: '#c9b800', hassas: '#f2a600', sagliksiz: '#ec4647', cok: '#8b1e8f' }
 export const GRID_COLORS = { ok: '#2e9e3e', watch: '#f2a600', alert: '#ec4647' }
+// Gece ışığı: kesinti kırmızı, düşüş turuncu, normal soluk mavi; bulutlu/veri az gri tarama
+export const NTL_COLORS: Record<string, string> = { olasi_kesinti: '#ec4647', dusus: '#f28c28', normal: '#338ced', bulutlu: '#6b6b6b', karli: '#9aa4ad', veri_az: '#4a4a4a', veri_yok: '#3a3a3a' }
 export const EXT_COLORS = { aircraft: '#e6f0ff', fire: '#ff6a2b', usgs: '#fbb315', eonet: '#8a6fe0' }
 
 // Gece-gündüz sınırı: Güneş'in deklinasyonu ve Güneş'in tam tepede olduğu boylamdan gece bölgesi çokgeni
@@ -161,7 +164,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'aircraft', 'fires', 'eonet', 'night', 'traffic', 'cameras', 'traffic-plan', 'grid-cells', 'grid-officers', 'air-sensors', 'poles'].forEach(gj)
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'aircraft', 'fires', 'eonet', 'night', 'traffic', 'cameras', 'traffic-plan', 'grid-cells', 'grid-officers', 'air-sensors', 'poles', 'ntl-cells'].forEach(gj)
 
       // Başlangıçta da durum (feature-state) okuyan ifade: sabit renkten bu ifadeye sonradan geçmek MapLibre'de hata veriyor
       m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#000814', 'fill-opacity': 0.35 } })
@@ -184,6 +187,13 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.addLayer({ id: 'grid-line', type: 'line', source: 'grid-cells', layout: { visibility: 'none' }, paint: {
         'line-color': ['match', ['get', 'state'], 'ok', GRID_COLORS.ok, 'watch', GRID_COLORS.watch, GRID_COLORS.alert], 'line-opacity': 0.55,
         'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.3, 16, 1.2] } })
+      m.addLayer({ id: 'ntl-cells', type: 'fill', source: 'ntl-cells', layout: { visibility: 'none' }, paint: {
+        'fill-color': ['match', ['get', 'status'], ...Object.entries(NTL_COLORS).flat(), '#3a3a3a'] as unknown as maplibregl.ExpressionSpecification,
+        'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.6,
+          ['match', ['get', 'status'], 'olasi_kesinti', 0.5, 'dusus', 0.38, 'normal', 0.1, 0.06]] } })
+      m.addLayer({ id: 'ntl-line', type: 'line', source: 'ntl-cells', layout: { visibility: 'none' },
+        filter: ['in', ['get', 'status'], ['literal', ['olasi_kesinti', 'dusus']]],
+        paint: { 'line-color': ['match', ['get', 'status'], 'olasi_kesinti', NTL_COLORS.olasi_kesinti, NTL_COLORS.dusus], 'line-width': 1.6 } })
       m.addLayer({ id: 'buildings-3d', type: 'fill-extrusion', source: 'buildings', 'source-layer': 'buildings', minzoom: 13,
         paint: { 'fill-extrusion-color': buildingColor('height'), 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.92, 'fill-extrusion-vertical-gradient': true } })
       m.addLayer({ id: 'faults', type: 'line', source: 'faults', paint: { 'line-color': C.critical, 'line-width': 3.5, 'line-dasharray': [3, 2] } })
@@ -284,7 +294,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
       hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
       let hoveredNb: string | number | undefined
-      const interactive = ['air-sensors', 'poles', 'grid-officers', 'cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'grid-cells', 'nb-fill']
+      const interactive = ['air-sensors', 'poles', 'grid-officers', 'cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'grid-cells', 'ntl-cells', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
         m.getCanvas().style.cursor = f ? 'pointer' : ''
@@ -350,6 +360,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     set('cameras', overlays.cameras)
     set('traffic-plan', overlays.trafficPlan)
     set('grid-cells', overlays.gridCells)
+    set('ntl-cells', overlays.nightLights)
     set('grid-officers', overlays.gridOfficers)
     set('air-sensors', overlays.airSensors)
     set('poles', overlays.poles)
@@ -396,6 +407,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     ;['traffic', 'cameras'].forEach(l => vis(l, layers.traffic))
     vis('night', layers.daynight)
     ;['grid-cells', 'grid-line', 'grid-officers'].forEach(l => vis(l, layers.grid))
+    ;['ntl-cells', 'ntl-line'].forEach(l => vis(l, !!layers.ntl))
     ;['air-sensors', 'poles'].forEach(l => vis(l, layers.sensors))
     vis('zoning', layers.works)
     NETWORKS.filter(n => n[3]).forEach(([k]) => vis(`net-${k}`, layers.infra && infraNets.includes(k)))
@@ -500,6 +512,8 @@ function tooltipHtml(f: MapGeoJSONFeature) {
       if (p.kind === 'mahalle')
         return `<b>${esc(p.neighborhood)} Mahallesi</b><br>Muhtar ${esc(p.muhtar ?? '—')}${p.officer_phone ? ' · ' + esc(p.officer_phone) : ''}<br><small>${esc(p.open)} açık iş${Number(p.overdue) ? ' · ' + esc(p.overdue) + ' SLA aşımı' : ''}${Number(p.pending_verify) ? ' · ' + esc(p.pending_verify) + ' teyit bekliyor' : ''}</small>`
       return `<b>Grid hücresi ${esc(p.id)}</b> · ${esc(p.neighborhood)}<br>${esc(p.officer)}<br><small>${p.hours_since == null ? 'son 7 günde devriye yok' : 'son devriye ' + esc(p.hours_since) + ' sa önce'} · ${esc(p.open)} açık iş${Number(p.overdue) ? ' · ' + esc(p.overdue) + ' SLA aşımı' : ''}</small>`
+    case 'ntl-cells':
+      return `<b style="color:${NTL_COLORS[p.status] ?? '#ccc'}">${esc(p.name ?? p.id)}</b><br>${esc(p.label)}${p.ratio != null ? ' · normalin %' + Math.round(p.ratio * 100) + "'i" : ''}<br><small>${p.radiance != null ? 'ışık ' + esc(Number(p.radiance).toFixed(1)) + ' nW' + (p.baseline != null ? ' (normal ' + esc(Number(p.baseline).toFixed(1)) + ')' : '') + ' · ' : ''}${p.night ? esc(p.night) + ' gecesi · ' : ''}NASA Black Marble</small>`
     case 'air-sensors':
       return `<b>Mikro hava sensörü ${esc(p.id)}</b> · ${esc(p.neighborhood)}<br>PM2.5 ${esc(p.pm25)} µg/m³ · ${esc(p.level_tr)}<br><small>PM10 ${esc(p.pm10)} · NO₂ ${esc(p.no2)} · 24 sa ort. ${esc(p.pm25_24h)} (temsili)</small>`
     case 'poles':
