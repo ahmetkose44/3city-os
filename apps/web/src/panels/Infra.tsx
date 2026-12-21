@@ -70,7 +70,13 @@ function NightLights({ d, focus }: { d: Any; focus: (c: [number, number]) => voi
             <span key={k} title={`${d.labels?.[k]}: ${c[k]}`} style={{ flex: c[k], background: NTL_COLORS[k] }} />))}</div>}
           {total > 0 && <ul className="legend-list">{order.filter(k => c[k]).map(k => (
             <li key={k}><i style={{ background: NTL_COLORS[k] }} />{d.labels?.[k]} <b>{c[k]}</b></li>))}</ul>}
-          {d.last_error && <p className="muted">Son indirme hatası: {d.last_error}</p>}
+          {d.sources && <table className="tbl" style={{ marginTop: 6 }}><thead><tr><th>Kaynak</th><th>Dosya</th><th>Son gece</th></tr></thead><tbody>
+            {(['nrt', 'archive'] as const).map(k => { const src = d.sources[k]; const link = src.error?.match(/https:\/\/\S+?(?=\)|$)/)?.[0]
+              return <tr key={k}><td>{src.label}{src.error && <small style={{ color: 'var(--critical, #ec4647)' }}>{src.error.replace(/\s*\(https:\/\/\S+\)/, '')}{link && <> · <a href={link} target="_blank" rel="noreferrer">lisansı onayla</a></>}</small>}</td>
+                <td>{n0(src.ok)}</td><td>{src.last_night ? fmtD(src.last_night) : '—'}</td></tr> })}
+          </tbody></table>}
+          {d.nights > 0 && !d.nrt_ok && <p className="muted"><b>Bugünkü kesintiyi göremiyoruz:</b> arşiv verisi haftalar sonra yayımlanıyor ve yalnız karşılaştırma tabanını kuruyor. Kesinti tespiti için hızlı (NRT) dosyalar gerekli.</p>}
+          {d.nrt_ok && d.stale_days > 2 && <p className="muted">Son ölçüm {d.stale_days} gün önce; bulutlu geceler ya da gecikme olabilir.</p>}
           {d.enabled && !d.nights && !d.last_error && <p className="muted">İlk dosyalar indiriliyor; karşılaştırma için en az 5 açık gece gerekir.</p>}
           {d.flagged?.length > 0 && <table className="tbl" style={{ marginTop: 8 }}><thead><tr><th>Mahalle</th><th>Durum</th><th>Normale göre</th><th>Açık gök</th></tr></thead><tbody>
             {d.flagged.map((f: Any) => <tr key={f.id} onClick={() => focus([f.lon, f.lat])}>
@@ -82,4 +88,5 @@ function NightLights({ d, focus }: { d: Any; focus: (c: [number, number]) => voi
     </Section>
   )
 }
+const fmtD = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`
 const fmt = (d: string) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : '')

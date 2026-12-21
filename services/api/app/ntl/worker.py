@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from urllib.parse import urlparse
 from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
@@ -112,8 +113,7 @@ def cycle(conn) -> dict:
     bbox = city_bbox(conn)
     if bbox is None:
         return {"error": "grid hücresi yok"}
-    have = conn.execute("SELECT count(DISTINCT night) n FROM ntl_night").fetchone()["n"]
-    days = config.NTL_BACKFILL_DAYS if have < 10 else 5
+    days = config.NTL_BACKFILL_DAYS          # CMR araması ucuz; alınmış dosyalar todo() ile elenir
     end = date.today()
     start = end - timedelta(days=days)
     tiles = set(bm.tiles_for_bbox(bbox))
@@ -123,9 +123,15 @@ def cycle(conn) -> dict:
             found += [g for g in client.search(p, bbox, start, end) if f"h{bm.tile_of(g['name'])[0]:02d}v{bm.tile_of(g['name'])[1]:02d}" in tiles]
         except Exception as e:  # noqa: BLE001
             log.warning("CMR araması başarısız (%s): %s", p, redact(e))
-    jobs = todo(conn, found)[: config.NTL_MAX_PER_CYCLE]
-    n_ok = 0
+    jobs = todo(conn, found)
+    n_ok, n_try, refused = 0, 0, {}
     for g in jobs:
+        host = urlparse(g["url"]).hostname or ""
+        if host in refused:            # bu sunucu bu turda reddetti: diğer kaynaklarla devam
+            continue
+        if n_try >= config.NTL_MAX_PER_CYCLE:
+            break
+        n_try += 1
         path = None
         try:
             path = client.download(g["url"])
@@ -134,9 +140,10 @@ def cycle(conn) -> dict:
             n_ok += 1
             log.info("%s: %s hücre", g["name"], cells)
         except client.AuthError as e:
-            record(conn, g, "hata", error=str(e))
-            log.error("%s", e)
-            break                                   # jeton sorunu: aynı turda başka dosya denenmez
+            msg = str(e) + (f" ({e.link})" if e.link else "")
+            record(conn, g, "hata", error=msg)
+            log.error("%s", msg)
+            refused[host] = msg                     # aynı sunucu bu turda bir daha denenmez
         except Exception as e:  # noqa: BLE001
             record(conn, g, "hata", error=f"{type(e).__name__}: {e}")
             log.warning("%s alınamadı: %s", g["name"], redact(e))
@@ -144,7 +151,7 @@ def cycle(conn) -> dict:
             if path and os.path.exists(path):
                 os.unlink(path)
     conn.execute("DELETE FROM ntl_night WHERE night < current_date - %s::int", (config.NTL_KEEP_DAYS,))
-    return {"found": len(found), "todo": len(jobs), "ok": n_ok}
+    return {"found": len(found), "todo": len(jobs), "tried": n_try, "ok": n_ok, "refused": list(refused)}
 
 
 def main():

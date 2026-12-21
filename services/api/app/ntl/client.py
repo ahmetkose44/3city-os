@@ -15,12 +15,20 @@ import httpx
 from .. import config
 
 HDF5_MAGIC = b"\x89HDF\r\n\x1a\n"
-TRUSTED = (".earthdata.nasa.gov", ".eosdis.nasa.gov")     # yönlendirmede jetonun gidebileceği alanlar
+TRUSTED = (".earthdata.nasa.gov", ".earthdatacloud.nasa.gov", ".eosdis.nasa.gov")  # jetonun gidebileceği NASA alanları
 UA = "3city-os/0.1 (night-lights)"
 
 
 class AuthError(RuntimeError):
-    """Jeton geçersiz, süresi dolmuş ya da LAADS izni verilmemiş."""
+    """Jeton geçersiz, süresi dolmuş ya da LAADS izni verilmemiş. host: reddeden sunucu."""
+
+    def __init__(self, msg: str, host: str = "", link: str | None = None):
+        super().__init__(msg)
+        self.host, self.link = host, link
+
+
+class LicenseError(AuthError):
+    """Sunucu veri lisansının Earthdata hesabında onaylanmasını istiyor (ör. LANCE NRT)."""
 
 
 def enabled() -> bool:
@@ -59,25 +67,35 @@ def _trusted(url: str) -> bool:
 
 
 def download(url: str) -> str:
-    """Dosyayı geçici bir yola indirir ve yolunu döndürür. Çağıran siler."""
+    """Dosyayı geçici bir yola indirir ve yolunu döndürür. Çağıran siler.
+
+    Arşiv (LAADS) jetonu kabul edip imzalı CloudFront adresine yönlendirir. LANCE NRT sunucuları önce lisans
+    sayfasına, sonra Earthdata girişine (oauth) yönlendirebilir: bu zincir çerezlerle izlenir, jeton yalnız NASA
+    alanlarına gider. Lisans sayfasına düşülürse LicenseError, girişte ret olursa AuthError verilir.
+    """
+    first_host = urlparse(url).hostname or ""
     headers = {"User-Agent": UA}
     fd, path = tempfile.mkstemp(suffix=".h5", prefix="ntl-")
     os.close(fd)
     try:
-        with httpx.Client(timeout=httpx.Timeout(60, read=300), follow_redirects=False) as c:
-            for _ in range(6):
+        with httpx.Client(timeout=httpx.Timeout(60, read=300), follow_redirects=False) as c:   # çerezler istemcide kalır
+            for _ in range(10):
                 h = dict(headers)
                 if _trusted(url):
                     h["Authorization"] = "Bearer " + config.EARTHDATA_TOKEN
                 with c.stream("GET", url, headers=h) as r:
                     if r.is_redirect:
-                        loc = r.headers.get("location", "")
-                        if "urs.earthdata.nasa.gov/oauth" in loc:
-                            raise AuthError("Earthdata jetonu kabul edilmedi (giriş sayfasına yönlendirdi)")
-                        url = str(r.url.join(loc))
+                        nxt = str(r.url.join(r.headers.get("location", "")))
+                        if "/profiles/licenses" in nxt or "/eula" in nxt.lower():
+                            raise LicenseError(f"{first_host}: veri lisansı Earthdata hesabında onaylanmalı", first_host,
+                                               nxt.split("?")[0])
+                        url = nxt
                         continue
                     if r.status_code in (401, 403):
-                        raise AuthError(f"NASA erişimi reddetti (HTTP {r.status_code}): jeton ya da LAADS izni")
+                        on_urs = "urs.earthdata.nasa.gov" in str(r.url)
+                        raise AuthError(f"{first_host}: NASA erişimi reddetti (HTTP {r.status_code}"
+                                        f"{', Earthdata girişi' if on_urs else ''}): jeton, uygulama izni ya da lisans",
+                                        first_host)
                     r.raise_for_status()
                     with open(path, "wb") as f:
                         for chunk in r.iter_bytes(1 << 20):
@@ -88,7 +106,7 @@ def download(url: str) -> str:
         with open(path, "rb") as f:
             head = f.read(8)
         if head != HDF5_MAGIC:
-            raise AuthError("indirilen dosya HDF5 değil (büyük olasılıkla giriş sayfası): jeton ya da LAADS izni")
+            raise AuthError(f"{first_host}: indirilen dosya HDF5 değil (büyük olasılıkla giriş sayfası)", first_host)
         return path
     except BaseException:
         os.unlink(path)

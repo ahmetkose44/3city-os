@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date
 
 from fastapi import APIRouter, HTTPException
 
@@ -11,7 +12,7 @@ from ..ntl.analyze import LABELS
 from .common import Ident, Identity, feature_collection, tenant_tx
 
 router = APIRouter(tags=["gece ışığı"])
-WINDOW = A.BASE_NIGHTS + 15        # karşılaştırma için okunacak gün
+WINDOW = 120                       # karşılaştırma için okunacak gün (arşiv ≈ 7 hafta geriden gelir, NRT bugünü verir)
 
 
 def _assess_all(c, night: str | None = None) -> dict[str, dict]:
@@ -32,8 +33,23 @@ def _status(c) -> dict:
                             (SELECT max(fetched_at) FROM ntl_granule WHERE status<>'ok') AS last_error_at
                      FROM ntl_granule""").fetchone()
     nights = c.execute("SELECT count(DISTINCT night) AS n, max(night) AS last FROM ntl_night").fetchone()
+    src = c.execute("""SELECT (right(product, 4) = '_NRT') AS nrt, count(*) FILTER (WHERE status='ok') AS ok,
+                              max(night) FILTER (WHERE status='ok') AS last_night,
+                              (array_agg(error ORDER BY fetched_at DESC) FILTER (WHERE status<>'ok'))[1] AS last_error,
+                              max(fetched_at) FILTER (WHERE status<>'ok') AS err_at, max(fetched_at) FILTER (WHERE status='ok') AS ok_at
+                       FROM ntl_granule GROUP BY 1""").fetchall()
+    by = {("nrt" if r["nrt"] else "archive"): r for r in src}
+    sources = {}
+    for k, label in (("nrt", "Hızlı (NRT, ≈ 3 saat)"), ("archive", "Arşiv (standart, haftalar sonra)")):
+        r = by.get(k) or {}
+        sources[k] = {"label": label, "ok": r.get("ok") or 0, "last_night": r.get("last_night"),
+                      "error": r.get("last_error") if r.get("err_at") and (not r.get("ok_at") or r["err_at"] > r["ok_at"]) else None}
+    nrt_ok = bool(sources["nrt"]["ok"])
+    # Arşiv yalnız karşılaştırma tabanını kurar; bugünkü kesinti için NRT gerekir
+    stale_days = (date.today() - nights["last"]).days if nights["last"] else None
     return {"enabled": bool(config.EARTHDATA_TOKEN), "products": config.NTL_PRODUCTS, "granules_ok": g["ok"],
             "granules_err": g["err"], "last_ok": g["last_ok"], "nights": nights["n"], "last_night": nights["last"],
+            "sources": sources, "nrt_ok": nrt_ok, "stale_days": stale_days,
             "last_error": g["last_error"] if (g["last_error_at"] and (not g["last_ok"] or g["last_error_at"] > g["last_ok"])) else None}
 
 

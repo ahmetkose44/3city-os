@@ -100,3 +100,54 @@ def test_real_sample():
     d = bm.read(p, name, (lon0 + 1, lat0 - 2, lon0 + 2, lat0 - 1))
     assert len(d["rad"]) == 240 * 240
     assert np.all(np.isnan(d["rad"][~d["good"]]))
+
+
+def _client_with(monkeypatch, handler):
+    import httpx
+
+    from app import config
+    from app.ntl import client
+    monkeypatch.setattr(config, "EARTHDATA_TOKEN", "jeton-123456")
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    return client
+
+
+def test_download_archive_redirect_keeps_token_on_nasa_only(monkeypatch):
+    import httpx
+    seen = []
+
+    def h(req):
+        seen.append((req.url.host, req.headers.get("authorization")))
+        if req.url.host.endswith("earthdatacloud.nasa.gov"):
+            return httpx.Response(303, headers={"location": "https://d1.cloudfront.net/x.h5?sig=1"})
+        return httpx.Response(200, content=b"\x89HDF\r\n\x1a\n" + b"0" * 10)
+    client = _client_with(monkeypatch, h)
+    p = client.download("https://data.laadsdaac.earthdatacloud.nasa.gov/a/VNP46A2.A2026300.h21v05.002.h5")
+    os.unlink(p)
+    assert seen[0][1] == "Bearer jeton-123456" and seen[1] == ("d1.cloudfront.net", None)
+
+
+def test_download_licence_redirect(monkeypatch):
+    import httpx
+
+    def h(req):
+        if req.url.host.startswith("nrt3"):
+            return httpx.Response(303, headers={"location": "https://urs.earthdata.nasa.gov/profiles/licenses/LANCE?x=1"})
+        return httpx.Response(401)
+    client = _client_with(monkeypatch, h)
+    with pytest.raises(client.LicenseError) as e:
+        client.download("https://nrt3.modaps.eosdis.nasa.gov/archive/x/VJ146A2_NRT.A2026355.h21v05.002.h5")
+    assert e.value.host.startswith("nrt3") and e.value.link.endswith("/profiles/licenses/LANCE")
+
+
+def test_download_login_refused(monkeypatch):
+    import httpx
+
+    def h(req):
+        if req.url.host.startswith("nrt3"):
+            return httpx.Response(303, headers={"location": "https://urs.earthdata.nasa.gov/oauth/authorize?client_id=x"})
+        return httpx.Response(401)
+    client = _client_with(monkeypatch, h)
+    with pytest.raises(client.AuthError, match="Earthdata girişi"):
+        client.download("https://nrt3.modaps.eosdis.nasa.gov/archive/x/VJ146A2_NRT.A2026355.h21v05.002.h5")

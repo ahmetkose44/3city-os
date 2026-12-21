@@ -19,10 +19,18 @@ Malatya **h21v05** karosundadır (30–40° D, 30–40° K). h21v04 karosu 40° 
 
 Jeton yoksa servis bekler, pano "jeton eklenmemiş" der. Jetonun geçerlilik süresi yaklaşık 60 gündür.
 
+**Hızlı (NRT) dosyalar için lisans:** LANCE sunucuları (nrt3/nrt4.modaps.eosdis.nasa.gov) ilk indirmede Earthdata
+hesabında veri lisansının onaylanmasını ister. Pano bu durumda "lisansı onayla" bağlantısını gösterir; bağlantıyı
+açıp aynı hesapla oturum açın ve kabul edin. Lisans onaylanmadan yalnız arşiv indirilir. Arşiv yaklaşık 7 hafta
+geriden geldiği için yalnız karşılaştırma tabanını kurar; bugünkü kesinti için NRT gerekir.
+
+Bir sunucu reddederse işçi o turda yalnız o sunucuyu atlar, diğer kaynaklarla devam eder. Reddedilen dosyalar
+12 saat sonra yeniden denenir.
+
 ## Nasıl çalışır
 
 1. CMR'de (cmr.earthdata.nasa.gov) kent sınırına değen yeni dosyalar aranır (3 saatte bir).
-2. Dosya indirilir, yalnız Malatya penceresi okunur, dosya silinir. Aynı uydunun aynı gecesi iki kez alınmaz.
+2. Dosya indirilir (jeton yalnız NASA alanlarına gider, imzalı CloudFront adreslerine gönderilmez), yalnız Malatya penceresi okunur, dosya silinir. Aynı uydunun aynı gecesi iki kez alınmaz.
 3. Geçerli piksel: `Mandatory_Quality_Flag` 0 ya da 1 ve dolgu değeri değil. Boşluk doldurulmuş ışık
    (`Gap_Filled_...`) kullanılmaz, çünkü kesinti gecesini eski gecelerle örter.
 4. Her mahalle hücresi için ortalama ışık, geçerli piksel oranı ve kar oranı `ntl_night` tablosuna yazılır.
