@@ -59,7 +59,7 @@ def _opensky_headers() -> dict:
 
     def token():
         r = httpx.post(OPENSKY_TOKEN_URL, data={"grant_type": "client_credentials", "client_id": cid, "client_secret": sec},
-                       timeout=TIMEOUT)
+                       timeout=TIMEOUT, follow_redirects=True)
         r.raise_for_status()
         return r.json()["access_token"]
     return {**UA, "Authorization": f"Bearer {cached('opensky-token', 1500, token)}"}  # jeton 30 dk geçerli
@@ -109,7 +109,7 @@ def _mock_aircraft() -> list[dict]:
 def aircraft() -> dict:
     def load():
         try:
-            r = httpx.get(f"{OPENSKY}/states/all", params=SKY_BBOX, headers=_opensky_headers(), timeout=TIMEOUT)
+            r = httpx.get(f"{OPENSKY}/states/all", params=SKY_BBOX, headers=_opensky_headers(), timeout=TIMEOUT, follow_redirects=True)
             r.raise_for_status()
             return {"items": parse_states(r.json()), "status": "ok", "mock": False}
         except Exception as e:
@@ -130,7 +130,7 @@ def airport_arrivals() -> dict:
         end = int(time.time())
         try:
             r = httpx.get(f"{OPENSKY}/flights/arrival", params={"airport": LTAT["icao"], "begin": end - 2 * 86400, "end": end},
-                          headers=_opensky_headers(), timeout=TIMEOUT)
+                          headers=_opensky_headers(), timeout=TIMEOUT, follow_redirects=True)
             if r.status_code == 404:
                 return {"items": [], "status": "ok"}
             r.raise_for_status()
@@ -167,7 +167,7 @@ def fires(days: int = 2) -> dict:
         if key:
             try:
                 bbox = ",".join(str(v) for v in FIRE_BBOX)
-                r = httpx.get(f"{FIRMS}/{key}/VIIRS_SNPP_NRT/{bbox}/{days}", headers=UA, timeout=TIMEOUT)
+                r = httpx.get(f"{FIRMS}/{key}/VIIRS_SNPP_NRT/{bbox}/{days}", headers=UA, timeout=TIMEOUT, follow_redirects=True)
                 r.raise_for_status()
                 return {"items": parse_firms(r.text), "status": "ok", "mock": False}
             except Exception as e:
@@ -203,7 +203,7 @@ def eonet() -> dict:
     def load():
         try:
             r = httpx.get(EONET, params={"status": "open", "days": 30, "bbox": ",".join(str(v) for v in EONET_BBOX)},
-                          headers=UA, timeout=TIMEOUT)
+                          headers=UA, timeout=TIMEOUT, follow_redirects=True)
             r.raise_for_status()
             return {"items": parse_eonet(r.json()), "status": "ok", "mock": False}
         except Exception as e:
@@ -232,7 +232,7 @@ def parse_usgs(js: dict) -> list[dict]:
 
 def usgs_fetch(days: int = 7) -> list[dict]:
     start = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
-    r = httpx.get(USGS, params={"format": "geojson", "minmagnitude": 2.5, "starttime": start, **USGS_BBOX}, headers=UA, timeout=TIMEOUT)
+    r = httpx.get(USGS, params={"format": "geojson", "minmagnitude": 2.5, "starttime": start, **USGS_BBOX}, headers=UA, timeout=TIMEOUT, follow_redirects=True)
     r.raise_for_status()
     return parse_usgs(r.json())
 

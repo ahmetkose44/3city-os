@@ -10,6 +10,9 @@ Malatya Büyükşehir Belediyesi (platform sahibi), Battalgazi ve Yeşilyurt bel
 
 Bilgisayarda yalnızca [Docker Desktop](https://www.docker.com/products/docker-desktop/) gerekir.
 
+> **Mac kullanıcıları:** Depoyu iCloud ile eşitlenen bir klasöre (Belgeler, Masaüstü) koymayın; veritabanı orada
+> açılamıyor. Ev klasörünüzde ayrı bir klasör kullanın, örneğin `mkdir -p ~/Projeler && cd ~/Projeler`.
+
 ```bash
 git clone https://github.com/ahmetkose44/3city-os.git
 cd 3city-os

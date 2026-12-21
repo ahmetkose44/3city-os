@@ -5,6 +5,7 @@ Malatya çevresi (yaklaşık 37.5-39.5 D, 37.6-39.2 K) son 7 gün.
 NOT: Bu entegrasyon geliştirme ortamında canlı test edilemedi (ağ kısıtı). Yanıt biçimi
 AFAD belgelerine göre yazıldı; ilk çalıştırmada kayıtları kontrol edin.
 """
+import logging
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -12,6 +13,7 @@ import httpx
 from .. import config
 from .external import insert_quakes
 
+log = logging.getLogger("afad")
 BBOX = {"minlat": 37.6, "maxlat": 39.2, "minlon": 37.5, "maxlon": 39.5}
 
 
@@ -20,10 +22,19 @@ def fetch(days: int = 7) -> list[dict]:
     start = end - timedelta(days=days)
     params = {**BBOX, "start": start.strftime("%Y-%m-%dT%H:%M:%S"), "end": end.strftime("%Y-%m-%dT%H:%M:%S"),
               "format": "json", "orderby": "timedesc"}
-    r = httpx.get(config.AFAD_URL, params=params, timeout=15)
+    # AFAD adresini zaman zaman taşıyor (2026-12: eski adres yeni adrese yönlendiriyor); yönlendirme izlenir,
+    # kalıcı taşınma günlüğe yazılır ki AFAD_URL güncellenebilsin.
+    r = httpx.get(config.AFAD_URL, params=params, timeout=15, follow_redirects=True,
+                  headers={"Accept": "application/json", "User-Agent": "3city-os/1.0"})
     r.raise_for_status()
+    if r.history:
+        log.warning("AFAD adresi yönlendirildi: %s → %s (AFAD_URL güncellenebilir)", config.AFAD_URL,
+                    str(r.url).split("?")[0])
+    data = r.json()
+    if isinstance(data, dict):          # yeni sürümlerde liste bir nesnenin içinde gelebilir
+        data = data.get("result") or data.get("data") or data.get("events") or []
     out = []
-    for e in r.json():
+    for e in data:
         try:
             ts = datetime.fromisoformat(str(e["date"]).replace("Z", "")).replace(tzinfo=timezone.utc)
             out.append({"id": f"afad-{e['eventID']}", "ts": ts, "magnitude": float(e["magnitude"]),
