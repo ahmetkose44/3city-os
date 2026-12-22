@@ -1,4 +1,4 @@
-import { bcp47, tz } from './i18n'
+import { bcp47, locale, tz } from './i18n'
 const formats = new Map<string, Intl.NumberFormat>()
 function nf(d: number): Intl.NumberFormat {
   const k = bcp47() + d
@@ -7,6 +7,13 @@ function nf(d: number): Intl.NumberFormat {
 }
 export const n0 = (v: number | null | undefined) => (v == null ? '—' : nf(0).format(v))
 export const n1 = (v: number | null | undefined) => (v == null ? '—' : nf(1).format(v))
+// Yön harfleri: kuzey, güney, doğu, batı
+const COMPASS = { tr: 'KGDB', en: 'NSEW', es: 'NSEO' }
+/** "40,6° K, 73,6° B" / "40.6° N, 73.6° W": işaret yerine yarımkürenin harfi yazılır */
+export const latLon = (lat: number, lon: number) => {
+  const c = COMPASS[locale()]
+  return `${n1(Math.abs(lat))}° ${c[lat < 0 ? 1 : 0]}, ${n1(Math.abs(lon))}° ${c[lon < 0 ? 3 : 2]}`
+}
 export const tl = (v: number) => (v >= 1e6 ? `${nf(1).format(v / 1e6)} milyon TL` : `${nf(0).format(v)} TL`)
 export const hhmm = (iso: string) =>
   new Date(iso).toLocaleTimeString(bcp47(), { hour: '2-digit', minute: '2-digit', timeZone: tz() })
