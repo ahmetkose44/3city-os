@@ -118,6 +118,8 @@ Ayarlar için `.env.example` dosyasını `.env` olarak kopyalayın (SMS sağlay�
 
 Ayrıntılı yol haritası: [docs/yol-haritasi.md](docs/yol-haritasi.md).
 
+Başka bir şehre kurulum (şehir paketi, ör. Nassau County, NY): [docs/yeni-sehir.md](docs/yeni-sehir.md).
+
 ## Lisans ve atıf
 
 Harita verisi © OpenStreetMap katkıcıları (ODbL) ve Overture Maps Foundation. Arazi: AWS Terrain Tiles / Mapzen.
