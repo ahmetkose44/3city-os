@@ -42,6 +42,8 @@ notice = "Demonstration. Not an official Nassau County website."
 [ui]
 address_search = true           # "Go to address" box (addresses.json.gz)
 street_labels = true            # street names on the map
+airports = true                 # "Airports" section and layer (airports.geojson, live aircraft, FAA status)
+section_layers = true           # each section shows only its own map layers
 split_weather_traffic = true    # "Weather" and "Traffic" as two menu entries instead of one
 
 [[tenants]]
@@ -108,7 +110,7 @@ overture = { country = "US", region = "US-NY", county = "Nassau County", subtype
 traffic = [-73.70, 40.68, -73.55, 40.78]             # junction cameras and routing: Mineola, Garden City, Hempstead, Westbury
 traffic_incidents = [-73.77, 40.54, -73.42, 40.92]
 quakes_usgs = [-75.0, 39.8, -71.8, 41.6]
-air_traffic = [-74.0, 40.45, -73.2, 41.0]
+air_traffic = [-74.0, 40.45, -73.05, 41.0]            # LaGuardia in the west to Long Island MacArthur in the east
 fires = [-74.2, 40.3, -72.9, 41.2]
 
 [hotline]
@@ -128,6 +130,8 @@ weather = "open-meteo"                  # NWS gridpoint forecasts are an alterna
 weather_alerts = ["nws"]                # api.weather.gov active alerts (keyless, needs a User-Agent)
 nws_zones = ["NYC059", "NYZ177", "NYZ179"]   # county, Northern Nassau, Southern Nassau: some alerts name only one zone
 traffic = "tomtom"
+aircraft = "adsb.lol"                   # live ADS-B, Open Database License (OpenSky is for non-commercial use only)
+airport_status = "faa"                  # nasstatus.faa.gov: ground stops, delay programs, closures
 tomtom_lang = "en-US"
 satellite = ["black-marble"]            # CDSE also works worldwide
 hydro = ["usgs-water", "noaa-tides"]    # USGS Water Services gauges, NOAA CO-OPS Kings Point (8516945)

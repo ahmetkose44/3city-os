@@ -7,6 +7,7 @@ import time
 from fastapi import APIRouter, HTTPException
 
 from .. import city
+from ..integrations import airports as air
 from ..integrations import nws, us_hazards
 from ..integrations.feed import Feed
 from ..transit import board
@@ -64,6 +65,15 @@ def departures(station: str):
     r = board.FEEDS[PORTAL["rail_feed"]].get()
     d = r.pop("data")
     return {**r, "station": s["name"], "departures": board.departures(d, station, time.time()) if d else []}
+
+
+@router.get("/airports")
+def airports():
+    """Airports with aircraft arriving and leaving now (estimated from positions) and FAA delays."""
+    _enabled()
+    if not air.ENABLED:
+        raise HTTPException(404, "This city pack has no airports")
+    return {**air.board(), "map": us_hazards.reference("airports.geojson")}
 
 
 @router.get("/conditions")

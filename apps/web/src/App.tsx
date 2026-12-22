@@ -6,7 +6,9 @@ import Detail from './Detail'
 import { useEventStream, usePoll } from './hooks'
 import { DataBadge } from './DataBadge'
 import { LayersButton, LegendChip, useStored } from './LayersPanel'
+import { inSection, sectionLayers } from './sectionLayers'
 import MapView, { BUILDING_USE, POI_CATS, RISK, VEHICLE_KINDS, type BuildingMode, type ChoroMode, type Layers } from './MapView'
+import Airports from './panels/Airports'
 import Alerts from './panels/Alerts'
 import Approvals from './panels/Approvals'
 import Command, { useKpis } from './panels/Command'
@@ -36,10 +38,14 @@ const VIEWS = [
   ['alerts', 'Vatandaş uyarıları', '📣'], ['approvals', 'Onay ve denetim', '✔'],
 ] as const
 const SPLIT = [['weather', 'Hava durumu', '⛅'], ['traffic', 'Trafik', '🚦']] as const
-type View = (typeof VIEWS)[number][0] | (typeof SPLIT)[number][0]
+const AIRPORTS = ['airports', 'Havaalanları', '✈'] as const
+export type View = (typeof VIEWS)[number][0] | (typeof SPLIT)[number][0] | 'airports'
 // Şehir paketi isterse "Hava ve trafik" iki ayrı bölüm olur ([ui] split_weather_traffic)
+const hasAirports = () => !!city()?.ui?.airports
+// Paket isterse her bölüm haritada yalnız kendi katmanlarını gösterir ([ui] section_layers)
+const bySection = () => !!city()?.ui?.section_layers
 const isSplit = () => !!city()?.ui?.split_weather_traffic
-const views = (): (readonly [View, string, string])[] => VIEWS.flatMap((v): (readonly [View, string, string])[] => (v[0] === 'mobility' && isSplit() ? [...SPLIT] : [v]))
+const views = (): (readonly [View, string, string])[] => VIEWS.flatMap((v): (readonly [View, string, string])[] => (v[0] === 'mobility' && isSplit() ? [...SPLIT] : v[0] === 'transit' && hasAirports() ? [v, AIRPORTS] : [v]))
 const toView = (v: string): View => {
   const x = isSplit() ? (v === 'mobility' ? 'traffic' : v) : v === 'weather' || v === 'traffic' ? 'mobility' : v
   return views().some(k => k[0] === x) ? x as View : 'command'
@@ -87,6 +93,7 @@ export default function App() {
   const infra = usePoll<Any>(layers.infra || view === 'infra' ? '/api/v1/city/infra' : null, 'all', 0).data
   // Dış canlı katmanlar: uçaklar 10 sn, yangın 5 dk, EONET 30 dk (sunucu da önbellekler)
   const aircraft = usePoll<Any>(layers.aircraft ? '/api/v1/ext/aircraft' : null, 'all', 10000).data
+  const airports = usePoll<Any>(hasAirports() && (layers.airports || view === 'airports') ? '/api/v1/portal/airports' : null, 'all', view === 'airports' ? 10000 : 60000).data
   const traffic = usePoll<Any>(layers.traffic ? '/api/v1/traffic/state' : null, t, 30000).data
   const [trafficPlan, setTrafficPlan] = useState<FC | null>(null)
   const airSat = usePoll<Any>(layers.airsat || view === 'mobility' || view === 'weather' ? '/api/v1/env/air?gas=NO2' : null, t, 1800000).data
@@ -115,8 +122,15 @@ export default function App() {
   }, [])
   useEffect(() => applyBrand(), [])
   useEffect(() => { const i = setInterval(() => setClock(new Date()), 1000); return () => clearInterval(i) }, [])
-  useEffect(() => { if (view === 'emergency') setLayers(l => ({ ...l, coverage: true })) }, [view])
+  useEffect(() => { if (view === 'emergency' && !bySection()) setLayers(l => ({ ...l, coverage: true })) }, [view])
   useEffect(() => {
+    if (view !== 'mgmt' && view !== 'tenders') setZoning(null)
+    if (bySection()) {
+      setLayers(l => sectionLayers(view, l))
+      setChoro(c => (c === 'quake' && view !== 'emergency' ? 'none' : c))
+      if (view === 'airports') setFocus([-73.6, 40.71, 9.6])
+      return
+    }
     // Bu ekranlarda kurum noktaları ve ihbarlar araçları ve şebekeleri örtmesin (katman panelinden geri açılabilir)
     if (view === 'infra') setLayers(l => ({ ...l, infra: true, works: true, ntl: true, poi: false, complaints: false }))
     if (view === 'ops') setLayers(l => ({ ...l, works: true, poi: false, complaints: false }))
@@ -124,22 +138,22 @@ export default function App() {
     if (view === 'performance') setLayers(l => ({ ...l, poi: false, complaints: false, vehicles: false, traffic: false, teams: false }))
     if (view === 'sensors') setLayers(l => ({ ...l, sensors: true, poi: false, complaints: false, vehicles: false }))
     if (view === 'grid') setLayers(l => ({ ...l, grid: true, poi: false, vehicles: false, traffic: false }))
-    if (view !== 'mgmt' && view !== 'tenders') setZoning(null)
   }, [view])
   const notify = (m: string) => { setToast(m); setTimeout(() => setToast(null), 4500) }
   const update = (patch: Partial<typeof s>) => { const n = { ...s, ...patch }; setSession(n); setS(n); setSel(null); setQuake(null) }
   const onQuake = (r: Any) => { setQuake(r); setChoro('quake') }
 
+  const only = (k: 'assets' | 'vehicles' | 'poi', fc: FC | null | undefined) => fc ? (bySection() ? { ...fc, features: fc.features.filter(f => inSection(view, k, f.properties)) } : fc) : undefined
   const overlays = useMemo(() => ({
-    districts: districts ?? undefined, neighborhoods: neighborhoods ?? undefined, assets: assets ?? undefined,
+    districts: districts ?? undefined, neighborhoods: neighborhoods ?? undefined, assets: only('assets', assets),
     incidents: incidents.data ?? undefined, quakes: quakes ?? undefined,
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
-    quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: poi ?? undefined, nbValues,
-    vehicles: fleet ?? undefined, transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined, aircraft: aircraft ?? undefined, fires: fires ?? undefined, eonet: eonet ?? undefined,
+    quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: only('poi', poi), nbValues, airports: airports?.map,
+    vehicles: only('vehicles', fleet), transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined, aircraft: aircraft ?? undefined, fires: fires ?? undefined, eonet: eonet ?? undefined,
     traffic: traffic ?? undefined, trafficPlan: trafficPlan ?? undefined, gridCells: gridCells ?? undefined, nightLights: nightLights ?? undefined, airSat: airSat?.zones, heat: heatMap?.cells, gridOfficers: gridOfficers ?? undefined, airSensors: sensorsAir.data?.sensors, poles: sensorsPoles.data?.poles,
     cameras: traffic && { type: 'FeatureCollection', features: traffic.cameras.map((k: Any) => ({ type: 'Feature', id: k.id, properties: k, geometry: { type: 'Point', coordinates: [k.lon, k.lat] } })) } as FC,
     works: ops && { type: 'FeatureCollection', features: [...ops.works.urgent, ...ops.works.planned, ...ops.works.permits].map((w: Any) => ({ type: 'Feature', id: w.id, properties: w, geometry: { type: 'Point', coordinates: [w.lon, w.lat] } })) } as FC,
-  }), [districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, nightLights, airSat, heatMap, gridOfficers, sensorsAir.data, sensorsPoles.data])
+  }), [view, airports, districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, nightLights, airSat, heatMap, gridOfficers, sensorsAir.data, sensorsPoles.data])
 
   return (
     <div className="app">
@@ -186,8 +200,8 @@ export default function App() {
           {choro !== 'none' && <div className="ramp" data-mode={choro}><span>{tr('düşük')}</span><span>{tr('yüksek')}</span></div>}
         </LayersButton>
         {(layers.vehicles || layers.poi) && <LegendChip>
-          {layers.vehicles && <><h4>{tr('Canlı araçlar')}</h4><ul className="legend-list">{VEHICLE_KINDS.map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul></>}
-          {layers.poi && <><h4>{tr('Kurumlar')}</h4><ul className="legend-list poi-legend">{POI_CATS.map(([k, l, c]) => (
+          {layers.vehicles && <><h4>{tr('Canlı araçlar')}</h4><ul className="legend-list">{VEHICLE_KINDS.filter(([k]) => !bySection() || inSection(view, 'vehicles', { kind: k })).map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul></>}
+          {layers.poi && <><h4>{tr('Kurumlar')}</h4><ul className="legend-list poi-legend">{POI_CATS.filter(([k]) => !bySection() || inSection(view, 'poi', { category: k })).map(([k, l, c]) => (
             <li key={k}><label><input type="checkbox" checked={poiOn.includes(k)} onChange={e => setPoiOn(e.target.checked ? [...poiOn, k] : poiOn.filter(x => x !== k))} /><i style={{ background: c, borderRadius: '50%' }} />{l} <small>{poi ? poi.features.filter(f => f.properties.category === k).length : ''}</small></label></li>
           ))}</ul></>}
         </LegendChip>}
@@ -206,6 +220,7 @@ export default function App() {
         {view === 'decision' && <Decision tenant={t} go={v => setView(toView(v))} />}
         {(view === 'mgmt' || view === 'tenders') && <Mgmt initial={view === 'tenders' ? 'tenders' : 'assistant'} tenant={t} go={v => setView(toView(v))} focus={setFocus} onZoning={setZoning} />}
         {view === 'transit' && <Transit tenant={t} fleet={fleet} lines={transit?.lines} focus={setFocus} />}
+        {view === 'airports' && <Airports data={airports} focus={setFocus} />}
         {view === 'infra' && <Infra tenant={t} nets={nets} setNets={setNets} infra={infra} focus={setFocus} />}
         {view === 'ops' && <Ops tenant={t} fleet={fleet} focus={setFocus} />}
         {view === 'water' && <Water tenant={t} focus={setFocus} notify={notify} />}

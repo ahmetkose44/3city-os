@@ -9,6 +9,9 @@ import { RailCards } from './LiveUS'
 import { VEHICLE_KINDS } from '../MapView'
 import { Kpi, Mock, Pill, Section, Tabs } from '../ui'
 
+// Havaalanları ayrı bölümse (canlı veri) bu ekranda yalnız otogar gelişleri kalır
+const noAir = () => !!city()?.ui?.airports
+
 export default function Transit({ tenant, fleet, lines, focus }: { tenant: string; fleet: Any; lines: FC | undefined; focus: (c: [number, number]) => void }) {
   const arr = usePoll<Any>('/api/v1/city/arrivals', tenant, 30000).data
   const [line, setLine] = useState<string | null>(null)
@@ -25,7 +28,7 @@ export default function Transit({ tenant, fleet, lines, focus }: { tenant: strin
         <Kpi label="Seferdeki araç" value={`${pt.length}`} sub={`${L.length} hat · trambüs ve otobüs`} />
         <Kpi label="Gecikmeli" value={n0(late)} sub="3 dk üstü" level={late > 4 ? 'warn' : undefined} />
         <Kpi label="Ortalama doluluk" value={`%${n0(avgLoad)}`} sub="araç içi sayaç" />
-        <Kpi label="Bugün gelen yolcu" value={n0(arr?.pax_today)} sub="havalimanı + Maşti" />
+        <Kpi label="Bugün gelen yolcu" value={n0(arr?.pax_today)} sub={noAir() ? arr?.places?.terminal?.name : 'havalimanı + Maşti'} />
       </div>
       <RailCards focus={focus} />
       <Section title="Haritadaki araçlar" note="Her araç türü ayrı renkte yanıp sönen bir ışıktır. Üzerine tıklayınca hangi araç ya da hangi hat olduğu görünür.">
@@ -59,8 +62,8 @@ export default function Transit({ tenant, fleet, lines, focus }: { tenant: strin
         </Section>
       )}
       <Section title="Şehre gelişler ve ulaşım haberleri" right={arr?.flights_live ? <Pill level="ok">Uçuşlar canlı · OpenSky</Pill> : <Mock />}
-        note={<>{arr?.source} {arr?.live_status && <>Canlı kaynak durumu: uçaklar {arr.live_status.aircraft}; havalimanı gelişleri {arr.live_status.arrivals}.</>}</>}>
-        <Tabs items={[['news', 'Güncel haberler'], ['air', arr?.places?.airport?.name ?? 'Malatya Havalimanı'], ['bus', arr?.places?.terminal?.name ?? 'Maşti terminali']]} value={tab} onChange={setTab} />
+        note={<>{arr?.source} {!noAir() && arr?.live_status && <>Canlı kaynak durumu: uçaklar {arr.live_status.aircraft}; havalimanı gelişleri {arr.live_status.arrivals}.</>}</>}>
+        <Tabs items={[['news', 'Güncel haberler'], ...(noAir() ? [] : [['air', arr?.places?.airport?.name ?? 'Malatya Havalimanı'] as ['air', string]]), ['bus', arr?.places?.terminal?.name ?? 'Maşti terminali']]} value={tab} onChange={setTab} />
         <div style={{ marginTop: 8 }}>
           {tab === 'news' && <ul className="news">{(arr?.news ?? []).map((n: Any, i: number) => (
             <li key={i}><time>{n.t}</time><span>{n.kind === 'ucak' ? '✈' : '🚌'}</span><div>{n.text}<small>{n.sub}</small></div></li>

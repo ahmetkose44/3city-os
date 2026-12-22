@@ -138,7 +138,7 @@ MGMT = {
                 ("2026-1201", "Youth center extra works", "Hempstead Highways", "Construction", "Open tender", 2.8, 3, 4, 2.6, "Nov 21", "Dec 10", None),
                 ("2026-1215", "Bus stop displays (120)", "Transportation", "Goods", "Open tender", 3.4, 2, 2, 3.39, "Nov 25", "Dec 12", None),
                 ("2026-1222", "Water meter renewal (25,000)", "Water district", "Goods", "Open tender", 6.1, 1, None, None, "Dec 1", "Dec 24", None),
-                ("2026-1230", "Asphalt plant yearly maintenance", "Public Works", "Services", "Negotiated (pazarlık)", 1.2, 4, 3, 0.94, "Nov 28", "Dec 8", None),
+                ("2026-1230", "Asphalt plant yearly maintenance", "Public Works", "Services", "Negotiated", 1.2, 4, 3, 0.94, "Nov 28", "Dec 8", None),
                 ("2026-1236", "LED street lighting, phase 1", "Public Works", "Construction", "Open tender", 8.8, 1, None, None, "Dec 5", "Jan 6", None),
                 ("2027-0012", "Refuse truck rental (24)", "Sanitation", "Services", "Open tender", 7.4, 0, None, None, "Jan (plan)", None, None),
                 ("2027-0019", "Coastal resilience studies", "Administration", "Consulting", "Invited bidders", 1.8, 0, None, None, "Feb (plan)", None, None)],
@@ -154,10 +154,7 @@ MGMT = {
 }
 
 CITY = {
-    "FLIGHTS": [("JetBlue", "Boston (BOS)", "07:40", 150), ("Delta", "Atlanta (ATL)", "08:55", 180), ("American", "Miami (MIA)", "10:20", 172),
-                ("JetBlue", "Orlando (MCO)", "12:45", 160), ("Delta", "Los Angeles (LAX)", "14:10", 200), ("American", "Dallas (DFW)", "15:35", 165),
-                ("JetBlue", "San Juan (SJU)", "17:05", 160), ("Delta", "London (LHR)", "19:25", 220), ("JetBlue", "Chicago (ORD)", "21:50", 150),
-                ("Delta", "Seattle (SEA)", "23:05", 175)],
+    "FLIGHTS": [],       # no invented flights: the Airports section shows live aircraft and FAA status
     "BUS_CITIES": ["Boston", "Philadelphia", "Washington", "Albany", "Hartford", "Baltimore", "Providence", "Montauk", "Riverhead"],
     "BUS_FIRMS": ["Operator A", "Operator B", "Operator C", "Operator D", "Operator E"],
     "AIRPORT": (-73.7781, 40.6413), "MASTI": (-73.6407, 40.7404),
@@ -167,8 +164,7 @@ CITY = {
 
 EXTERNAL = {
     "EONET_BBOX": (-80.0, 45.0, -70.0, 38.0), "LTAT": {"icao": "KJFK", "iata": "JFK", "lon": -73.7781, "lat": 40.6413}, "AIRPORT_AT": "JFK Airport",
-    "MOCK_AIRCRAFT": [("JBU2NE", "United States", -73.5, 40.9, 190, 9800), ("DAL7KM", "United States", -73.55, 40.62, 280, 1500),
-                      ("AAL1MZ", "United States", -73.9, 40.5, 60, 11000), ("UAL4TM", "United States", -73.3, 40.8, 260, 10400)],
+    "MOCK_AIRCRAFT": [],
     "MOCK_FIRES": [], "MOCK_EVENTS": [],
 }
 

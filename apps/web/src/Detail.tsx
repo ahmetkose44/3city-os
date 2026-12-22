@@ -1,6 +1,6 @@
 // Haritada tıklanan varlığın ayrıntı paneli: NGSI-LD kimliği, son değerler, zaman serisi.
 import { useEffect, useState } from 'react'
-import { bcp47 } from './i18n'
+import { bcp47, city } from './i18n'
 import { api, blobUrl, type Any } from './api'
 import { LineChart } from './charts'
 import { n0, n1 } from './format'
@@ -13,6 +13,8 @@ const ATTR_TR: Record<string, [string, string]> = {
   pm10: ['PM10', 'µg/m³'], pm25: ['PM2.5', 'µg/m³'], no2: ['NO₂', 'µg/m³'], o3: ['O₃', 'µg/m³'], volume: ['Hacim', 'araç/sa'],
   delay: ['Gecikme', 'sn'], flow: ['Debi', 'm³/sa'], pressure: ['Basınç', 'bar'], level_pct: ['Doluluk', '%'],
 }
+// Örnek varlıkların kimliği Malatya kurulumundan kalma "malatya" ve "maski" adını taşır; başka şehirde o şehrin adı görünür
+const urn = (id: unknown) => { const c = city()?.id; return c && c !== 'malatya' ? String(id).replace(/:(malatya|maski):/, `:${c}:`) : String(id) }
 const TYPE_TR: Record<string, string> = {
   AirQualityObserved: 'Hava kalitesi istasyonu', TrafficFlowObserved: 'Sinyalize kavşak', WaterNetwork: 'Su dağıtım bölgesi (DMA)',
   Tank: 'Su deposu', FireStation: 'İtfaiye istasyonu', AssemblyArea: 'Afet toplanma alanı',
@@ -21,9 +23,9 @@ const TYPE_TR: Record<string, string> = {
 function GridCell({ id }: { id: string }) {
   const [c, setC] = useState<Any>(null)
   useEffect(() => { api.get<Any>(`/api/v1/grid/cells/${id}`).then(setC).catch(() => setC(null)) }, [id])
-  if (!c) return <><small className="kind">Grid hücresi</small><h3>{id}</h3></>
+  if (!c) return <><small className="kind">Grid hücresi</small><h3>{id.startsWith('U-') ? '' : id}</h3></>
   return <>
-    <small className="kind">Grid hücresi · {c.neighborhood} <Mock /></small><h3>{c.id}</h3>
+    <small className="kind">Grid hücresi · {c.neighborhood} <Mock /></small><h3>{String(c.id).startsWith('U-') ? c.neighborhood : c.id}</h3>
     <p>{c.officer} · {n0(c.buildings)} bina · yaklaşık {n0(c.population_est)} kişi</p>
     <div className="vals">
       <div><span>Son devriye</span><b>{c.hours_since == null ? '—' : n1(c.hours_since)}</b><small>saat önce</small></div>
@@ -68,21 +70,21 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
         <>
           <small className="kind">{TYPE_TR[p.type] ?? p.type} {p.is_mock && <Mock />}</small>
           <h3>{p.name}</h3>
-          <code className="urn">{p.id}</code>
+          <code className="urn">{urn(p.id)}</code>
           <div className="vals">{Object.entries(values).map(([k, v]) => (
             <div key={k}><span>{ATTR_TR[k]?.[0] ?? k}</span><b>{n1(v)}</b><small>{ATTR_TR[k]?.[1]}</small></div>
           ))}</div>
           {p.status && <p>Durum: <b>{p.status.label}</b></p>}
           {series.length > 0 && <LineChart series={series} unit={ATTR_TR[mainAttr]?.[1]} height={150} />}
-          {p.props && <dl>{Object.entries(p.props).filter(([, v]) => typeof v !== 'object').map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>}
+          {p.props && <dl>{Object.entries(p.props).filter(([, v]) => typeof v !== 'object').map(([k, v]) => <div key={k}><dt>{k.replace(/_/g, ' ')}</dt><dd>{String(v)}</dd></div>)}</dl>}
         </>
       )}
       {sel.kind === 'incident' && (
-        <><small className="kind">Olay {p.is_mock && <Mock />}</small><h3>{p.title}</h3><code className="urn">{p.id}</code>
+        <><small className="kind">Olay {p.is_mock && <Mock />}</small><h3>{p.title}</h3><code className="urn">{urn(p.id)}</code>
           <p>{p.description}</p><p>Aşama: <b>{p.state_tr}</b> · Şiddet {p.severity}/4 · Atanan: {(p.assignees ?? []).join(', ')}</p></>
       )}
       {sel.kind === 'neighborhood' && (
-        <><small className="kind">Mahalle (gerçek sınır, Overture/OSM)</small><h3>{p.name}</h3><code className="urn">{p.id}</code>
+        <><small className="kind">Mahalle (gerçek sınır, Overture/OSM)</small><h3>{p.name}</h3><code className="urn">{urn(p.id)}</code>
           {p.includes && <p><small>İçindeki semtler: {p.includes}</small></p>}
           <div className="vals">
             <div><span>Nüfus</span><b>{n0(p.population)}</b><small><Mock /></small></div>
@@ -92,7 +94,7 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
           </div></>
       )}
       {sel.kind === 'building' && (
-        <><small className="kind">Bina (Overture/OSM)</small><h3>{BUILDING_USE.find(b => b[0] === p.class)?.[1] ?? 'Bina'}</h3>
+        <><small className="kind">Bina (Overture/OSM)</small><h3>{p.name ?? BUILDING_USE.find(b => b[0] === p.class)?.[1] ?? 'Bina'}</h3>
           <p>Yükseklik: <b>{n1(p.h)} m</b> {p.est ? '(taban alanından tahmin)' : '(OSM kaydı)'}</p>
           <p>Risk sınıfı: <b>{RISK.find(r => r[0] === p.risk)?.[1]}</b> <Mock /></p>
           <p className="note">Üretimde yapı envanteri, ruhsat yılı ve BIM/IFC modeli bu kayda bağlanacak.</p></>
@@ -133,7 +135,7 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
       })()}
       {sel.kind === 'work' && (
         <><small className="kind">{({ urgent: 'Ani tamirat', planned: 'Planlı yol çalışması', permit: 'AYKOME kazı izni' } as Record<string, string>)[p.kind]} {p.is_mock && <Mock />}</small>
-          <h3>{p.work}</h3><code className="urn">{p.id}</code>
+          <h3>{p.work}</h3><code className="urn">{urn(p.id)}</code>
           <p>{p.road_name} · {p.owner_org}</p><p>{p.starts_on} → {p.ends_on}{p.kind !== 'permit' && <> · ilerleme <b>%{n0(p.progress * 100)}</b></>}</p></>
       )}
       {sel.kind === 'transit-line' && (
@@ -146,11 +148,12 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
       )}
       {sel.kind === 'zoning' && <><small className="kind">İmar denetimi <Mock /></small><h3>{p.title}</h3><p>Uydu/drone değişim tespiti; saha kontrolü bekliyor.</p></>}
       {sel.kind === 'aircraft' && (
-        <><small className="kind">Uçak · OpenSky ADS-B {String(p.id).startsWith('mock') && <Mock />}</small><h3>✈ {p.callsign}</h3><code className="urn">ICAO24 {p.id} · {p.country}</code>
+        <><small className="kind">Uçak · {p.country ? 'OpenSky' : 'adsb.lol'} ADS-B {String(p.id).startsWith('mock') && <Mock />}</small><h3>✈ {p.callsign}</h3><code className="urn">ICAO24 {p.id} · {p.country ?? [p.model, p.registration].filter(Boolean).join(' · ')}</code>
           <div className="vals"><Val label="İrtifa" v={p.alt_m} unit="m" /><Val label="Hız" v={p.speed_kmh} unit="km/sa" />
             <div><span>Yön</span><b>{n0(p.heading)}°</b><small /></div><Val label="Dikey" v={p.vrate_ms} unit="m/sn" digits={1} /></div>
           {p.approach && <p><b>{p.approach}</b></p>}</>
       )}
+      {sel.kind === 'airport' && <><small className="kind">Havaalanı · FAA</small><h3>{p.name}</h3><code className="urn">{p.icao ?? p.code}</code></>}
       {sel.kind === 'fire' && (
         <><small className="kind">Aktif yangın noktası · NASA FIRMS {String(p.id).startsWith('mf') && <Mock />}</small><h3>{p.acq}</h3>
           <p>Işınım gücü <b>{n1(p.frp_mw)} MW</b> · güven {p.confidence} · {p.daynight === 'D' ? 'gündüz' : 'gece'} geçişi</p>

@@ -197,8 +197,9 @@ def officers(me: Identity = Ident):
           SELECT t.id, t.name, t.tenant_id, t.status, t.unit, t.person_name, t.phone, t.source_url, t.source_date,
                  ST_X(t.geom) AS lon, ST_Y(t.geom) AS lat,
                  (SELECT count(*) FROM grid_cell g WHERE g.officer_id = t.id) AS cells,
-                 (SELECT cell_id FROM grid_patrol p WHERE p.officer_id = t.id AND p.ended_at IS NULL
-                  ORDER BY started_at DESC LIMIT 1) AS current_cell
+                 (SELECT CASE WHEN g.id LIKE 'U-%%' THEN coalesce(n.name, g.id) ELSE g.id END FROM grid_patrol p JOIN grid_cell g ON g.id = p.cell_id
+                  LEFT JOIN neighborhood n ON n.id = g.neighborhood_id WHERE p.officer_id = t.id AND p.ended_at IS NULL
+                  ORDER BY p.started_at DESC LIMIT 1) AS current_cell
           FROM field_team t WHERE t.unit IN ('grid','muhtar')
             AND EXISTS (SELECT 1 FROM grid_cell g WHERE g.officer_id = t.id) ORDER BY t.id""").fetchall()
     for r in rows:

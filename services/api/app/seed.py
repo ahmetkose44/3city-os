@@ -335,16 +335,25 @@ def seed_subscribers(cur):
 
 def seed_poi(cur):
     """Gerçek kurum noktaları: Overture Places (OSM dahil), 1.305 nokta, 8 kategori."""
-    cur.execute("SELECT count(*) FROM poi")
-    if cur.fetchone()[0]:
+    points = load_json("poi.geojson")["features"]
+    cur.execute("SELECT count(*), count(*) FILTER (WHERE official) FROM poi")
+    n, official = cur.fetchone()
+    if n and (official or not any(f["properties"].get("o") for f in points)):
         return
+    cur.execute("DELETE FROM poi")      # resmi okul listesi sonradan geldiyse eski veritabanı da yenilenir
     print("Kurum noktaları (okul, sağlık, ibadethane...)...")
-    for f in load_json("poi.geojson")["features"]:
+    for f in points:
         x, y = f["geometry"]["coordinates"]
-        cur.execute("""INSERT INTO poi (category, name, geom, neighborhood_id) SELECT %s, %s, g,
+        cur.execute("""INSERT INTO poi (category, name, official, geom, neighborhood_id) SELECT %s, %s, %s, g,
                        (SELECT id FROM neighborhood n WHERE ST_Contains(n.geom, g) LIMIT 1)
                        FROM (SELECT ST_SetSRID(ST_MakePoint(%s,%s),4326) AS g) q""",
-                    (f["properties"]["c"], f["properties"].get("n"), x, y))
+                    (f["properties"]["c"], f["properties"].get("n"), bool(f["properties"].get("o")), x, y))
+    # Okul binasının adı: içindeki nokta, yoksa 150 m içindeki resmi okul, yoksa 40 m içindeki başka kayıt; hiçbiri yoksa adsız kalır
+    cur.execute("""UPDATE building b SET name = (
+                     SELECT p.name FROM poi p WHERE p.category = 'okul' AND p.geom && ST_Expand(b.geom, 0.002)
+                       AND ST_DWithin(p.geom::geography, b.geom::geography, CASE WHEN p.official THEN 150 ELSE 40 END)
+                     ORDER BY ST_Contains(b.geom, p.geom) DESC, p.official DESC, p.geom <-> b.geom LIMIT 1)
+                   WHERE b.class = 'school' AND EXISTS (SELECT 1 FROM poi WHERE official)""")
 
 
 AGE_BANDS = ["0-14", "15-24", "25-44", "45-64", "65-79", "80+"]

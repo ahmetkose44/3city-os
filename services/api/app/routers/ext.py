@@ -2,6 +2,7 @@
 Kaynak çağrıları önbelleklidir; kiracıdan bağımsız, herkese açık veridir."""
 from fastapi import APIRouter
 
+from ..integrations import airports as air
 from ..integrations import external as X
 from .common import Ident, Identity
 
@@ -16,6 +17,11 @@ def fc(items: list[dict]) -> dict:
 
 @router.get("/aircraft")
 def aircraft(me: Identity = Ident):
+    if air.ENABLED:       # live only, never simulated
+        d = air.AIRCRAFT.get()
+        items = d["data"] or []
+        return {**fc(items), "status": "ok" if d["status"] == "live" else d["status"], "mock": False, "source": d["attribution"],
+                "fetched_at": d["fetched_at"], "approaching": [a for a in items if a["approach"]]}
     d = X.aircraft()
     return {**fc(d["items"]), "status": d["status"], "mock": d["mock"], "source": d["source"],
             "approaching": [a for a in d["items"] if a.get("approach")], "airport": X.LTAT}
@@ -35,5 +41,5 @@ def eonet(me: Identity = Ident):
 
 @router.get("/status")
 def status(me: Identity = Ident):
-    return {"aircraft": X.aircraft()["status"], "fires": X.fires()["status"], "eonet": X.eonet()["status"],
-            "airport_arrivals": X.airport_arrivals()["status"]}
+    return {"aircraft": air.AIRCRAFT.get()["status"] if air.ENABLED else X.aircraft()["status"], "fires": X.fires()["status"], "eonet": X.eonet()["status"],
+            "airport_arrivals": air.FAA.get()["status"] if air.ENABLED else X.airport_arrivals()["status"]}

@@ -11,6 +11,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Query
 
+from ..integrations import airports as air
 from ..integrations import external as X
 from .common import Ident, Identity, feature_collection, tenant_tx
 from .. import city as _city, demo
@@ -265,6 +266,8 @@ def arrivals_at(now: datetime) -> dict:
 @router.get("/arrivals")
 def arrivals(me: Identity = Ident):
     out = arrivals_at(datetime.now(TR))
+    if air.ENABLED:       # airports have their own section with live data (/portal/airports)
+        return out
     return merge_live_flights(out, X.aircraft(), X.airport_arrivals())
 
 

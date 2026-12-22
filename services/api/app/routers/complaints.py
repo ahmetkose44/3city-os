@@ -140,11 +140,12 @@ def list_complaints(hours: int = Query(72, le=24 * 30), me: Identity = Ident):
                              GROUP BY 1 ORDER BY 2 DESC""").fetchall()
         hourly = c.execute("""SELECT time_bucket('2 hours', created_at) AS t, count(*) AS n FROM complaint
                               WHERE created_at > now() - interval '48 hours' GROUP BY 1 ORDER BY 1""").fetchall()
-    fc = feature_collection([r for r in rows if r["geom"]])
     for r in rows:
         r["status_tr"] = STATUS_TR[r["status"]]
         r["category_tr"] = CATEGORIES.get(r["category"], (r["category"],))[0]
         r["channel_tr"] = CHANNELS.get(r["channel"], r["channel"])
+    fc = feature_collection([r for r in rows if r["geom"]])     # adlar haritadaki ipucunda da görünür
+    for r in rows:
         r.pop("geom", None)
     return {"complaints": rows, "map": fc, "stats": stats, "by_category": by_cat, "by_channel": by_ch, "timeline": hourly,
             "catalog": {"categories": {k: v[0] for k, v in CATEGORIES.items()}, "channels": CHANNELS}}

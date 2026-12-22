@@ -76,7 +76,19 @@ function split(s: string, seps: readonly string[]): string | null {
   }
   return null
 }
+/** "1 dk gecikme · sonraki durak X": her parçanın kendi karşılığı varsa genel kalıplardan önce parça parça çevrilir */
+function dots(s: string): string | null {
+  if (!s.includes(' · ')) return null
+  const parts = s.split(' · '), t = parts.map(lookup)
+  // bir parçanın birebir karşılığı varsa ("Ekip atandı · Hempstead Parks") kalanı olduğu gibi kalabilir
+  return t.every(x => x != null) || parts.some(x => dict()[x] != null) ? parts.map((x, i) => t[i] ?? translate(x)).join(' · ') : null
+}
 function pieces(s: string): string | null {
+  const sentences = s.split('. ')   // her cümlenin tam karşılığı varsa cümle cümle çevrilir
+  if (sentences.length > 1) {
+    const t = sentences.map(x => lookup(x.trim()))
+    if (t.every(x => x != null)) return t.join('. ')
+  }
   const parts = split(s, ['\n', ' | ', '; '])
   if (parts != null) return parts
   const m = /^(.*?) ?\((.+)\)(.*)$/s.exec(s)
@@ -93,7 +105,7 @@ export function translate(s: string): string {
   if (core.startsWith('• ') && !core.includes('\n')) return s.replace(core, () => '• ' + translate(core.slice(2)))
   let hit = cache.get(core)
   if (hit === undefined) {
-    hit = core.includes('\n') ? dict()[core] ?? null : lookup(core)
+    hit = core.includes('\n') ? dict()[core] ?? null : dict()[core] ?? dots(core) ?? lookup(core)
     if (cache.size > 5000) cache.clear()
     cache.set(core, hit)
   }
@@ -113,9 +125,11 @@ export function translateRun(whole: string, parts: string[]): string {
 }
 /** "%35" yazımı yalnız Türkçede: diğer dillerde "35%" */
 const percent = (s: string): string => LOCALE === 'tr' ? s : s.replace(/(^|[\s(])%(\d+(?:[.,]\d+)*)/g, '$1$2%')
+// Değeri olmayan yer Türkçede "—", diğer dillerde "N/A"
+const noData = (s: string): string => LOCALE === 'tr' ? s : s.replace(/%—|—%/g, 'N/A')
 /** Ekrana giden metin: çeviri ve yerel ölçü birimleri */
-export const display = (s: string): string => localUnits(percent(translate(s)))
-export const displayRun = (whole: string, parts: string[]): string => localUnits(translateRun(whole, parts))
+export const display = (s: string): string => LOCALE !== 'tr' && /^\s*%?—%?\s*$/.test(s) ? 'N/A' : localUnits(noData(percent(translate(s))))
+export const displayRun = (whole: string, parts: string[]): string => localUnits(noData(translateRun(whole, parts)))
 /** Harita balonu gibi hazır HTML: yalnız etiketlerin arasındaki metin çevrilir. */
 export function translateHtml(html: string): string {
   return LOCALE === 'tr' ? html : html.split(/(<[^>]*>)/).map(x => (x.startsWith('<') ? x : display(x))).join('')
@@ -140,7 +154,7 @@ export type CityConfig = {
   admin: { unit: string; unit_label: Record<string, string>; officer_role: string; officer_label: Record<string, string> }
   brand?: { name: string; parts?: [string, string][]; subtitle?: string; notice?: string }
   terms?: Partial<Record<Locale, Record<string, string>>>
-  ui?: { split_weather_traffic?: boolean; address_search?: boolean; street_labels?: boolean }
+  ui?: { split_weather_traffic?: boolean; address_search?: boolean; street_labels?: boolean; airports?: boolean; section_layers?: boolean }
   hotline: { number: string; name: string }
 }
 let CITY: CityConfig | null = null

@@ -49,7 +49,7 @@ def search(q: str = Query(min_length=2, max_length=100)):
 
 
 LAYERS = {
-    "buildings": ("SELECT id, class, height_m AS h, height_estimated AS est, risk_class AS risk, "
+    "buildings": ("SELECT id, class, height_m AS h, height_estimated AS est, risk_class AS risk, name, "
                   "neighborhood_id AS nb, ST_AsMVTGeom(ST_Transform(geom, 3857), b.env, 4096, 64, true) AS geom "
                   "FROM building, bounds b WHERE geom && b.env4326", 13),
     "roads": ("SELECT class, name, ST_AsMVTGeom(ST_Transform(geom, 3857), b.env, 4096, 64, true) AS geom "
