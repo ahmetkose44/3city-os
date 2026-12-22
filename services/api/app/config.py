@@ -1,12 +1,16 @@
-"""Ortam değişkenlerinden okunan ayarlar."""
+"""Ortam değişkenlerinden okunan ayarlar. Şehre özgü varsayılanlar şehir paketinden gelir (app/city.py, CITY=...)."""
 import os
+
+from . import city as _city
+
+CITY = _city.CITY_ID
 
 # API bu rolle bağlanır (RLS uygulanır). Seed ve mock akış yönetici rolüyle bağlanır.
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://app_user:app_user_dev_password@localhost:5432/threecity")
 ADMIN_DATABASE_URL = os.environ.get("ADMIN_DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/threecity")
 
 # Coğrafi veri klasörü (data/geo)
-GEO_DIR = os.environ.get("GEO_DIR", os.path.join(os.path.dirname(__file__), "..", "..", "..", "data", "geo"))
+GEO_DIR = os.environ.get("GEO_DIR", os.path.join(os.path.dirname(__file__), "..", "..", "..", _city.CITY.get("geo_dir", "data/geo")))
 
 # Mock akış: kaç saniyede bir ölçüm yazılır
 MOCK_INTERVAL_S = int(os.environ.get("MOCK_INTERVAL_S", "30"))
@@ -17,16 +21,16 @@ MOCK_SENSORS = os.environ.get("MOCK_SENSORS", "1") == "1"  # TEMSİLİ mikro hav
 MOCK_GRID = os.environ.get("MOCK_GRID", "1") == "1"  # TEMSİLİ grid devriyesi ve görevli bildirimleri
 
 # AFAD deprem akışı (gerçek, açık API). Kapatmak için AFAD_ENABLED=0
-AFAD_ENABLED = os.environ.get("AFAD_ENABLED", "1") == "1"
-USGS_ENABLED = os.environ.get("USGS_ENABLED", "1") == "1"   # ikinci kaynak (USGS M2.5+), AFAD ile tekrarlar elenir
+AFAD_ENABLED = (os.environ.get("AFAD_ENABLED") or ("1" if _city.has("quakes", "afad") else "0")) == "1"
+USGS_ENABLED = (os.environ.get("USGS_ENABLED") or ("1" if _city.has("quakes", "usgs") else "0")) == "1"   # ikinci kaynak (USGS M2.5+), AFAD ile tekrarlar elenir
 AFAD_URL = os.environ.get("AFAD_URL", "https://deprem.afad.gov.tr/apiv2/event/filter")
 
 # Ekonomik varsayımlar (TEMSİLİ, belediye verisiyle güncellenecek)
 WATER_UNIT_COST_TL = float(os.environ.get("WATER_UNIT_COST_TL", "12"))   # TL/m³ üretim+enerji maliyeti
 VALUE_OF_TIME_TL_H = float(os.environ.get("VALUE_OF_TIME_TL_H", "150"))  # TL/araç-saat
 
-TENANTS = ("malatya-bb", "battalgazi", "yesilyurt")
-METRO = "malatya-bb"
+TENANTS = _city.TENANT_IDS
+METRO = _city.METRO
 
 # Kimlik doğrulama. "dev": kimlik X-User/X-Tenant/X-Role başlıklarından (yalnız geliştirme ve gösterim).
 # "oidc": Keycloak jetonu zorunlu; kullanıcı, belediye (groups) ve rol (realm rolleri) jetondan okunur.
@@ -43,7 +47,7 @@ TOMTOM_BASE_URL = os.environ.get("TOMTOM_BASE_URL", "https://api.tomtom.com").rs
 TOMTOM_API_FAMILY = os.environ.get("TOMTOM_API_FAMILY", "orbis")          # orbis (apiVersion=2) | legacy (v4/v5)
 TOMTOM_FLOW_ZOOM = int(os.environ.get("TOMTOM_FLOW_ZOOM", "13"))
 TOMTOM_FLOW_ATTRIBUTES = os.environ.get("TOMTOM_FLOW_ATTRIBUTES", "")      # Orbis karo "attributes" (ör. openlr eklemek için)
-TOMTOM_LANG = os.environ.get("TOMTOM_LANG", "tr-TR")
+TOMTOM_LANG = os.environ.get("TOMTOM_LANG") or _city.SOURCES.get("tomtom_lang", "en-US")
 # Aylık bütçe (istek). Ücretsiz katman: karo 200 bin, olay ayrıntısı 2,5 bin, segment 20 bin. Pay bırakılır.
 TOMTOM_BUDGET = {
     "flow_tile": int(os.environ.get("TOMTOM_FLOW_TILE_BUDGET", "60000")),
@@ -73,14 +77,8 @@ OPENMETEO_URL = os.environ.get("OPENMETEO_URL", "https://api.open-meteo.com/v1/f
 OPENMETEO_API_KEY = os.environ.get("OPENMETEO_API_KEY", "").strip()      # ticari kullanım için (customer- ucu)
 OPENMETEO_MODELS = os.environ.get("OPENMETEO_MODELS", "")                # boş: en iyi eşleşme; ör. ecmwf_ifs
 WEATHER_INTERVAL_S = int(os.environ.get("WEATHER_INTERVAL_S", "3600"))
-# Tahmin noktaları: kimlik, ad, enlem, boylam (yaklaşık; ilçe merkezleri, havalimanı, yüksek kesim)
-WEATHER_POINTS = [
-    {"id": "merkez", "name": "Malatya merkez", "lat": 38.3554, "lon": 38.3335},
-    {"id": "battalgazi", "name": "Battalgazi", "lat": 38.4260, "lon": 38.3640},
-    {"id": "yesilyurt", "name": "Yeşilyurt", "lat": 38.2960, "lon": 38.2470},
-    {"id": "havalimani", "name": "Erhaç Havalimanı", "lat": 38.4354, "lon": 38.0910},
-    {"id": "gunduzbey", "name": "Gündüzbey (yüksek kesim)", "lat": 38.1660, "lon": 38.1900},
-]
+# Tahmin noktaları şehir paketinden: kimlik, ad, enlem, boylam
+WEATHER_POINTS = _city.WEATHER_POINTS
 CDSE_CLIENT_ID = os.environ.get("CDSE_CLIENT_ID", "").strip()
 CDSE_CLIENT_SECRET = os.environ.get("CDSE_CLIENT_SECRET", "").strip()
 CDSE_TOKEN_URL = os.environ.get("CDSE_TOKEN_URL", "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token")

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from .. import audit
 from .common import Ident, Identity, feature_collection, tenant_tx
+from .. import config
 
 router = APIRouter(prefix="/api/v1/complaints", tags=["complaints"])
 
@@ -70,7 +71,7 @@ def create(c, body: ComplaintIn, actor: str, is_mock: bool = False, *, source_sy
         if nb:
             lon, lat = nb["x"], nb["y"]
     unit, sla_h = CATEGORIES[body.category][1], CATEGORIES[body.category][2]
-    owner = owner or ("malatya-bb" if unit in METRO_UNITS or not nb else nb["tenant_id"])
+    owner = owner or (config.METRO if unit in METRO_UNITS or not nb else nb["tenant_id"])
     if body.priority == 3:
         sla_h = min(sla_h, 4)
     team = nearest_team(c, unit, owner, lon, lat)
@@ -99,7 +100,7 @@ def create(c, body: ComplaintIn, actor: str, is_mock: bool = False, *, source_sy
 def receive(body: ComplaintIn, me: Identity = Ident):
     # Büyükşehir yetkisindeki kayıt ilçeden gelse de Büyükşehir'e yazılır: yönetici kimliğiyle değil,
     # RLS'in izin verdiği kiracı olarak yazabilmek için kaydı açan Büyükşehir olarak işlenir.
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         r = create(c, body, me.user)
         audit.append(c, me.user, me.tenant, "complaint.receive", {"id": r["id"], "routed_to": r["tenant_id"]})
     return r

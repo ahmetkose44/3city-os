@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 from psycopg.rows import dict_row
 
-from .. import config
+from .. import city, config
 from ..integrations import afad, external
 from ..grid import feed as grid_feed
 from ..sensors import feed as sensor_feed
@@ -24,7 +24,7 @@ from ..traffic import feed as traffic_feed
 from ..traffic import graph as traffic_graph
 from . import mock_complaints
 
-TR = timezone(timedelta(hours=3))
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 # Günlük su talebi deseni (saat başına çarpan)
 DEMAND = [.42, .36, .33, .32, .35, .48, .8, 1.18, 1.32, 1.22, 1.12, 1.08, 1.1, 1.05, 1.0, 1.02, 1.1, 1.22,
           1.3, 1.32, 1.25, 1.08, .85, .6]
@@ -94,7 +94,7 @@ def generate(assets, settings, ts: datetime):
             rows.append((a["id"], "level_pct", min(98, max(20, lvl))))
         else:
             continue
-    return [(e, attr, ts, float(v), q, "malatya-bb") for e, attr, v in rows]
+    return [(e, attr, ts, float(v), q, config.METRO) for e, attr, v in rows]
 
 
 def load_state(cur):
@@ -198,13 +198,13 @@ def main():
                     if config.MOCK_COMPLAINTS:
                         mock_complaints.step(conn)
                     grid_tick(conn)
-                    if config.AFAD_ENABLED and time.time() - last_afad > 300:
+                    if (config.AFAD_ENABLED or config.USGS_ENABLED) and time.time() - last_afad > 300:
                         last_afad = time.time()
-                        n = afad.sync(conn)
+                        n = afad.sync(conn) if config.AFAD_ENABLED else None
                         u = external.usgs_sync(conn) if config.USGS_ENABLED else None
-                        if n is None and u is None:
+                        if n is None and u is None and city.DEMO:
                             seed_mock_quakes(conn)
-                    elif not config.AFAD_ENABLED:
+                    elif not (config.AFAD_ENABLED or config.USGS_ENABLED) and city.DEMO:
                         seed_mock_quakes(conn)
                     time.sleep(config.MOCK_INTERVAL_S)
         except psycopg.OperationalError as e:

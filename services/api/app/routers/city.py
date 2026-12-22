@@ -7,15 +7,16 @@
 - Gelişler: Malatya Havalimanı (DHMİ) ve Maşti şehirlerarası otobüs terminali; sefer listesi TEMSİLİ.
 """
 import hashlib
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Query
 
 from ..integrations import external as X
 from .common import Ident, Identity, feature_collection, tenant_tx
+from .. import city as _city
 
 router = APIRouter(prefix="/api/v1/city", tags=["city-ops"])
-TR = timezone(timedelta(hours=3))
+TR = _city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 
 INFRA_KINDS = {"pl": "Enerji nakil hattı", "pt": "Direk", "ss": "Trafo merkezi", "pp": "Santral", "gen": "Üretim tesisi",
                "ct": "İletişim kulesi", "pi": "Boru hattı", "dam": "Baraj", "rs": "Raylı sistem istasyonu", "bs": "Otogar",
@@ -134,7 +135,7 @@ def ops(me: Identity = Ident):
                  GROUP BY 1) q) AS series
             FROM asset a WHERE a.type='Tank' ORDER BY a.id""").fetchall()
         depots = c.execute("SELECT id, tenant_id, name, round(stock_t::numeric) AS stock_t, capacity_t FROM salt_depot "
-                           "WHERE tenant_can_see(tenant_id) OR tenant_id='malatya-bb' ORDER BY id").fetchall()
+                           "WHERE tenant_can_see(tenant_id) OR is_metro(tenant_id) ORDER BY id").fetchall()
         trucks = c.execute("""SELECT id, name, tenant_id, status, round(speed_kmh::numeric) AS speed_kmh, round(salt_t::numeric,1) AS salt_t,
                               round(km_today::numeric,1) AS km_today, ST_X(geom) AS lon, ST_Y(geom) AS lat
                               FROM vehicle WHERE kind='tuzlama' ORDER BY id""").fetchall()

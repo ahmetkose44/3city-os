@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from ..intake import open311, security
 from ..intake.service import ingest
 from .common import Ident, Identity, tenant_tx
+from .. import config
 
 router = APIRouter(prefix="/api/v1/intake", tags=["intake"])
 MAX_BATCH = 200
@@ -36,7 +37,7 @@ async def receive(source: str, request: Request):
     if not items or len(items) > MAX_BATCH or not all(isinstance(i, dict) for i in items):
         raise HTTPException(422, f"1 ile {MAX_BATCH} arasında ServiceRequest nesnesi bekleniyor")
     out = []
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         for sr in items:
             with c.transaction():  # her kayıt ayrı kayıt noktası: biri bozuksa diğerleri yine yazılır
                 out.append(ingest(c, source, "webhook", sr))

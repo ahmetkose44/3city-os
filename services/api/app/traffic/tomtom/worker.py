@@ -9,12 +9,12 @@ import base64
 import json
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import psycopg
 from psycopg.rows import dict_row
 
-from ... import config
+from ... import city, config
 from ...redact import install_log_redaction, redact
 from .. import calibrate
 from .. import graph as G
@@ -22,7 +22,7 @@ from . import client, conflate, datex, flowpb, mvt
 from .fuse import poll_interval_s, rel_from_tile
 
 log = logging.getLogger("tomtom")
-TR = timezone(timedelta(hours=3))
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 CITY_BBOX = G.BBOX                       # kent merkezi ve çevre yolları
 INC_BBOX = (38.05, 38.20, 38.60, 38.50)  # olaylar için biraz daha geniş (kent girişleri)
 

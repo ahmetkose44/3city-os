@@ -17,17 +17,18 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import audit
+from .. import audit, city
 from .common import Ident, Identity, tenant_tx
 from .complaints import CATEGORIES, STATUS_TR, ComplaintIn, create
 from .performance import neighborhood_scores
+from .. import config
 
 router = APIRouter(prefix="/api/v1/citizen", tags=["citizen"])
 admin = APIRouter(prefix="/api/v1/citizen-admin", tags=["citizen"])
 
 PEPPER = os.environ.get("CITIZEN_PEPPER", "3city-dev-pepper")
 OTP_DEV = os.environ.get("CITIZEN_OTP_DEV", "1") == "1"
-TR = timezone(timedelta(hours=3))
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 PHONE = re.compile(r"^5\d{9}$")
 APP_STATUS_TR = {"received": "Alındı", "review": "İnceleniyor", "approved": "Onaylandı", "rejected": "Reddedildi",
                  "completed": "Tamamlandı"}
@@ -55,7 +56,7 @@ class OtpIn(BaseModel):
 def otp(body: OtpIn):
     ph = _h(_phone(body.phone))
     code = "123456" if OTP_DEV else f"{secrets.randbelow(10**6):06d}"
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         c.execute("""INSERT INTO citizen_otp (phone_hash, code_hash, expires_at) VALUES (%s,%s, now() + interval '5 minutes')
                      ON CONFLICT (phone_hash) DO UPDATE SET code_hash=EXCLUDED.code_hash, expires_at=EXCLUDED.expires_at, attempts=0""",
                   (ph, _h(code)))
@@ -73,7 +74,7 @@ class VerifyIn(BaseModel):
 def verify(body: VerifyIn):
     raw = _phone(body.phone)
     ph = _h(raw)
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         o = c.execute("SELECT * FROM citizen_otp WHERE phone_hash=%s FOR UPDATE", (ph,)).fetchone()
         if not o or o["expires_at"] < datetime.now(timezone.utc) or o["attempts"] >= 5:
             raise HTTPException(401, "Kodun süresi doldu, yeniden isteyin")
@@ -95,7 +96,7 @@ def verify(body: VerifyIn):
 def current(x_citizen_token: str | None = Header(default=None)) -> int:
     if not x_citizen_token:
         raise HTTPException(401, "Giriş gerekli")
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         r = c.execute("SELECT citizen_id FROM citizen_session WHERE token_hash=%s AND expires_at > now()",
                       (_h(x_citizen_token),)).fetchone()
     if not r:
@@ -107,7 +108,7 @@ Citizen = Depends(current)
 
 
 def _profile(cid: int) -> dict:
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         return c.execute("""SELECT c.id, c.full_name, c.phone_last4, c.neighborhood_id, n.name AS neighborhood, n.tenant_id,
                                    ST_X(ST_PointOnSurface(n.geom)) AS lon, ST_Y(ST_PointOnSurface(n.geom)) AS lat
                             FROM citizen c LEFT JOIN neighborhood n ON n.id = c.neighborhood_id WHERE c.id=%s""", (cid,)).fetchone()
@@ -125,7 +126,7 @@ class MeIn(BaseModel):
 
 @router.patch("/me")
 def update_me(body: MeIn, cid: int = Citizen):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         if body.neighborhood_id and not c.execute("SELECT 1 FROM neighborhood WHERE id=%s", (body.neighborhood_id,)).fetchone():
             raise HTTPException(422, "Mahalle bulunamadı")
         c.execute("UPDATE citizen SET full_name=coalesce(%s, full_name), neighborhood_id=coalesce(%s, neighborhood_id) WHERE id=%s",
@@ -136,14 +137,14 @@ def update_me(body: MeIn, cid: int = Citizen):
 @router.post("/logout")
 def logout(x_citizen_token: str | None = Header(default=None)):
     if x_citizen_token:
-        with tenant_tx("malatya-bb") as c:
+        with tenant_tx(config.METRO) as c:
             c.execute("DELETE FROM citizen_session WHERE token_hash=%s", (_h(x_citizen_token),))
     return {"ok": True}
 
 
 @router.get("/neighborhoods")
 def neighborhoods():
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         return c.execute("""SELECT n.id, n.name, t.name AS district FROM neighborhood n JOIN tenant t ON t.id = n.tenant_id
                             ORDER BY n.name""").fetchall()
 
@@ -152,7 +153,7 @@ def neighborhoods():
 def home(cid: int = Citizen):
     p = _profile(cid)
     out: dict = {"me": p, "mahallem": None, "alerts": [], "works": []}
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         out["open_requests"] = c.execute("""SELECT count(*) AS n FROM complaint WHERE citizen_id=%s
                                             AND status NOT IN ('resolved','rejected')""", (cid,)).fetchone()["n"]
         out["to_rate"] = c.execute("""SELECT count(*) AS n FROM complaint WHERE citizen_id=%s AND status='resolved'
@@ -163,7 +164,7 @@ def home(cid: int = Citizen):
         if p and p["neighborhood_id"]:
             out["alerts"] = c.execute("""SELECT id, event, severity, headline, body, created_at FROM alert
                                          WHERE created_at > now() - interval '72 hours' AND status IN ('sending','sent')
-                                           AND (%s = ANY(neighborhoods) OR (cardinality(neighborhoods) = 0 AND tenant_id IN (%s, 'malatya-bb')))
+                                           AND (%s = ANY(neighborhoods) OR (cardinality(neighborhoods) = 0 AND (tenant_id = %s OR is_metro(tenant_id))))
                                          ORDER BY created_at DESC LIMIT 5""", (p["neighborhood_id"], p["tenant_id"])).fetchall()
             out["works"] = c.execute("""SELECT w.work, w.road_name, w.owner_org, w.kind, w.ends_on,
                                                round(ST_Distance(w.geom::geography, ST_PointOnSurface(n.geom)::geography))::int AS m
@@ -204,7 +205,7 @@ def new_request(body: RequestIn, cid: int = Citizen):
     lon, lat = body.lon, body.lat
     if lon is None and p and p["neighborhood_id"]:
         lon, lat = p["lon"], p["lat"]
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         r = create(c, ComplaintIn(channel="mobil", category=body.category, description=body.description, lon=lon, lat=lat,
                                   citizen_ref=f"VAT-{cid}"), f"vatandas:{cid}")
         c.execute("UPDATE complaint SET citizen_id=%s WHERE id=%s", (cid, r["id"]))
@@ -219,7 +220,7 @@ def new_request(body: RequestIn, cid: int = Citizen):
 
 @router.get("/requests")
 def my_requests(cid: int = Citizen):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         rows = c.execute("""SELECT k.id, k.category, k.description, k.status, k.created_at, k.sla_due, k.resolved_at, k.resolution_note,
                                    k.citizen_rating, k.verify_status, n.name AS neighborhood
                             FROM complaint k LEFT JOIN neighborhood n ON n.id = k.neighborhood_id
@@ -244,7 +245,7 @@ class RateIn(BaseModel):
 
 @router.post("/requests/{rid}/rate")
 def rate(rid: str, body: RateIn, cid: int = Citizen):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         k = c.execute("SELECT status, citizen_rating FROM complaint WHERE id=%s AND citizen_id=%s FOR UPDATE", (rid, cid)).fetchone()
         if not k:
             raise HTTPException(404, "Talep bulunamadı")
@@ -262,7 +263,7 @@ def rate(rid: str, body: RateIn, cid: int = Citizen):
 
 @router.get("/notices")
 def notices(cid: int = Citizen):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         return c.execute("""SELECT n.id, n.complaint_id, n.kind, n.text, n.created_at FROM citizen_notice n
                             JOIN complaint k ON k.id = n.complaint_id WHERE k.citizen_id=%s ORDER BY n.created_at DESC LIMIT 30""",
                          (cid,)).fetchall()
@@ -272,7 +273,7 @@ def notices(cid: int = Citizen):
 
 @router.get("/services")
 def services():
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         return c.execute("SELECT * FROM eservice ORDER BY kind, name").fetchall()
 
 
@@ -281,7 +282,7 @@ def _service(c, code: str, cid: int) -> tuple[dict, str]:
     if not s:
         raise HTTPException(404, "Hizmet bulunamadı")
     if s["scope"] == "bb":
-        return s, "malatya-bb"
+        return s, config.METRO
     p = c.execute("SELECT n.tenant_id FROM citizen c JOIN neighborhood n ON n.id = c.neighborhood_id WHERE c.id=%s", (cid,)).fetchone()
     if not p:
         raise HTTPException(422, "Bu hizmet ilçe belediyesinden verilir: önce mahallenizi seçin")
@@ -297,7 +298,7 @@ class ApplicationIn(BaseModel):
 def apply(body: ApplicationIn, cid: int = Citizen):
     if len(str(body.payload)) > 4000:
         raise HTTPException(413, "Form çok uzun")
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         s, tenant = _service(c, body.service_code, cid)
         if s["kind"] != "application":
             raise HTTPException(422, "Bu hizmet başvuru almıyor")
@@ -310,7 +311,7 @@ def apply(body: ApplicationIn, cid: int = Citizen):
 
 @router.get("/applications")
 def my_applications(cid: int = Citizen):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         rows = c.execute("""SELECT a.id, a.service_code, e.name AS service, e.unit, a.status, a.note, a.created_at, a.updated_at, a.due_at
                             FROM citizen_application a JOIN eservice e ON e.code = a.service_code
                             WHERE a.citizen_id=%s ORDER BY a.created_at DESC""", (cid,)).fetchall()
@@ -329,7 +330,7 @@ def slots(service: str, day: date = Query(...), cid: int = Citizen):
     today = datetime.now(TR).date()
     if day < today or day > today + timedelta(days=30):
         raise HTTPException(422, "Randevu bugünden itibaren 30 gün içinde alınabilir")
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         s, tenant = _service(c, service, cid)
         if s["kind"] != "appointment":
             raise HTTPException(422, "Bu hizmet randevu ile verilmiyor")
@@ -356,7 +357,7 @@ class BookIn(BaseModel):
 @router.post("/appointments", status_code=201)
 def book(body: BookIn, cid: int = Citizen):
     slot = body.slot_at if body.slot_at.tzinfo else body.slot_at.replace(tzinfo=TR)
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         s, tenant = _service(c, body.service_code, cid)
         if s["kind"] != "appointment":
             raise HTTPException(422, "Bu hizmet randevu ile verilmiyor")
@@ -378,7 +379,7 @@ def book(body: BookIn, cid: int = Citizen):
 
 @router.get("/appointments")
 def my_appointments(cid: int = Citizen):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         return c.execute("""SELECT a.id, a.service_code, e.name AS service, e.unit, a.slot_at, a.status, a.tenant_id
                             FROM citizen_appointment a JOIN eservice e ON e.code = a.service_code
                             WHERE a.citizen_id=%s ORDER BY a.slot_at DESC LIMIT 30""", (cid,)).fetchall()
@@ -386,7 +387,7 @@ def my_appointments(cid: int = Citizen):
 
 @router.post("/appointments/{aid}/cancel")
 def cancel(aid: int, cid: int = Citizen):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         r = c.execute("""UPDATE citizen_appointment SET status='cancelled' WHERE id=%s AND citizen_id=%s AND status='booked'
                          AND slot_at > now() RETURNING id""", (aid, cid)).fetchone()
     if not r:
@@ -400,7 +401,7 @@ def cancel(aid: int, cid: int = Citizen):
 def nearby(lon: float = Query(ge=37.5, le=39.5), lat: float = Query(ge=37.6, le=39.2), cid: int = Citizen):
     pt = "ST_SetSRID(ST_MakePoint(%(x)s,%(y)s),4326)"
     q = {"x": lon, "y": lat}
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         assembly = c.execute(f"""SELECT name, ST_X(ST_Centroid(geom)) AS lon, ST_Y(ST_Centroid(geom)) AS lat,
                                         round(ST_Distance(geom::geography, {pt}::geography))::int AS m
                                  FROM asset WHERE type='AssemblyArea' ORDER BY geom <-> {pt} LIMIT 2""", q).fetchall()
@@ -420,8 +421,8 @@ def nearby(lon: float = Query(ge=37.5, le=39.5), lat: float = Query(ge=37.6, le=
 
 @admin.get("/summary")
 def summary(me: Identity = Ident):
-    with tenant_tx("malatya-bb") as c:
-        t = None if me.tenant == "malatya-bb" else me.tenant
+    with tenant_tx(config.METRO) as c:
+        t = None if me.tenant == config.METRO else me.tenant
         cit = c.execute("""SELECT count(*) AS n, count(*) FILTER (WHERE created_at > now() - interval '7 days') AS new7 FROM citizen c
                            LEFT JOIN neighborhood n ON n.id = c.neighborhood_id WHERE %(t)s::text IS NULL OR n.tenant_id = %(t)s""",
                         {"t": t}).fetchone()
@@ -454,9 +455,9 @@ class AppStatusIn(BaseModel):
 
 @admin.post("/applications/{aid}/status")
 def set_status(aid: str, body: AppStatusIn, me: Identity = Ident):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         a = c.execute("SELECT tenant_id FROM citizen_application WHERE id=%s", (aid,)).fetchone()
-        if not a or (me.tenant != "malatya-bb" and a["tenant_id"] != me.tenant):
+        if not a or (me.tenant != config.METRO and a["tenant_id"] != me.tenant):
             raise HTTPException(404, "Başvuru bulunamadı")
         c.execute("UPDATE citizen_application SET status=%s, note=coalesce(%s, note), updated_at=now() WHERE id=%s",
                   (body.status, body.note, aid))

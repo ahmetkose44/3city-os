@@ -12,6 +12,7 @@ import httpx
 from ..db import tenant_tx
 from .open311 import parse_ts
 from .service import ingest
+from .. import config
 
 INTERVAL = int(os.environ.get("INTAKE_POLL_INTERVAL_S", "30"))
 
@@ -21,7 +22,7 @@ def sources() -> dict[str, str]:
 
 
 def poll_once(client: httpx.Client, source: str, url: str) -> int:
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         row = c.execute("SELECT cursor FROM intake_cursor WHERE source_system=%s", (source,)).fetchone()
     cursor = row["cursor"] if row else None
     headers = {}
@@ -34,7 +35,7 @@ def poll_once(client: httpx.Client, source: str, url: str) -> int:
     items = data.get("requests", []) if isinstance(data, dict) else data
     newest = parse_ts(cursor)
     n = 0
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         for sr in items:
             if not isinstance(sr, dict):
                 continue

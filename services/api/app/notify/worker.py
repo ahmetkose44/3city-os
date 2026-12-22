@@ -11,10 +11,11 @@ import time
 import psycopg
 from psycopg.rows import dict_row
 
-from .. import audit, config
+from .. import audit, city, config
 from . import channels, service
 
-AUTO_SEND_M = float(os.environ["ALERT_AUTO_SEND_QUAKE_M"]) if os.environ.get("ALERT_AUTO_SEND_QUAKE_M") else None
+# Ortamda yoksa şehir paketindeki değer (Malatya 5.0, Nassau 0 = hiç). 0 ya da boş: kapalı.
+AUTO_SEND_M = float(os.environ.get("ALERT_AUTO_SEND_QUAKE_M") or city.ALERTS.get("quake_auto_send_m") or 0) or None
 QUAKE_RULE_M = float(os.environ.get("ALERT_RULE_QUAKE_M", "4.0"))
 AIR_RULE_PM10 = float(os.environ.get("ALERT_RULE_PM10", "100"))
 ACTOR = "sistem.kural"
@@ -22,7 +23,7 @@ ACTOR = "sistem.kural"
 
 def deliver(conn, alert: dict) -> dict:
     subs = conn.execute("""
-        SELECT * FROM subscriber s WHERE (%(t)s = 'malatya-bb' OR s.tenant_id = %(t)s)
+        SELECT * FROM subscriber s WHERE (is_metro(%(t)s) OR s.tenant_id = %(t)s)
           AND (cardinality(%(nb)s::text[]) = 0 OR s.neighborhood_id = ANY(%(nb)s))""",
                         {"t": alert["tenant_id"], "nb": alert["neighborhoods"]}).fetchall()
     stats: dict[str, int] = {}
@@ -76,27 +77,27 @@ def fire_once(conn, rule: str, key: str) -> bool:
 
 def propose(conn, params: dict, reason: str):
     r = conn.execute("INSERT INTO action_request (tenant_id, origin_tenant, action, target, params, reason, proposed_by) "
-                     "VALUES ('malatya-bb','malatya-bb','mass_alert',%s,%s::jsonb,%s,%s) RETURNING id",
-                     (params["headline"], json.dumps(params, ensure_ascii=False), reason, ACTOR)).fetchone()
-    audit.append(conn, ACTOR, "malatya-bb", "action.propose", {"id": str(r["id"]), "action": "mass_alert", "rule": reason})
+                     "VALUES (%s,%s,'mass_alert',%s,%s::jsonb,%s,%s) RETURNING id",
+                     (config.METRO, config.METRO, params["headline"], json.dumps(params, ensure_ascii=False), reason, ACTOR)).fetchone()
+    audit.append(conn, ACTOR, config.METRO, "action.propose", {"id": str(r["id"]), "action": "mass_alert", "rule": reason})
 
 
 def run_rules(conn):
-    # 1) Deprem: Malatya merkeze 100 km içinde M >= eşik
+    # 1) Deprem: şehir merkezine 100 km içinde M >= eşik
     for q in conn.execute("""
         SELECT id, magnitude, location, source FROM earthquake_event
         WHERE magnitude >= %s AND ts > now() - interval '2 hours'
-          AND ST_DWithin(geom::geography, ST_SetSRID(ST_MakePoint(38.31, 38.35), 4326)::geography, 100000)""",
-                          (min(QUAKE_RULE_M, AUTO_SEND_M or 99),)).fetchall():
+          AND ST_DWithin(geom::geography, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, 100000)""",
+                          (min(QUAKE_RULE_M, AUTO_SEND_M or 99), *city.CITY["center"])).fetchall():
         if not fire_once(conn, "quake", q["id"]):
             continue
         params = {"event": "earthquake", "severity": "Severe" if q["magnitude"] >= 5 else "Moderate",
                   "headline": f"M{q['magnitude']:.1f} deprem: {q['location']}",
                   "body": "Sakin olun, binalardan çıkarken asansör kullanmayın, en yakın toplanma alanına gidin. "
-                          "Hasar ihbarı için 112 veya ALO 153.", "neighborhoods": [], "channels": ["sms", "push", "email"]}
+                          f"Hasar ihbarı için 112 veya {city.HOTLINE.get('name', '')}.", "neighborhoods": [], "channels": ["sms", "push", "email"]}
         if AUTO_SEND_M and q["magnitude"] >= AUTO_SEND_M:
-            aid = service.create_alert(conn, "malatya-bb", ACTOR, params)
-            audit.append(conn, ACTOR, "malatya-bb", "alert.auto_send", {"alert": aid, "quake": q["id"]})
+            aid = service.create_alert(conn, config.METRO, ACTOR, params)
+            audit.append(conn, ACTOR, config.METRO, "alert.auto_send", {"alert": aid, "quake": q["id"]})
         elif q["magnitude"] >= QUAKE_RULE_M:
             propose(conn, params, f"Otomatik kural: M{q['magnitude']:.1f} deprem ({q['source']})")
     # 2) Hava: istasyon PM10 > eşik → istasyonun ilçesindeki mahallelere uyarı taslağı (6 saatte bir)

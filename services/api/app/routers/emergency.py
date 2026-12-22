@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from .. import audit
 from ..domain import emergency, quake
 from .common import Ident, Identity, feature_collection, tenant_tx
+from .. import config
 
 router = APIRouter(prefix="/api/v1/emergency", tags=["emergency"])
 
@@ -24,7 +25,7 @@ def areas(c):
     return [dict(r) for r in c.execute(
         "SELECT id, name, tenant_id, population, ST_X(ST_PointOnSurface(geom)) AS lon, "
         "ST_Y(ST_PointOnSurface(geom)) AS lat FROM neighborhood WHERE population > 0 "
-        "AND (app_tenant()='malatya-bb' OR tenant_id=app_tenant())").fetchall()]
+        "AND (is_metro(app_tenant()) OR tenant_id=app_tenant())").fetchall()]
 
 
 @router.get("/incidents")
@@ -88,7 +89,7 @@ def create_incident(body: IncidentIn, me: Identity = Ident):
                        (body.lon, body.lat)).fetchone()
         seq = c.execute("SELECT nextval('incident_seq') AS n").fetchone()["n"]
         iid = f"urn:ngsi-ld:3city:Incident:OLY-{seq}"
-        assignees = sorted({me.tenant, "malatya-bb"} | ({nb["tenant_id"]} if nb else set()))
+        assignees = sorted({me.tenant, config.METRO} | ({nb["tenant_id"]} if nb else set()))
         c.execute("INSERT INTO incident (id, tenant_id, assignees, type, title, description, severity, is_mock, geom, "
                   "neighborhood_id) VALUES (%s,%s,%s,%s,%s,%s,%s,false, ST_SetSRID(ST_MakePoint(%s,%s),4326), %s)",
                   (iid, me.tenant, assignees, body.type, body.title, body.description, body.severity, body.lon, body.lat,
@@ -136,7 +137,7 @@ def quake_scenario(body: QuakeIn, me: Identity = Ident):
             SELECT n.id, n.name, n.population, ST_X(ST_PointOnSurface(n.geom)) AS lon, ST_Y(ST_PointOnSurface(n.geom)) AS lat,
                    jsonb_object_agg(sh.risk_class, round(n.population / 3.3 * sh.share)) AS units
             FROM neighborhood n JOIN sh ON sh.neighborhood_id = n.id
-            WHERE n.population > 0 AND (app_tenant()='malatya-bb' OR n.tenant_id=app_tenant())
+            WHERE n.population > 0 AND (is_metro(app_tenant()) OR n.tenant_id=app_tenant())
             GROUP BY n.id""").fetchall()
         try:
             res = quake.run(body.magnitude, body.fault, [dict(r) for r in rows])

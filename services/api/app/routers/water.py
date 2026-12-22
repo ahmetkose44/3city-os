@@ -4,7 +4,7 @@ import json
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import config
+from .. import city, config
 from ..domain import water
 from .common import Ident, Identity, tenant_tx
 
@@ -16,13 +16,13 @@ def dma_rows(c):
         SELECT a.id, a.name, a.props, a.district_code, ST_X(a.geom) AS lon, ST_Y(a.geom) AS lat,
           (SELECT min(v) FROM (SELECT avg(value) AS v FROM observation o
               WHERE o.entity_id=a.id AND o.attr='flow' AND o.ts > now() - interval '24 hours'
-                AND extract(hour FROM o.ts AT TIME ZONE 'Europe/Istanbul') BETWEEN 2 AND 4
+                AND extract(hour FROM o.ts AT TIME ZONE %(tz)s) BETWEEN 2 AND 4
               GROUP BY time_bucket('15 minutes', o.ts)) m) AS mnf,
           (SELECT avg(value) FROM observation o WHERE o.entity_id=a.id AND o.attr='flow'
               AND o.ts > now() - interval '24 hours') AS inflow_avg,
           (SELECT avg(value) FROM observation o WHERE o.entity_id=a.id AND o.attr='pressure'
               AND o.ts > now() - interval '24 hours') AS pressure_avg
-        FROM asset a WHERE a.type='WaterNetwork' ORDER BY a.id""").fetchall()
+        FROM asset a WHERE a.type='WaterNetwork' ORDER BY a.id""", {"tz": city.CITY["timezone"]}).fetchall()
 
 
 @router.get("/dmas")

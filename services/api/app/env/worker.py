@@ -13,7 +13,8 @@ from datetime import date
 import psycopg
 from psycopg.rows import dict_row
 
-from .. import config
+from .. import city, config
+from ..integrations import nws
 from ..redact import install_log_redaction, redact
 from . import air, cdse, heat, weather
 
@@ -52,12 +53,26 @@ def cdse_jobs(conn) -> dict:
     return out
 
 
+def nws_job(conn) -> int:
+    rows = nws.fetch(city.BBOX)
+    with conn.cursor() as cur:
+        cur.executemany("""INSERT INTO weather_alert_ext (id, source, event, severity, urgency, level, headline, area, sender,
+                                                          instruction, url, onset, expires, updated_at)
+                           VALUES (%(id)s,'nws',%(event)s,%(severity)s,%(urgency)s,%(level)s,%(headline)s,%(area)s,%(sender)s,
+                                   %(instruction)s,%(url)s,%(onset)s,%(expires)s, now())
+                           ON CONFLICT (id) DO UPDATE SET severity=EXCLUDED.severity, level=EXCLUDED.level,
+                           headline=EXCLUDED.headline, expires=EXCLUDED.expires, updated_at=now()""", rows)
+        cur.execute("DELETE FROM weather_alert_ext WHERE source='nws' AND (expires < now() - interval '1 day' "
+                    "OR updated_at < now() - interval '1 hour')")
+    return len(rows)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s env %(message)s")
     install_log_redaction()
     log.info("hava tahmini %s; CDSE (Sentinel-5P, Landsat) %s", "açık" if config.OPENMETEO_ENABLED else "kapalı",
              "açık" if cdse.enabled() else "kapalı: CDSE_CLIENT_ID / CDSE_CLIENT_SECRET yok")
-    last_cdse = 0.0
+    last_cdse = last_nws = 0.0
     while True:
         try:
             with psycopg.connect(config.ADMIN_DATABASE_URL, row_factory=dict_row, autocommit=True) as conn:
@@ -66,6 +81,12 @@ def main():
                         log.info("hava tahmini: %s satır", weather_job(conn))
                     except Exception as e:  # noqa: BLE001
                         log.warning("hava tahmini alınamadı: %s", redact(e))
+                if city.has("weather_alerts", "nws") and time.time() - last_nws > 300:
+                    last_nws = time.time()
+                    try:
+                        log.info("NWS uyarıları: %s", nws_job(conn))
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("NWS uyarıları alınamadı: %s", redact(e))
                 if cdse.enabled() and time.time() - last_cdse > 6 * 3600:
                     last_cdse = time.time()
                     try:

@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from .. import audit
 from ..routers.complaints import ComplaintIn, create
 from .open311 import InvalidRequest, normalize
+from .. import config
 
 AUTO_ASSIGN = os.environ.get("INTAKE_AUTO_ASSIGN", "0") == "1"
 
@@ -54,7 +55,7 @@ def ingest(c, source: str, transport: str, sr: dict) -> dict:
         return {"service_request_id": n.external_id, "outcome": "rejected", "error": str(e.detail)}
     c.execute("INSERT INTO intake_log (source_system, transport, external_id, complaint_id, outcome, latency_ms) "
               "VALUES (%s,%s,%s,%s,'created',%s)", (source, transport, n.external_id, r["id"], lag))
-    audit.append(c, f"{source}.entegrasyon", "malatya-bb", "complaint.intake",
+    audit.append(c, f"{source}.entegrasyon", config.METRO, "complaint.intake",
                  {"id": r["id"], "external_id": n.external_id, "routed_to": r["tenant_id"], "team": r["suggested_team"]})
     return {"service_request_id": n.external_id, "complaint_id": r["id"], "outcome": "created",
             "routed_to": r["tenant_id"], "suggested_team": r["suggested_team"], "assigned": r["assigned"]}

@@ -10,8 +10,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
+from .. import city
 from . import calibrate
 from . import graph as G
 from .feed import PEAK_DEMO, _noise, approaches
@@ -19,7 +20,7 @@ from .tomtom.fuse import fuse_x
 from .model import PCU, ROAD_CLASS, VC_LIMIT, Graph, demand_hour, alternatives, blended_forecast, evaluate_shift, green_split, \
     load_ratio, tod_profile
 
-TR = timezone(timedelta(hours=3))
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 THROUGH_SHARE = 0.5     # kolu kullanan trafiğin kavşaktan geçip devam eden payı (TEMSİLİ; plaka/Bluetooth OD ile ölçülecek)
 SHIFTS = (0.1, 0.2, 0.3, 0.4)
 PLAN_TTL_MIN = 60

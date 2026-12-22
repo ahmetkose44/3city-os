@@ -17,13 +17,16 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
+from .. import city
+
 TIMEOUT = 12
 UA = {"User-Agent": "3CityOS/0.1 (+https://github.com/ahmetkose44/3city-os)"}
 MOCK_FALLBACK = os.environ.get("EXT_MOCK_FALLBACK", "1") == "1"
 
-# Malatya ve çevresi (enlem 37.6-39.0, boylam 37.6-39.2)
-SKY_BBOX = {"lamin": 37.6, "lamax": 39.0, "lomin": 37.6, "lomax": 39.2}
-FIRE_BBOX = (37.3, 37.6, 39.4, 39.2)          # batı, güney, doğu, kuzey (Malatya ili ve komşu sınırlar)
+# Sorgu alanları şehir paketinden ([areas])
+_sky = city.area("air_traffic", 0.5)
+SKY_BBOX = {"lamin": _sky[1], "lamax": _sky[3], "lomin": _sky[0], "lomax": _sky[2]}
+FIRE_BBOX = city.area("fires", 0.8)           # batı, güney, doğu, kuzey
 EONET_BBOX = (25.6, 42.2, 44.9, 35.8)         # Türkiye: min boylam, max enlem, max boylam, min enlem
 LTAT = {"icao": "LTAT", "iata": "MLX", "lon": 38.0913, "lat": 38.4354}
 
@@ -217,7 +220,8 @@ def eonet() -> dict:
 
 # ---------- USGS ----------
 USGS = os.environ.get("USGS_URL", "https://earthquake.usgs.gov/fdsnws/event/1/query")
-USGS_BBOX = {"minlatitude": 37.0, "maxlatitude": 39.8, "minlongitude": 36.8, "maxlongitude": 40.2}
+_q = city.area("quakes_usgs", 1.3)
+USGS_BBOX = {"minlatitude": _q[1], "maxlatitude": _q[3], "minlongitude": _q[0], "maxlongitude": _q[2]}
 DEDUPE_S, DEDUPE_KM = 90, 30   # AFAD ile aynı deprem: 90 sn ve 30 km içinde
 
 

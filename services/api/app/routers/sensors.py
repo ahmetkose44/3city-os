@@ -5,12 +5,13 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import audit
+from .. import audit, city
 from ..sensors import feed as sensor_feed
 from .common import Ident, Identity, tenant_tx
+from .. import config
 
 router = APIRouter(tags=["sensors"])
-TR = timezone(timedelta(hours=3))
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 # PM2.5 bantları (µg/m³, 24 saat ortalamasına göre WHO / ABD EPA): iyi, orta, hassas gruplar, sağlıksız, çok sağlıksız
 BANDS = [(15, "iyi", "İyi"), (35, "orta", "Orta"), (55, "hassas", "Hassas gruplar için sağlıksız"),
          (150, "sagliksiz", "Sağlıksız"), (1e9, "cok", "Çok sağlıksız")]
@@ -67,7 +68,7 @@ def air_series(sid: str, me: Identity = Ident):
 
 @router.post("/api/v1/sensors/air/hotspots/{hid}/dispatch")
 def dispatch(hid: int, me: Identity = Ident):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         h = c.execute("SELECT status FROM air_hotspot WHERE id=%s FOR UPDATE", (hid,)).fetchone()
         if not h:
             raise HTTPException(404, "Sıcak nokta bulunamadı")
@@ -144,7 +145,7 @@ class HandleIn(BaseModel):
 
 @router.post("/api/v1/sensors/poles/events/{eid}/handle")
 def handle(eid: int, body: HandleIn, me: Identity = Ident):
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         e = c.execute("""SELECT e.*, p.road_name, ST_X(p.geom) AS x, ST_Y(p.geom) AS y FROM pole_event e
                          JOIN smart_pole p ON p.id = e.pole_id WHERE e.id=%s FOR UPDATE OF e""", (eid,)).fetchone()
         if not e:
@@ -155,9 +156,9 @@ def handle(eid: int, body: HandleIn, me: Identity = Ident):
         if body.action == "dispatch":
             inc = f"urn:ngsi-ld:3city:Incident:direk-{eid}"
             c.execute("""INSERT INTO incident (id, tenant_id, assignees, type, title, description, severity, state, dispatched_unit, is_mock, geom)
-                         VALUES (%s,'malatya-bb','{}','other',%s,%s,3,'assigned','Zabıta + 112 bilgilendirildi',%s,
+                         VALUES (%s,%s,'{}','other',%s,%s,3,'assigned','Zabıta + 112 bilgilendirildi',%s,
                          ST_SetSRID(ST_MakePoint(%s,%s),4326))""",
-                      (inc, f"Akıllı direk acil çağrısı: {e['road_name'] or e['pole_id']}", e["detail"], e["is_mock"], e["x"], e["y"]))
+                      (inc, config.METRO, f"Akıllı direk acil çağrısı: {e['road_name'] or e['pole_id']}", e["detail"], e["is_mock"], e["x"], e["y"]))
         if body.action == "repair":
             c.execute("UPDATE smart_pole SET status='ok' WHERE id=%s", (e["pole_id"],))
         c.execute("UPDATE pole_event SET status='handled', handled_by=%s, handled_at=now(), incident_id=%s WHERE id=%s",
@@ -229,12 +230,12 @@ def priority(body: PriorityIn, me: Identity = Ident):
     """Acil araç ya da gecikmeli toplu taşıma aracı için kavşakta öncelik (yeşil uzatma / erken yeşil)."""
     from psycopg.types.json import Jsonb
     until = datetime.now(timezone.utc) + timedelta(seconds=PRIORITY_S if body.vehicle in ("ambulans", "itfaiye") else 20)
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         if not c.execute("SELECT 1 FROM traffic_camera WHERE junction_id=%s", (body.junction_id,)).fetchone():
             raise HTTPException(404, "Kavşak bulunamadı")
         val = {"vehicle": body.vehicle, "approach": body.approach, "until": until.isoformat(), "by": me.user}
-        c.execute("""INSERT INTO control_setting (key, tenant_id, value, updated_by) VALUES (%s,'malatya-bb',%s,%s)
+        c.execute("""INSERT INTO control_setting (key, tenant_id, value, updated_by) VALUES (%s,%s,%s,%s)
                      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()""",
-                  (f"v2x_priority:{body.junction_id}", Jsonb(val), me.user))
+                  (f"v2x_priority:{body.junction_id}", config.METRO, Jsonb(val), me.user))
         audit.append(c, me.user, me.tenant, "v2x.priority", {"junction": body.junction_id, **val})
     return {"granted": True, **val}

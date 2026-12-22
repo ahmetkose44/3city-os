@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from psycopg.rows import dict_row
 
 from ..routers.complaints import CATEGORIES, METRO_UNITS
+from .. import config
 
 TEXTS = {
     "su_ariza": ["Sokakta su borusu patladı, su akıyor", "Sabahtan beri su yok", "Su basıncı çok düşük"],
@@ -32,7 +33,7 @@ def _new(cur, ts: datetime, status: str | None = None):
                      "ST_PointOnSurface(geom) AS p, population FROM neighborhood WHERE population > 0) n "
                      "ORDER BY random() * (1 + population / 5000.0) DESC LIMIT 1").fetchone()
     unit, sla_h = CATEGORIES[cat][1], CATEGORIES[cat][2]
-    owner = "malatya-bb" if unit in METRO_UNITS else nb["tenant_id"]
+    owner = config.METRO if unit in METRO_UNITS else nb["tenant_id"]
     prio = 3 if random.random() < 0.1 else 2 if random.random() < 0.7 else 1
     if prio == 3:
         sla_h = min(sla_h, 4)
@@ -80,7 +81,7 @@ def history(cur, days: int = 60, per_day: int = 110):
         f = _nb_factor(nb["id"])
         cat = rnd.choices(list(WEIGHTS), weights=list(WEIGHTS.values()))[0]
         unit, sla_h = CATEGORIES[cat][1], CATEGORIES[cat][2]
-        owner = "malatya-bb" if unit in METRO_UNITS else nb["tenant_id"]
+        owner = config.METRO if unit in METRO_UNITS else nb["tenant_id"]
         team = rnd.choice(teams.get((unit, owner)) or [None])
         ts = now - timedelta(days=rnd.uniform(7, days))
         a = ts + timedelta(minutes=rnd.uniform(5, 60) * f)

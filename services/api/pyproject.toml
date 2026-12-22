@@ -12,6 +12,7 @@ dependencies = [
   "pyjwt[crypto]>=2.9",
   "h5py>=3.11",
   "numpy>=1.26",
+  "tzdata>=2024.1",            # saat dilimi verisi (şehir paketi, ör. America/New_York)
 ]
 
 [project.optional-dependencies]

@@ -16,14 +16,15 @@ from fastapi import APIRouter, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import audit
+from .. import audit, city
 from ..grid import feed as grid_feed
 from .common import Ident, Identity, feature_collection, tenant_tx
 from .complaints import CATEGORIES, STATUS_TR, ComplaintIn, create
 from .field import DATA_URL, PHOTO_MAX_BYTES, _team
+from .. import config
 
 router = APIRouter(tags=["grid"])
-TR = timezone(timedelta(hours=3))
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 
 # Hücre durumu: devriye aralığı ve açık iş durumuna göre
 PATROL_WATCH_H = 8      # 8 saattir uğranmadıysa izlenecek
@@ -233,7 +234,7 @@ def my_grid(me: Identity = Ident):
                            ORDER BY started_at DESC LIMIT 1""", (t["id"],)).fetchone()
         reports = c.execute("""SELECT count(*) AS n FROM complaint WHERE reported_by=%s
                                AND created_at > now() - interval '24 hours'""", (t["id"],)).fetchone()["n"]
-    with tenant_tx("malatya-bb") as c:  # su/kanal işi Büyükşehir'in kaydıdır; görevli kendi hücresindekini görür
+    with tenant_tx(config.METRO) as c:  # su/kanal işi Büyükşehir'in kaydıdır; görevli kendi hücresindekini görür
         verify = c.execute("""SELECT k.id, k.category, k.description, k.resolved_at, k.resolution_note, k.grid_cell_id,
                                      ST_X(k.geom) AS lon, ST_Y(k.geom) AS lat, tm.name AS team
                               FROM complaint k JOIN grid_cell g ON g.id = k.grid_cell_id LEFT JOIN field_team tm ON tm.id = k.team_id
@@ -325,7 +326,7 @@ def report(body: ReportIn, me: Identity = Ident):
         if (prev := _replay(c, body.client_action_id)):
             return prev
     when = _ts(body.client_ts)
-    with tenant_tx("malatya-bb") as c:  # Büyükşehir yetkisindeki iş (su, kanal) de açılabilsin
+    with tenant_tx(config.METRO) as c:  # Büyükşehir yetkisindeki iş (su, kanal) de açılabilsin
         r = create(c, ComplaintIn(channel="grid", category=body.category, description=body.description, lon=body.lon,
                                   lat=body.lat, priority=body.priority), t["id"], source_created_at=when)
         c.execute("UPDATE complaint SET reported_by=%s WHERE id=%s", (t["id"], r["id"]))
@@ -356,7 +357,7 @@ def verify(cid: str, body: VerifyIn, me: Identity = Ident):
         t = _officer(c, me)
         if (prev := _replay(c, body.client_action_id)):
             return prev
-    with tenant_tx("malatya-bb") as c:
+    with tenant_tx(config.METRO) as c:
         k = c.execute("""SELECT k.id, k.verify_status, g.officer_id FROM complaint k JOIN grid_cell g ON g.id = k.grid_cell_id
                          WHERE k.id=%s FOR UPDATE OF k""", (cid,)).fetchone()
         if not k or k["officer_id"] != t["id"]:

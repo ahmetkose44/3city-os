@@ -17,12 +17,12 @@ from .grid import seed as grid_seed
 from .sensors import seed as sensor_seed
 from .traffic import feed as traffic_feed
 
-from . import config
+from . import city, config
 from . import migrate
 
 CLASS_CODES = {0: None, 1: "apartments", 2: "school", 3: "mosque", 4: "industrial", 5: "hospital",
                6: "commercial", 7: "house", 8: "shelter", 9: "public"}
-DISTRICT_TENANT = {"bg": "battalgazi", "ys": "yesilyurt"}
+DISTRICT_TENANT = {t["district_code"]: t["id"] for t in city.TENANTS_FULL if t.get("district_code")}
 DISTRICT_BY_NUM = {1: "bg", 2: "ys"}
 # 2025 ADNKS ilçe nüfusları ve kentsel pay varsayımı (kentsel pay TEMSİLİ)
 DISTRICT_POP = {"ys": 374827, "bg": 309779}
@@ -80,6 +80,19 @@ def risk_class(b, idx: int) -> str:
     return "A" if r < 0.22 else "B" if r < 0.45 else "C" if r < 0.8 else "D"
 
 
+def seed_tenants(cur):
+    """Şehir paketindeki belediyeleri yazar (varsa günceller)."""
+    for t in city.TENANTS_FULL:
+        cur.execute("""INSERT INTO tenant (id, name, short_name, kind, district_code) VALUES (%s,%s,%s,%s,%s)
+                       ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, short_name=EXCLUDED.short_name, kind=EXCLUDED.kind,
+                       district_code=EXCLUDED.district_code""",
+                    (t["id"], t["name"], t["short_name"], t["kind"], t.get("district_code")))
+
+
+def has_geo(name: str) -> bool:
+    return os.path.exists(geo_path(name))
+
+
 def seed_geo(cur):
     cur.execute("SELECT count(*) FROM district")
     if cur.fetchone()[0]:
@@ -99,6 +112,9 @@ def seed_geo(cur):
                     (nb_id(p["d"], p["i"]), DISTRICT_TENANT[p["d"]], p["n"], p.get("a"), json.dumps(f["geometry"])))
     nb_by_index = {f["properties"]["i"]: f["properties"] for f in nbs}
 
+    if not has_geo("buildings.compact.json.gz"):
+        print("Bina dosyası yok (şehir paketi iskelet); binalar, yollar ve su atlanıyor.")
+        return
     print("Binalar (74 bin civarı)...")
     buf = io.StringIO()
     n = 0
@@ -122,7 +138,7 @@ def seed_geo(cur):
         GROUP BY 1""")
     fa = dict(cur.fetchall())
     print("Mahalle nüfusları (TEMSİLİ: konut kat alanından dağıtılır, TÜİK ile değişecek)...")
-    for d in ("bg", "ys"):
+    for d in (d for d in DISTRICT_POP if city.DEMO == "malatya"):
         ids = [nb_id(d, p["i"]) for p in nb_by_index.values() if p["d"] == d]
         tot = sum(fa.get(i, 0) for i in ids) or 1
         urban = DISTRICT_POP[d] * URBAN_SHARE[d]
@@ -483,15 +499,19 @@ def main():
             migrate.run(cur)
             if "--reset-mock" in sys.argv:
                 reset_mock(cur)
+            seed_tenants(cur)
             seed_geo(cur)
-            seed_poi(cur)
-            seed_mock(cur)
-            seed_teams(cur)
-            seed_social(cur)
-            seed_city_ops(cur)
-            traffic_feed.seed_cameras(cur)
+            if has_geo("poi.geojson"):
+                seed_poi(cur)
+            if city.DEMO == "malatya":      # TEMSİLİ gösterim verisi Malatya'ya göre yazılmıştır
+                seed_mock(cur)
+                seed_teams(cur)
+                seed_social(cur)
+                seed_city_ops(cur)
+                traffic_feed.seed_cameras(cur)
             grid_seed.seed_grid(cur)
-            sensor_seed.seed_sensors(cur)
+            if city.DEMO == "malatya":
+                sensor_seed.seed_sensors(cur)
         conn.commit()
     print("Seed tamamlandı.")
 

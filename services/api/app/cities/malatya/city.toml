@@ -1,0 +1,104 @@
+# Malatya şehir paketi. Şehre özgü her şey burada; kod CITY=malatya ile bunu okur.
+# Yeni şehir: docs/yeni-sehir.md
+
+[city]
+id = "malatya"
+name = "Malatya"
+country = "TR"
+locale = "tr"                 # arayüzün varsayılan dili
+locales = ["tr", "en"]
+timezone = "Europe/Istanbul"
+currency = "TRY"
+currency_symbol = "TL"
+units = "metric"
+bbox = [37.98, 38.09, 38.75, 38.53]   # minlon, minlat, maxlon, maxlat (iki ilçe sınırı)
+center = [38.312, 38.352]
+zoom = 13.4
+utm_epsg = 32637              # metre cinsinden hesaplar için UTM 37K
+geo_dir = "data/geo"          # Overture/OSM'den üretilmiş coğrafi dosyalar (scripts/overture)
+demo_seed = "malatya"         # TEMSİLİ gösterim verisi (sensör, ekip, olay) bu şehre göre üretilir
+label_real = "GERÇEK"
+label_mock = "TEMSİLİ"
+
+metro = "malatya-bb"         # her şeyi gören üst yönetim (kiracı kimliği)
+
+# Belediyeler (kiracılar)
+[[tenants]]
+id = "malatya-bb"
+name = "Malatya Büyükşehir Belediyesi"
+short_name = "Büyükşehir"
+kind = "metropolitan"
+[[tenants]]
+id = "battalgazi"
+name = "Battalgazi Belediyesi"
+short_name = "Battalgazi"
+kind = "district"
+district_code = "bg"
+[[tenants]]
+id = "yesilyurt"
+name = "Yeşilyurt Belediyesi"
+short_name = "Yeşilyurt"
+kind = "district"
+district_code = "ys"
+
+[admin]
+unit = "mahalle"              # en küçük yönetim birimi (grid hücresi)
+unit_label = { tr = "Mahalle", en = "Neighbourhood" }
+officer_role = "muhtar"
+officer_label = { tr = "Muhtar", en = "Mukhtar (neighbourhood head)" }
+grid_mode = "mahalle"
+overture = { country = "TR", subtypes = ["neighborhood", "macrohood"], parents = ["Battalgazi", "Yeşilyurt"] }
+
+# Dış kaynakların sorgu alanları: minlon, minlat, maxlon, maxlat (verilmezse bbox biraz genişletilir)
+[areas]
+quakes_afad = [37.5, 37.6, 39.5, 39.2]
+quakes_usgs = [36.8, 37.0, 40.2, 39.8]
+air_traffic = [37.6, 37.6, 39.2, 39.0]
+fires = [37.3, 37.6, 39.4, 39.2]
+
+[hotline]
+number = "153"
+name = "ALO 153"
+
+[alerts]
+standard = "CAP-1.2"
+gateway = "cap"               # cap: kendi SMS/push/e-posta kanallarımız; ipaws: FEMA IPAWS-OPEN (ABD)
+channels = ["sms", "push", "email"]
+authority = "Malatya Büyükşehir Belediyesi / AFAD"
+quake_auto_send_m = 5.0
+
+[sources]
+quakes = ["afad", "usgs"]     # afad: Türkiye; usgs: dünya geneli (tekrarlar elenir)
+weather = "open-meteo"
+weather_alerts = []           # ABD: ["nws"]
+traffic = "tomtom"
+tomtom_lang = "tr-TR"
+satellite = ["cdse", "black-marble"]
+transit_gtfs_rt = []          # GTFS-Realtime araç/uyarı akışları (Malatya'da yok; trambüs TEMSİLİ)
+hydro = []                    # ABD: ["usgs-water", "noaa-tides"]
+
+[[weather_points]]
+id = "merkez"
+name = "Malatya merkez"
+lat = 38.3554
+lon = 38.3335
+[[weather_points]]
+id = "battalgazi"
+name = "Battalgazi"
+lat = 38.4260
+lon = 38.3640
+[[weather_points]]
+id = "yesilyurt"
+name = "Yeşilyurt"
+lat = 38.2960
+lon = 38.2470
+[[weather_points]]
+id = "havalimani"
+name = "Erhaç Havalimanı"
+lat = 38.4354
+lon = 38.0910
+[[weather_points]]
+id = "gunduzbey"
+name = "Gündüzbey (yüksek kesim)"
+lat = 38.1660
+lon = 38.1900

@@ -7,15 +7,15 @@ import math
 import os
 import random
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import psycopg
 from psycopg.rows import dict_row
 
-from .. import config
+from .. import city, config
 
 INTERVAL = float(os.environ.get("FLEET_INTERVAL_S", "3"))
-TR = timezone(timedelta(hours=3))  # Türkiye sabit UTC+3
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 SPEED = {"tram": 24, "bus": 20, "zabita": 22, "itfaiye": 45, "hizmet": 14, "tuzlama": 28}   # km/sa ortalama
 KX, KY = math.cos(math.radians(38.35)) * 111.32, 110.57
 

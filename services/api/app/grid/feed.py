@@ -8,9 +8,10 @@ from datetime import datetime, timedelta, timezone
 
 from psycopg.rows import dict_row
 
+from .. import city
 from ..routers.complaints import ComplaintIn, create
 
-TR = timezone(timedelta(hours=3))
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 REPORTS = {  # görevlinin gözle göreceği sorunlar
     "temizlik": ["Konteyner taşmış, çevreye çöp saçılmış", "Moloz dökülmüş", "Kaldırımda biriken yaprak ve çöp"],
     "yol_kaldirim": ["Asfaltta çökme var", "Kaldırım taşı yerinden çıkmış", "Rögar kapağı yol seviyesinin altında"],

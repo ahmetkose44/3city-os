@@ -16,6 +16,7 @@ from fastapi import APIRouter, Query
 
 from .common import Ident, Identity, tenant_tx
 from .complaints import CATEGORIES
+from .. import config
 
 router = APIRouter(prefix="/api/v1/performance", tags=["performance"])
 MIN_N = 5
@@ -65,7 +66,7 @@ ROWS = """
 
 
 def _load(days: int):
-    with tenant_tx("malatya-bb") as c:   # toplulaştırılmış: tüm kurumların kayıtları mahalleye göre
+    with tenant_tx(config.METRO) as c:   # toplulaştırılmış: tüm kurumların kayıtları mahalleye göre
         rows = c.execute(ROWS, {"d": days}).fetchall()
         nbs = c.execute("SELECT id, name, tenant_id, population FROM neighborhood").fetchall()
     for r in rows:
@@ -82,7 +83,7 @@ def neighborhood_scores(days: int, tenant: str | None = None) -> list[dict]:
         (by if r["cur"] else prev).setdefault(r["nb"], []).append(r)
     out = []
     for nb in nbs:
-        if tenant and tenant != "malatya-bb" and nb["tenant_id"] != tenant:
+        if tenant and tenant != config.METRO and nb["tenant_id"] != tenant:
             continue
         s = score(by.get(nb["id"], []))
         p = score(prev.get(nb["id"], []))

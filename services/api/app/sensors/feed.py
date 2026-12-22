@@ -5,9 +5,10 @@ from datetime import datetime, timedelta, timezone
 
 from psycopg.rows import dict_row
 
+from .. import city
 from ..routers.complaints import ComplaintIn, create
 
-TR = timezone(timedelta(hours=3))
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 READ_EVERY = timedelta(minutes=5)
 HEAT = [0.6, 0.55, 0.5, 0.5, 0.55, 0.65, 0.8, 0.9, 0.75, 0.5, 0.4, 0.35, 0.35, 0.35, 0.38, 0.45, 0.6, 0.85, 1.0, 1.0, 0.95, 0.85, 0.75, 0.65]
 TRAFFIC = [0.1, 0.05, 0.05, 0.05, 0.1, 0.25, 0.6, 0.95, 0.9, 0.6, 0.55, 0.6, 0.65, 0.6, 0.6, 0.65, 0.8, 1.0, 0.9, 0.6, 0.45, 0.35, 0.25, 0.15]

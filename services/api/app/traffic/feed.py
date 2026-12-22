@@ -13,10 +13,11 @@ from datetime import datetime, timedelta, timezone
 
 from psycopg.rows import dict_row
 
+from .. import city
 from .graph import node_key
 from .model import ROAD_CLASS, demand_hour, tod_profile
 
-TR = timezone(timedelta(hours=3))
+TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 # 1: temsili kameralar akşam zirvesinde tutulur (gösterim); 0: gün içi profil; auto: TomTom anahtarı varsa 0, yoksa 1
 _peak = os.environ.get("MOCK_TRAFFIC_PEAK", "auto")
 PEAK_DEMO = _peak == "1" or (_peak == "auto" and not os.environ.get("TOMTOM_API_KEY"))

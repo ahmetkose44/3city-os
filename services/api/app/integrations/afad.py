@@ -1,7 +1,7 @@
 """AFAD Deprem Dairesi açık olay servisi (gerçek veri).
 
 Kaynak: https://deprem.afad.gov.tr/apiv2/event/filter  (anahtar gerektirmez)
-Malatya çevresi (yaklaşık 37.5-39.5 D, 37.6-39.2 K) son 7 gün.
+Şehir paketindeki alan ([areas].quakes_afad), son 7 gün.
 NOT: Bu entegrasyon geliştirme ortamında canlı test edilemedi (ağ kısıtı). Yanıt biçimi
 AFAD belgelerine göre yazıldı; ilk çalıştırmada kayıtları kontrol edin.
 """
@@ -10,11 +10,12 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from .. import config
+from .. import city, config
 from .external import insert_quakes
 
 log = logging.getLogger("afad")
-BBOX = {"minlat": 37.6, "maxlat": 39.2, "minlon": 37.5, "maxlon": 39.5}
+_a = city.area("quakes_afad", 0.8)
+BBOX = {"minlat": _a[1], "maxlat": _a[3], "minlon": _a[0], "maxlon": _a[2]}
 
 
 def fetch(days: int = 7) -> list[dict]:

@@ -7,6 +7,10 @@ komşu gruplara ayrılır, her grup bir görevliye verilir.
 """
 import os
 
+from .. import city
+
+UTM = int(city.CITY["utm_epsg"])
+
 CELL_M = 500
 MIN_BUILDINGS = 15
 CELLS_PER_OFFICER = int(os.environ.get("GRID_CELLS_PER_OFFICER", "12"))
@@ -23,6 +27,9 @@ def seed_grid(cur):
         cur.execute("SELECT count(*) FROM grid_cell WHERE kind = 'mahalle'")
         if cur.fetchone()[0]:
             return
+        if not city.DEMO:          # demo verisi olmayan şehir: her yönetim birimi (village, mahalle) bir hücre, görevli yok
+            _cells_from_units(cur)
+            return
     cur.execute("SELECT count(*), count(officer_id) FROM grid_cell")
     cells, assigned = cur.fetchone()
     if cells and assigned:
@@ -32,11 +39,20 @@ def seed_grid(cur):
     _assign_officers(cur)
 
 
+def _cells_from_units(cur):
+    cur.execute("""INSERT INTO grid_cell (id, tenant_id, neighborhood_id, buildings, population_est, geom, kind, name, geom_source)
+                   SELECT 'U-' || n.id, n.tenant_id, n.id,
+                          (SELECT count(*) FROM building b WHERE b.neighborhood_id = n.id), coalesce(n.population, 0),
+                          n.geom, 'mahalle', n.name, 'Overture divisions'
+                   FROM neighborhood n ON CONFLICT (id) DO NOTHING""")
+    print(f"Grid: {cur.rowcount} yönetim birimi hücre yapıldı (görevli atanmadı).")
+
+
 def _make_cells(cur):
     cur.execute(f"""
       CREATE TEMP TABLE _b ON COMMIT DROP AS
         SELECT floor(ST_X(c)/{CELL_M})::int AS i, floor(ST_Y(c)/{CELL_M})::int AS j, neighborhood_id AS nb
-        FROM (SELECT ST_Transform(ST_Centroid(geom), 32637) AS c, neighborhood_id FROM building) x;
+        FROM (SELECT ST_Transform(ST_Centroid(geom), {UTM}) AS c, neighborhood_id FROM building) x;
       CREATE TEMP TABLE _c ON COMMIT DROP AS
         SELECT i, j, count(*)::int AS n FROM _b GROUP BY 1, 2 HAVING count(*) >= {MIN_BUILDINGS};""")
     cur.execute("SELECT min(i), min(j) FROM _c")
@@ -46,7 +62,7 @@ def _make_cells(cur):
       pop AS (SELECT b.i, b.j, sum(coalesce(h.population, 0)::float / nbb.n) AS p
               FROM _b b JOIN nbb ON nbb.nb = b.nb JOIN neighborhood h ON h.id = b.nb GROUP BY 1, 2),
       cell AS (SELECT c.i, c.j, c.n, coalesce(p.p, 0) AS p,
-                      ST_Transform(ST_MakeEnvelope(c.i*{CELL_M}, c.j*{CELL_M}, (c.i+1)*{CELL_M}, (c.j+1)*{CELL_M}, 32637), 4326) AS g
+                      ST_Transform(ST_MakeEnvelope(c.i*{CELL_M}, c.j*{CELL_M}, (c.i+1)*{CELL_M}, (c.j+1)*{CELL_M}, {UTM}), 4326) AS g
                FROM _c c LEFT JOIN pop p ON p.i = c.i AND p.j = c.j)
       INSERT INTO grid_cell (id, tenant_id, neighborhood_id, buildings, population_est, geom)
       SELECT format('G-%%s-%%s', lpad((cell.i - %s)::text, 2, '0'), lpad((cell.j - %s)::text, 2, '0')),
