@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { bcp47, tz } from '../i18n'
 import type { Any } from '../api'
 import { LineChart } from '../charts'
-import { n0, n1 } from '../format'
+import { latLon, n0, n1 } from '../format'
 import { usePoll } from '../hooks'
 import { degreeDiff, degrees, imperial } from '../units'
 import { Pill, Section } from '../ui'
@@ -79,7 +79,7 @@ export function AirSatCard({ tenant, focus }: { tenant: string; focus: (c: [numb
           <LineChart height={140} unit={d.unit} series={[{ name: `${gas} kent ortalaması`, points: d.series.map((s: Any) => ({ t: s.day + 'T12:00:00Z', v: s.mean })) }]} />
           <table className="tbl"><thead><tr><th>Bölge (≈ 10 km)</th><th>{dTR(d.day)}</th><th>30 gün ortancası</th><th>Oran</th></tr></thead><tbody>
             {high.map(z => { const c = z.geometry.coordinates[0]; const lon = (c[0][0] + c[2][0]) / 2, lat = (c[0][1] + c[2][1]) / 2
-              return <tr key={z.id} onClick={() => focus([lon, lat])} style={{ cursor: 'pointer' }}><td>{n1(lat)}° K, {n1(lon)}° D</td><td>{n1(z.properties.value)}</td>
+              return <tr key={z.id} onClick={() => focus([lon, lat])} style={{ cursor: 'pointer' }}><td>{latLon(lat, lon)}</td><td>{n1(z.properties.value)}</td>
                 <td>{n1(z.properties.baseline)}</td><td><Pill level={z.properties.ratio >= 1.5 ? 'crit' : z.properties.ratio >= 1.2 ? 'warn' : 'ok'}>×{n1(z.properties.ratio)}</Pill></td></tr> })}
           </tbody></table>
         </>
