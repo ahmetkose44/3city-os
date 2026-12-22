@@ -91,3 +91,7 @@ CDSE_BUDGET = int(os.environ.get("CDSE_BUDGET", "8000"))                  # ücr
 CDSE_PU_BUDGET = float(os.environ.get("CDSE_PU_BUDGET", "8000"))          # ve 10.000 işlem birimi (PU)
 CDSE_REQ_PER_MIN = int(os.environ.get("CDSE_REQ_PER_MIN", "100"))         # sınır 300; güvenli pay
 CDSE_PU_PER_MIN = float(os.environ.get("CDSE_PU_PER_MIN", "200"))         # sınır 300
+
+# Google Photorealistic 3D Tiles (gerçekçi fotoğraf görünümü). Anahtar yoksa kapalı. Ücretli birim: kök karo seti isteği.
+GOOGLE_MAPS_API_KEY = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+GOOGLE_3D_MONTHLY_CAP = int(os.environ.get("GOOGLE_3D_MONTHLY_CAP") or "900")   # ayda ilk 1.000 ücretsiz; altında kalınır

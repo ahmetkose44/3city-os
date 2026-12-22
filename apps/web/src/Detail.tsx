@@ -95,7 +95,8 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
       )}
       {sel.kind === 'building' && (
         <><small className="kind">Bina (Overture/OSM)</small><h3>{p.name ?? BUILDING_USE.find(b => b[0] === p.class)?.[1] ?? 'Bina'}</h3>
-          <p>Yükseklik: <b>{n1(p.h)} m</b> {p.est ? '(taban alanından tahmin)' : '(OSM kaydı)'}</p>
+          <p>Yükseklik: <b>{n1(p.h)} m</b> {p.lidar ? '(lazerle ölçüldü, USGS 2014)' : p.est ? '(taban alanından tahmin)' : '(OSM kaydı)'}</p>
+          {p.roof && <p>Çatı: <b>{p.roof}</b></p>}
           <p>Risk sınıfı: <b>{RISK.find(r => r[0] === p.risk)?.[1]}</b> <Mock /></p>
           <p className="note">Üretimde yapı envanteri, ruhsat yılı ve BIM/IFC modeli bu kayda bağlanacak.</p></>
       )}

@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path')
 const web = path.resolve(__dirname, '../../apps/web')
 const ts = require(path.join(web, 'node_modules/typescript'))
 // Çevrilmeyen sabitler: GeoJSON türleri, CAP önem kodları, yazı tipi
-const NOT_TEXT = new Set(['FeatureCollection', 'LineString', 'AirQualityObserved', 'TrafficFlowObserved', 'WaterNetwork', 'FireStation', 'AssemblyArea', 'Tank', 'Feature', 'Point', 'Polygon', 'Minor', 'Moderate', 'Severe', 'Extreme', 'Noto Sans Regular', 'Türkçe', 'English', 'Español', 'FAA', '{0} (ADS-B){1}', 'Belediyesi'])
+const NOT_TEXT = new Set(['FeatureCollection', 'LineString', 'AirQualityObserved', 'TrafficFlowObserved', 'WaterNetwork', 'FireStation', 'AssemblyArea', 'Tank', 'Feature', 'Point', 'Polygon', 'Minor', 'Moderate', 'Severe', 'Extreme', 'Noto Sans Regular', 'Türkçe', 'English', 'Español', 'FAA', '{0} (ADS-B){1}', 'Belediyesi', 'Google Maps'])
 const TR = /[çğıöşüÇĞİÖŞÜ]/, WORD = /[A-Za-zçğıöşüÇĞİÖŞÜ]{2}/
 const keys = new Map(), literals = [], joined = []
 const add = (s, f) => { s = s.trim(); if (s && WORD.test(s.replace(/\{\d+\}/g, '')) && !NOT_TEXT.has(s) && !keys.has(s)) keys.set(s, path.relative(web, f)) }
