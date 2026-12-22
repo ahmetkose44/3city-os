@@ -65,6 +65,12 @@ gösterim verisi (sensör, ekip, olay) üretilmez. Ekranlar gerçek kaynak bağl
 - Arayüz metinleri `tr("Türkçe metin")` ile yazılır; İngilizcesi `apps/web/src/i18n.ts` sözlüğüne eklenir. Çeviri yoksa Türkçe görünür.
 - Gerçek olmayan her değer arayüzde TEMSİLİ (İngilizcede SIMULATED) etiketi taşır.
 
+## Halk portalı (isteğe bağlı)
+
+Pakette `[portal]` ve `[hazards]` bölümleri varsa `http://localhost:8080/portal.html` açılır (uçlar: `/api/v1/portal/*`).
+Durağan dosyaları (`county.geojson`, `rail.json`, `rail_lines.geojson`, `gauges.json`) `scripts/nassau/build_reference.py`
+üretir. MTA koşulları: veri ziyaretçiye bizim sunucumuzdan gider, bir dakikadan eskiyse sayfa bunu yazar.
+
 ## Nassau County durumu (2026-12-22)
 
 | Konu | Durum |
@@ -75,8 +81,9 @@ gösterim verisi (sensör, ekip, olay) üretilmez. Ekranlar gerçek kaynak bağl
 | Hava | Open-Meteo tahmini, NWS etkin uyarıları |
 | Deprem | USGS |
 | Halka uyarı | CAP 1.2, IPAWS profili hazır; gönderim için FEMA COG kimliği, sertifika ve anlaşma (MOA) gerekir |
-| Su ve kıyı | USGS su seviyeleri, NOAA Kings Point gelgit istasyonu (paket listesinde; bağdaştırıcı yazılacak) |
-| Afet | OpenFEMA afet ilanları (paket listesinde; bağdaştırıcı yazılacak) |
+| Su ve kıyı | USGS su seviyeleri ve NOAA Kings Point gelgiti: `integrations/us_hazards.py`, halk portalında canlı |
+| Afet | OpenFEMA afet ilanları: `integrations/us_hazards.py`, halk portalında |
+| Halk portalı | `/portal.html`, İngilizce; ulaşım, hava ve kıyı, acil durum. Giriş ve veritabanı istemez, TEMSİLİ veri göstermez |
 | 911 / acil olaylar | Açık veri yok; ilçe polisi ve OEM ile anlaşma gerekir. O zamana kadar Simulated |
 | Bina, yol | Henüz üretilmedi (Overture `process.py` ile) |
 | Arayüz dili | İngilizce varsayılan; menü, katmanlar, başlıklar ve göstergeler çevrili, panel içi metinlerin bir kısmı Türkçe |

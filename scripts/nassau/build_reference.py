@@ -76,6 +76,7 @@ def lines(rows, routes: dict) -> dict:
 def title(name: str) -> str:
     """USGS writes MANHASSET BAY AT PORT WASHINGTON NORTH NY."""
     s = re.sub(r"[ ,]+N\.?Y\.?$", "", name.strip(), flags=re.I).title()
+    s = re.sub(r"\bNwr\b", "near", s)
     return re.sub(r"\b(At|Of|Near|Nr|On|And|The|In)\b", lambda m: m[0].lower(), s)
 
 

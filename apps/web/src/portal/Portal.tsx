@@ -49,7 +49,7 @@ export default function Portal() {
 
       <section className="now" aria-label="Right now">
         <Fact label="Weather alerts" value={!c ? '…' : c.alerts.data ? active.length || 'None' : '–'} sub={c && !c.alerts.data ? 'National Weather Service is not responding' : active.length ? active[0].event : `No active alerts in ${r.name}`} />
-        <Fact label="LIRR trains running" value={!tr ? '…' : tr.rail.running ?? '–'} sub={!tr ? '' : tr.rail.late == null ? 'The MTA feed is not responding' : tr.rail.late === 0 ? 'None 5 or more minutes late' : `${tr.rail.late} running 5 or more minutes late`} warn={!!tr?.rail.late} />
+        <Fact label="LIRR trains running" value={!tr ? '…' : tr.rail.running ?? '–'} sub={!tr ? '' : tr.rail.late == null ? 'The MTA feed is not responding' : tr.rail.late === 0 ? 'None 5 or more minutes late' : `${tr.rail.late} running 5 or more minutes late`} warn={!!tr?.rail.late && tr.rail.late >= (tr.rail.running ?? 0) / 10} />
         <Fact label={`Tide at ${c?.tides.data?.station.name ?? 'the coast'}`} value={c?.tides.data ? `${c.tides.data.level_ft.toFixed(1)} ft` : c ? '–' : '…'} sub={surge == null ? (c && !c.tides.data ? 'NOAA is not responding' : '') : Math.abs(surge) < 0.05 ? 'As predicted' : `${Math.abs(surge).toFixed(1)} ft ${surge > 0 ? 'above' : 'below'} the predicted tide`} warn={(surge ?? 0) >= 1.5} />
         <Fact label={`${c?.forecast.data?.[0]?.name ?? 'Forecast'} in ${r.forecast_place}`} value={c?.forecast.data ? `${c.forecast.data[0].temp}°${c.forecast.data[0].unit}` : c ? '–' : '…'} sub={c?.forecast.data?.[0].short ?? ''} />
       </section>
@@ -100,7 +100,7 @@ export default function Portal() {
       <section id="emergency">
         <h2>Emergency</h2>
         <p className="call">In an emergency, call <a href="tel:911">911</a>.</p>
-        <p className="quiet">Live police, fire and ambulance calls are not shown: {r.name} does not publish them as open data.</p>
+        <p className="quiet">Live police, fire and ambulance calls are not shown: we have found no open data source for them in {r.name}.</p>
         <h3>Federal disaster declarations</h3>
         <Block s={c?.disasters.status} what="The FEMA list">
           <div className="scroll"><table>
@@ -120,7 +120,7 @@ export default function Portal() {
 }
 
 const mins = (t: number, now: number) => { const m = Math.max(0, Math.round((t * 1000 - now) / 60000)); return m === 0 ? 'Now' : `${m} min` }
-const sentence = (s: string) => s.toLowerCase().replace(/(^|\s)(hurricane|tropical storm) (\w)|^\w|\bida\b|\bcovid-19\b/g, m => m.trim() === 'covid-19' ? m.toUpperCase() : m.replace(/\b\w/g, x => x.toUpperCase()))
+const sentence = (s: string) => s.toLowerCase().replace(/(hurricane|tropical storm) \w|^\w/g, m => m.replace(/\b\w/g, x => x.toUpperCase())).replace(/covid/i, 'COVID')
 
 function State({ s }: { s: Status }) { return <span className={`state ${s}`}>{STATE_TEXT[s]}</span> }
 

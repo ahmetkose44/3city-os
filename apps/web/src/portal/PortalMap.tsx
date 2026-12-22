@@ -34,7 +34,7 @@ export default function PortalMap({ reference, trains, gauges, station, onStatio
           trains: { type: 'geojson', data: fc([]) as Any }, gauges: { type: 'geojson', data: fc([]) as Any },
         },
         layers: [
-          { id: 'bg', type: 'background', paint: { 'background-color': '#dbe6ee' } },
+          { id: 'bg', type: 'background', paint: { 'background-color': '#e4e8ec' } },
           { id: 'county', type: 'fill', source: 'county', paint: { 'fill-color': '#f7f5ef' } },
           { id: 'towns', type: 'line', source: 'towns', paint: { 'line-color': '#a9b4c0', 'line-width': 1, 'line-dasharray': [3, 2] } },
           { id: 'county-line', type: 'line', source: 'county', paint: { 'line-color': '#10294d', 'line-width': 1.5 } },
