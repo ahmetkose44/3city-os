@@ -6,6 +6,7 @@ bütçe api_quota tablosunda tutulur (provider 'cdse').
 """
 from __future__ import annotations
 
+import logging
 import time
 from datetime import date
 
@@ -15,6 +16,9 @@ from .. import config
 from ..redact import redact
 
 _tok: dict = {"v": None, "exp": 0.0}
+
+
+log = logging.getLogger("env")
 
 
 class QuotaExceeded(RuntimeError):
@@ -132,7 +136,9 @@ def statistics(req: dict) -> list[dict]:
         if r.status_code == 429:
             if "month" in text.lower() or "insufficient" in text.lower():
                 raise QuotaExceeded("Copernicus aylık kotası bitti")
-            time.sleep(_retry_after(r, attempt))
+            wait = _retry_after(r, attempt)
+            log.warning("Copernicus 429 (dakika sınırı), %s. deneme, %.1f sn bekleniyor", attempt + 1, wait)
+            time.sleep(wait)
             continue
         if r.status_code >= 500 and attempt < 4:
             time.sleep(min(60, 5 * 2 ** attempt))

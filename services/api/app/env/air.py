@@ -49,7 +49,7 @@ def run(conn, gas: str, days: int) -> dict:
     for z in zones:
         if not cdse.take(conn, "s5p"):
             return {"zones": len(zones), "ok": ok, "err": err, "stopped": "aylık CDSE bütçesi doldu"}
-        req = cdse.body(json.loads(z["g"]), {"type": "sentinel-5p-l2", "dataFilter": {"minQa": MIN_QA[gas]}},
+        req = cdse.body(json.loads(z["g"]), {"type": "sentinel-5p-l2", "processing": {"minQa": MIN_QA[gas]}},
                         EVAL % {"band": GASES[gas]}, f"{start}T00:00:00Z", f"{end}T00:00:00Z", "P1D", 0.02)
         try:
             rows = cdse.statistics(req)
