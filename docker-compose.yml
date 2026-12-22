@@ -1,0 +1,209 @@
+# 3City OS yerel geliştirme ortamı
+# Çalıştırma:  docker compose up --build    →  http://localhost:8080
+name: 3city-os
+
+services:
+  db:
+    image: timescale/timescaledb-ha:pg16          # PostgreSQL 16 + PostGIS + TimescaleDB
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: threecity
+    volumes:
+      - dbdata:/home/postgres/pgdata
+      - ./data/sql-migrations:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d threecity"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  seed:                                          # gerçek coğrafi veri + TEMSİLİ varlıklar (bir kez)
+    build: ./services/api
+    command: ["python", "-m", "app.seed"]
+    environment: &apienv
+      DATABASE_URL: postgresql://app_user:app_user_dev_password@db:5432/threecity
+      ADMIN_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/threecity
+      GEO_DIR: /data/geo
+      CITY: ${CITY:-malatya}                              # şehir paketi: services/api/app/cities/<CITY>/city.toml
+      AFAD_ENABLED: ${AFAD_ENABLED:-}                     # boş: şehir paketine göre
+      MOCK_INTERVAL_S: ${MOCK_INTERVAL_S:-30}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}          # başkanlık asistanı (boşsa kural tabanlı özet)
+      FLEET_INTERVAL_S: ${FLEET_INTERVAL_S:-3}
+      OPENSKY_CLIENT_ID: ${OPENSKY_CLIENT_ID:-}          # canlı uçaklar ve havalimanı gelişleri (boşsa anahtarsız, düşük kota)
+      OPENSKY_CLIENT_SECRET: ${OPENSKY_CLIENT_SECRET:-}
+      FIRMS_API_KEY: ${FIRMS_API_KEY:-}                  # NASA FIRMS yangın noktaları (ücretsiz MAP_KEY)
+      USGS_ENABLED: ${USGS_ENABLED:-1}
+      EXT_MOCK_FALLBACK: ${EXT_MOCK_FALLBACK:-1}         # dış kaynağa ulaşılamazsa TEMSİLİ örnek göster
+      WATER_UNIT_COST_TL: ${WATER_UNIT_COST_TL:-12}
+      VALUE_OF_TIME_TL_H: ${VALUE_OF_TIME_TL_H:-150}
+      # TomTom trafik (bkz. docs/tomtom-trafik.md). Boşsa TomTom kapalı, temsili kamera akışı sürer.
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
+      TOMTOM_API_FAMILY: ${TOMTOM_API_FAMILY:-orbis}
+      TOMTOM_FLOW_ZOOM: ${TOMTOM_FLOW_ZOOM:-13}
+      TOMTOM_FLOW_TILE_BUDGET: ${TOMTOM_FLOW_TILE_BUDGET:-60000}
+      TOMTOM_INCIDENT_BUDGET: ${TOMTOM_INCIDENT_BUDGET:-2200}
+      TOMTOM_SEGMENT_BUDGET: ${TOMTOM_SEGMENT_BUDGET:-15000}
+      TOMTOM_ROUTING_BUDGET: ${TOMTOM_ROUTING_BUDGET:-2000}
+      TOMTOM_FEED_URL: ${TOMTOM_FEED_URL:-}
+      TOMTOM_DATEX_URL: ${TOMTOM_DATEX_URL:-}
+      # NASA Black Marble gece ışığı ve elektrik kesintisi (bkz. docs/nasa-gece-isigi.md). Boşsa katman kapalı.
+      EARTHDATA_TOKEN: ${EARTHDATA_TOKEN:-}
+      # Ücretsiz çevre kaynakları (bkz. docs/cevre-kaynaklari.md): hava tahmini anahtarsız; uydu için CDSE hesabı
+      OPENMETEO_API_KEY: ${OPENMETEO_API_KEY:-}
+      CDSE_CLIENT_ID: ${CDSE_CLIENT_ID:-}
+      CDSE_CLIENT_SECRET: ${CDSE_CLIENT_SECRET:-}
+      # ALO 153 / Beyaz Masa entegrasyonu (bkz. docs/entegrasyon/alo153.md). Üretimde uzun rastgele anahtar verin.
+      INTAKE_SECRETS: ${INTAKE_SECRETS:-alo153=dev-alo153-anahtar,beyaz_masa=dev-beyazmasa-anahtar}
+      INTAKE_CODE_MAP: ${INTAKE_CODE_MAP:-1201:su_ariza,1202:su_ariza,1305:temizlik,1410:yol_kaldirim}
+      INTAKE_AUTO_ASSIGN: ${INTAKE_AUTO_ASSIGN:-0}
+      # Bildirim kanalları (bkz. services/api/app/notify/channels.py)
+      SMS_PROVIDER: ${SMS_PROVIDER:-log}
+      PUSH_PROVIDER: ${PUSH_PROVIDER:-log}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      ALERT_AUTO_SEND_QUAKE_M: ${ALERT_AUTO_SEND_QUAKE_M:-}   # boş: şehir paketi (Malatya 5.0, Ahmet Bey kararı; Nassau kapalı)
+      MOCK_COMPLAINTS: ${MOCK_COMPLAINTS:-1}
+      MOCK_TRAFFIC_CAMERAS: ${MOCK_TRAFFIC_CAMERAS:-1}     # TEMSİLİ kavşak kamera sayımları
+      MOCK_TRAFFIC_PEAK: ${MOCK_TRAFFIC_PEAK:-auto}        # temsili kameralar: 1 akşam zirvesi, 0 gün içi profil, auto = TomTom varsa 0
+      # Oturum: dev = başlıklarla seçilebilir kimlik (gösterim). oidc = Keycloak girişi zorunlu
+      # (docker compose --profile auth up, AUTH_MODE=oidc; bkz. docs/kimlik-dogrulama.md)
+      AUTH_MODE: ${AUTH_MODE:-dev}
+      OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8081/realms/3city}
+      OIDC_JWKS_URL: ${OIDC_JWKS_URL:-http://keycloak:8080/realms/3city/protocol/openid-connect/certs}
+      OIDC_PUBLIC_URL: ${OIDC_PUBLIC_URL:-http://localhost:8081}
+    volumes:
+      - ./${CITY_GEO:-data/geo}:/data/geo:ro             # Nassau: CITY_GEO=data/cities/nassau-ny/geo
+      - ./data/sql-migrations:/data/sql-migrations:ro   # 015 ve sonrası mevcut veritabanına burada uygulanır
+      - ./data/private:/data/private:ro                 # depoya girmeyen dosyalar (ör. muhtar-iletisim.csv); klasör yoksa boş bağlanır
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  mock-feed:                                     # TEMSİLİ sensör akışı + AFAD gerçek deprem akışı
+    build: ./services/api
+    command: ["python", "-m", "app.feeds.mock_feed"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  fleet:                                         # canlı araç konumları: toplu taşıma, zabıta, itfaiye, hizmet, tuzlama (TEMSİLİ)
+    build: ./services/api
+    command: ["python", "-m", "app.feeds.fleet"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  traffic-feed:                                  # TomTom canlı trafik (anahtar yoksa bekler; temsili kameralar sürer)
+    build: ./services/api
+    command: ["python", "-m", "app.traffic.tomtom.worker"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  night-lights:                                  # NASA gece ışığı: olası elektrik kesintisi (jeton yoksa bekler)
+    build: ./services/api
+    command: ["python", "-m", "app.ntl.worker"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  env-feed:                                      # hava tahmini (Open-Meteo), Sentinel-5P hava kirliliği, Landsat ısı adası
+    build: ./services/api
+    command: ["python", "-m", "app.env.worker"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  transit-feed:                                  # GTFS-Realtime toplu taşıma (şehir paketindeki akışlar; Malatya'da yok)
+    build: ./services/api
+    command: ["python", "-m", "app.transit.worker"]
+    environment: *apienv
+    profiles: ["transit"]                        # docker compose --profile transit up
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  notifier:                                      # vatandaş uyarıları: SMS / push / e-posta + otomatik kurallar
+    build: ./services/api
+    command: ["python", "-m", "app.notify.worker"]
+    environment: *apienv
+    depends_on:
+      seed: { condition: service_completed_successfully }
+      mailpit: { condition: service_started }
+    restart: unless-stopped
+
+  media-monitor:                                 # yerel medya ve sosyal medya takibi (Google Haberler, RSS, Bluesky)
+    build: ./services/api
+    command: ["python", "-m", "app.media.worker"]
+    environment:
+      <<: *apienv
+      MEDIA_INTERVAL_S: ${MEDIA_INTERVAL_S:-600}
+      MEDIA_MOCK: ${MEDIA_MOCK:-1}
+      MEDIA_RSS_FEEDS: ${MEDIA_RSS_FEEDS:-}
+      MEDIA_MAYOR_NAMES: ${MEDIA_MAYOR_NAMES:-}
+      BLUESKY_HANDLE: ${BLUESKY_HANDLE:-}
+      BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  intake-poller:                                 # yedek yol: çağrı merkezi web kancası gönderemezse API'sini 30 sn'de bir sorgular
+    build: ./services/api
+    command: ["python", "-m", "app.intake.poller"]
+    profiles: ["entegrasyon"]                    # yalnız gerekirse: docker compose --profile entegrasyon up
+    environment:
+      <<: *apienv
+      INTAKE_POLL: ${INTAKE_POLL:-}
+      INTAKE_POLL_INTERVAL_S: ${INTAKE_POLL_INTERVAL_S:-30}
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  mailpit:                                       # geliştirme e-posta kutusu: gönderilen uyarılar → http://localhost:8025
+    image: axllent/mailpit:latest
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025"
+
+  api:
+    build: ./services/api
+    environment: *apienv
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  web:
+    build: ./apps/web
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  keycloak:                                      # kimlik sunucusu (OIDC). Yönetim: http://localhost:8081 (admin / KC_ADMIN_PASSWORD)
+    image: keycloak/keycloak:26.4
+    profiles: ["auth"]
+    command: ["start-dev", "--import-realm"]       # üretimde: start + harici PostgreSQL + TLS
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:-admin-dev-sifre}
+      KC_HOSTNAME: ${OIDC_PUBLIC_URL:-http://localhost:8081}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"      # API anahtarları iç ağdan (keycloak:8080) alır
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "${KEYCLOAK_PORT:-8081}:8080"
+    restart: unless-stopped
+
+volumes:
+  dbdata:
