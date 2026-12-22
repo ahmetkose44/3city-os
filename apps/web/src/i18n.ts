@@ -27,14 +27,14 @@ export function useLocale(): [Locale, (l: Locale) => void] {
   useEffect(() => { subs.add(set); return () => { subs.delete(set) } }, [])
   return [l, setLocale]
 }
-type Pattern = { re: RegExp; literal: string; to: string; order: number[]; n: number }
+type Pattern = { re: RegExp; lits: string[]; literal: string; to: string; order: number[]; n: number }
 let PATTERNS: Pattern[] | null = null
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** {0} içeren anahtarlar; sabit metni uzun olan önce denenir. */
 function patterns(): Pattern[] {
   return PATTERNS ??= Object.entries(dict()).filter(([k]) => /\{\w+\}/.test(k) && /\p{L}|%/u.test(k.replace(/\{\w+\}/g, ''))).map(([k, to]) => {
     const lits = k.split(/\{\w+\}/)
-    return { re: new RegExp(`^${lits.map(esc).join(lits.join('').length < 2 ? '([\\d.,]+)' : '(.*?)')}$`, 's'), to, order: [...k.matchAll(/\{(\w+)\}/g)].map(m => +m[1]),
+    return { re: new RegExp(`^${lits.map(esc).join(lits.join('').length < 2 ? '([\\d.,]+)' : '(.*?)')}$`, 's'), to, lits, order: [...k.matchAll(/\{(\w+)\}/g)].map(m => +m[1]),
       literal: lits.reduce((a, b) => (b.length > a.length ? b : a)), n: lits.join('').length }
   }).sort((a, b) => b.n - a.n)
 }
@@ -53,7 +53,7 @@ function lookup(s: string): string | null {
   for (const p of patterns()) {
     if (!s.includes(p.literal)) continue
     const m = p.re.exec(s)
-    if (!m || !m.slice(1).every(balanced)) continue
+    if (!m || !m.slice(1).every(balanced) || (p.n < 8 && p.lits.some((l, i) => i < m.length - 1 && /\p{L}$/u.test(l) && /^\p{L}/u.test(m[i + 1])))) continue
     const out = p.to.replace(/\{(\w+)\}/g, (_, k) => { const v = m[p.order.indexOf(+k) + 1] ?? ''; return v === s ? v : translate(v) })
     if (out !== s) return out
   }
@@ -79,16 +79,10 @@ function split(s: string, seps: readonly string[]): string | null {
 /** "1 dk gecikme · sonraki durak X": her parçanın kendi karşılığı varsa genel kalıplardan önce parça parça çevrilir */
 function dots(s: string): string | null {
   if (!s.includes(' · ')) return null
-  const parts = s.split(' · '), t = parts.map(lookup)
-  // bir parçanın birebir karşılığı varsa ("Ekip atandı · Hempstead Parks") kalanı olduğu gibi kalabilir
-  return t.every(x => x != null) || parts.some(x => dict()[x] != null) ? parts.map((x, i) => t[i] ?? translate(x)).join(' · ') : null
+  const t = s.split(' · ').map(x => lookup(x) ?? (/^[-+\d.,]+ ?\S{0,4}$/.test(x) ? x : null))   // "25 km" olduğu gibi kalır
+  return t.every(x => x != null) ? t.join(' · ') : null
 }
 function pieces(s: string): string | null {
-  const sentences = s.split('. ')   // her cümlenin tam karşılığı varsa cümle cümle çevrilir
-  if (sentences.length > 1) {
-    const t = sentences.map(x => lookup(x.trim()))
-    if (t.every(x => x != null)) return t.join('. ')
-  }
   const parts = split(s, ['\n', ' | ', '; '])
   if (parts != null) return parts
   const m = /^(.*?) ?\((.+)\)(.*)$/s.exec(s)

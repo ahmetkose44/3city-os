@@ -55,7 +55,7 @@ export default function Media({ tenant }: { tenant: string }) {
           </li>
         ))}{!data.posts.length && <li className="empty">Bu süzgeçte paylaşım yok.</li>}</ul>
       </Section>
-      <p className="note">{data.sources} {data.method}. Yalnızca herkese açık içerik izlenir (KVKK).</p>
+      <p className="note">{data.sources}<br />{data.method}<br />Yalnızca herkese açık içerik izlenir (KVKK).</p>
     </>
   )
 }

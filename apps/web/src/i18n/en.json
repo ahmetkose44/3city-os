@@ -2080,5 +2080,10 @@
 "su_ariza": "water fault",
 "yol_kaldirim": "road & sidewalk",
 "ort. gecikme {0}": "avg. delay {0}",
-"{0} araç": "{0} vehicles"
+"{0} araç": "{0} vehicles",
+"{0} aktif iş": "{0} active jobs",
+"{0} iş": "{0} jobs",
+"Yalnızca herkese açık içerik izlenir (KVKK).": "Only public content is monitored.",
+"TUZ-{0} · {1}": "SALT-{0} · {1}",
+"TUZ-{0}": "SALT-{0}"
 }
