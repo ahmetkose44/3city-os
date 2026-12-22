@@ -90,7 +90,7 @@ def test_ipaws_profile_and_locale():
 
 def test_nassau_brand_and_sections():
     n, m = city.load("nassau-ny"), city.load("malatya")
-    assert n["brand"]["parts"] == [["Nass", "#B31942"], ["AI", "#0A3161"]]
+    assert n["brand"]["parts"] == [["Nass", "#EF4A66"], ["AI", "#5C93F5"]]
     assert n["brand"]["subtitle"] == "Cognitive City OS" and "Not an official" in n["brand"]["notice"]
     assert n["ui"]["split_weather_traffic"] is True
     assert "brand" not in m and "ui" not in m      # Malatya kendi adını ve tek "Hava ve trafik" bölümünü korur

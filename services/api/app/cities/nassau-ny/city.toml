@@ -25,7 +25,7 @@ metro = "nassau-county"
 
 [brand]
 name = "NassAI"
-parts = [["Nass", "#B31942"], ["AI", "#0A3161"]]    # U.S. flag colors
+parts = [["Nass", "#EF4A66"], ["AI", "#5C93F5"]]    # U.S. flag colors (#B31942, #0A3161) lightened for the dark header
 subtitle = "Cognitive City OS"
 notice = "Demonstration. Not an official Nassau County website."
 

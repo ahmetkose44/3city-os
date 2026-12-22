@@ -85,7 +85,7 @@ MTA koşulları: veri ziyaretçiye bizim sunucumuzdan gider, güncel değilse ka
 | Halka uyarı | CAP 1.2, IPAWS profili hazır; gönderim için FEMA COG kimliği, sertifika ve anlaşma (MOA) gerekir |
 | Su ve kıyı | USGS su seviyeleri ve NOAA Kings Point gelgiti: `integrations/us_hazards.py`, Su panelinde canlı |
 | Afet | OpenFEMA afet ilanları: `integrations/us_hazards.py`, Acil panelinde |
-| Marka | NassAI, alt başlık Cognitive City OS; ABD bayrağı renkleri #B31942 ve #0A3161 |
+| Marka | NassAI, alt başlık Cognitive City OS; bayrak renklerinin koyu zemin için açılmış tonları #EF4A66 ve #5C93F5 |
 | Gösterim verisi | `app/demo/nassau.py`; hepsi SIMULATED etiketli |
 | 911 / acil olaylar | Açık veri yok; ilçe polisi ve OEM ile anlaşma gerekir. O zamana kadar Simulated |
 | Bina, yol | 405.076 bina, yollar, sular ve kurumlar Overture'dan (`scripts/overture/city_layers.py`) |
