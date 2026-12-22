@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 
 from .. import city, config
 from .feed import Feed
+from .us_hazards import near_county
 
 log = logging.getLogger("ny511")
 ENABLED = "511ny" in city.SOURCES.get("road_events", [])
@@ -185,9 +186,10 @@ def board(conn) -> dict:
         state = r.pop("data")
     else:
         r, state = {"source": "511ny", "attribution": FEED.attribution, "error": None, "status": "not_configured", "fetched_at": None}, None
-    events = merge(state or [], tomtom)
+    # both sources cover a box around the county; joined first, so a pair on either side of the border stays one event
+    events = [e for e in merge(state or [], tomtom) if near_county(e["lon"], e["lat"])]
     r["data_shown"] = state is not None
-    return {"state": r, "tomtom": {"count": len(tomtom), "updated": max((e["updated"] for e in tomtom), default=None)}, "events": events,
+    return {"state": r, "tomtom": {"count": sum("TomTom" in (e["source"], *e["also"]) for e in events), "updated": max((e["updated"] for e in tomtom), default=None)}, "events": events,
             "map": {"type": "FeatureCollection", "features": [
                 {"type": "Feature", "properties": {k: e[k] for k in ("id", "kind", "source", "road", "text", "updated")},
                  "geometry": {"type": "Point", "coordinates": [e["lon"], e["lat"]]}} for e in events]}}

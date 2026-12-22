@@ -5,6 +5,7 @@ Which station and county comes from the city pack ([hazards]); the boundary and 
 from __future__ import annotations
 
 import json
+import math
 import os
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -47,6 +48,22 @@ def in_county(lon: float, lat: float) -> bool:
     g = boundary()["geometry"]
     polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
     return any(_in_ring(lon, lat, p[0]) and not any(_in_ring(lon, lat, h) for h in p[1:]) for p in polys)
+
+
+def near_county(lon: float, lat: float, metres: float = 300) -> bool:
+    """Inside the county, or on a road that runs along its border."""
+    if in_county(lon, lat):
+        return True
+    kx, ky = 111320 * math.cos(math.radians(lat)), 110540
+    g = boundary()["geometry"]
+    for ring in (r for p in (g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]) for r in p):
+        pts = [((x - lon) * kx, (y - lat) * ky) for x, y in ring]
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            dx, dy = bx - ax, by - ay
+            t = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
+            if math.hypot(ax + t * dx, ay + t * dy) <= metres:
+                return True
+    return False
 
 
 # --- NOAA tides

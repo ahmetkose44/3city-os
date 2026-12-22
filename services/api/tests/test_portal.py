@@ -72,6 +72,9 @@ def test_pack_hubs_and_stations_exist():
         assert h["stop"] in ref["subway_stops"] and set(h["feeds"]) <= feeds
     assert ref["stations"][pack["portal"]["default_station"]]["in_county"]
     assert not ref["stations"]["102"]["in_county"]                    # Jamaica is in Queens
+    assert not us_hazards.near_county(-73.4257, 40.8682)              # Huntington, inside the feed's box
+    west = min(us_hazards.boundary()["geometry"]["coordinates"][0])
+    assert us_hazards.near_county(west[0] - .002, west[1]) and not us_hazards.near_county(west[0] - .01, west[1])
     assert us_hazards.in_county(-73.64, 40.74) and not us_hazards.in_county(-73.98, 40.75)
 
 
