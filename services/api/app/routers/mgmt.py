@@ -14,7 +14,7 @@ from datetime import datetime
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .. import audit
+from .. import audit, demo
 from .city import TR, arrivals_at, ops
 from .common import Ident, Identity, tenant_tx
 
@@ -221,6 +221,8 @@ SYSTEM = ("Sen 3City OS'ta Malatya belediye başkanına destek veren karar asist
           "özetine dayan; özette olmayan sayı uydurma, bilmediğini söyle. Türkçe, sade ve kısa yaz: önce en önemli "
           "madde, sonra öneri ve gerekçe. Veri TEMSİLİ olan yerleri belirt. Hiçbir işlemi kendin yapamazsın; öneri "
           "sunarsın, uygulama kararı ve onayı insandadır.")
+
+demo.apply("routers.mgmt", globals())
 
 
 def rule_brief(snap: dict) -> str:

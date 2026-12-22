@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from .. import audit
+from ..city import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN
 from .common import Ident, Identity, feature_collection, tenant_tx
 from .. import config
 
@@ -36,8 +37,8 @@ class ComplaintIn(BaseModel):
     channel: str
     category: str
     description: str = Field(min_length=5, max_length=1000)
-    lon: float | None = Field(default=None, ge=37.5, le=39.5)
-    lat: float | None = Field(default=None, ge=37.6, le=39.2)
+    lon: float | None = Field(default=None, ge=LON_MIN, le=LON_MAX)
+    lat: float | None = Field(default=None, ge=LAT_MIN, le=LAT_MAX)
     priority: int = Field(default=2, ge=1, le=3)
     citizen_ref: str | None = Field(default=None, max_length=80)
 

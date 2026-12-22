@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from .. import city
 from ..routers.complaints import CATEGORIES, CHANNELS
 
 # Metinden kategori tahmini (kod eşlenemediğinde). Sıra önemli: ilk eşleşen kazanır.
@@ -111,7 +112,7 @@ def normalize(sr: dict, source: str) -> Normalized:
         lon, lat = (float(lon), float(lat)) if lon not in (None, "") and lat not in (None, "") else (None, None)
     except (TypeError, ValueError):
         lon = lat = None
-    if lon is not None and not (37.5 <= lon <= 39.5 and 37.6 <= lat <= 39.2):  # Malatya il sınırı kutusu
+    if lon is not None and not (city.LON_MIN <= lon <= city.LON_MAX and city.LAT_MIN <= lat <= city.LAT_MAX):
         lon = lat = None
     nb = sr.get("neighborhood") or sr.get("mahalle")
     addr = sr.get("address") or sr.get("address_string")

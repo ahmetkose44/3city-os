@@ -51,6 +51,10 @@ SOURCES = PACK.get("sources", {})
 WEATHER_POINTS = PACK.get("weather_points", [])
 AREAS = PACK.get("areas", {})
 BBOX = tuple(CITY["bbox"])
+# Kabul edilen koordinat sınırı (kayıt, ihbar, olay): pakette yoksa şehir kutusu + yarım derece
+LON_MIN, LAT_MIN, LON_MAX, LAT_MAX = CITY.get("limits") or (BBOX[0] - 0.5, BBOX[1] - 0.5, BBOX[2] + 0.5, BBOX[3] + 0.5)
+# Arayüzdeki ürün adı: name büyük, subtitle altında. Pakette yoksa 3City OS
+BRAND = PACK.get("brand", {})
 LOCALE = CITY["locale"]
 DEMO = CITY.get("demo_seed", "")
 
@@ -96,7 +100,7 @@ def public() -> dict:
             "locales": CITY.get("locales", [LOCALE]), "timezone": CITY["timezone"], "currency": CITY.get("currency"),
             "currency_symbol": CITY.get("currency_symbol"), "units": CITY.get("units", "metric"),
             "bbox": list(BBOX), "center": CITY["center"], "zoom": CITY.get("zoom", 12),
-            "metro": METRO, "tenants": TENANTS_FULL, "demo": bool(DEMO),
+            "metro": METRO, "brand": BRAND, "tenants": TENANTS_FULL, "demo": bool(DEMO),
             "label_real": CITY.get("label_real", "GERÇEK"), "label_mock": CITY.get("label_mock", "TEMSİLİ"),
             "admin": {"unit": ADMIN.get("unit"), "unit_label": ADMIN.get("unit_label"),
                       "officer_role": ADMIN.get("officer_role"), "officer_label": ADMIN.get("officer_label")},

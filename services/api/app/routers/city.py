@@ -13,7 +13,7 @@ from fastapi import APIRouter, Query
 
 from ..integrations import external as X
 from .common import Ident, Identity, feature_collection, tenant_tx
-from .. import city as _city
+from .. import city as _city, demo
 
 router = APIRouter(prefix="/api/v1/city", tags=["city-ops"])
 TR = _city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
@@ -90,7 +90,7 @@ def transit(me: Identity = Ident):
         s = stats.get(f["id"]) or {}
         f["properties"].update({"avg_delay_min": s.get("delay"), "avg_load_pct": s.get("load"), "max_delay_min": s.get("max_delay")})
     return {"lines": lfc, "stops": feature_collection(stops),
-            "source": "T1 trambüs güzergâhı ve durakları gerçek (OSM); otobüs hatları TEMSİLİ, GTFS ile değişecek"}
+            "source": TRANSIT_SOURCE}
 
 
 @router.get("/fleet")
@@ -190,6 +190,10 @@ BUS_CITIES = ["Ankara", "İstanbul", "Adana", "Gaziantep", "Elazığ", "Kayseri"
 BUS_FIRMS = ["Firma A", "Firma B", "Firma C", "Firma D", "Firma E"]  # anonim: gerçek firma adları terminal verisinden gelir
 AIRPORT = (38.0913, 38.4354)  # lon, lat
 MASTI = (38.2563, 38.3417)
+AIRPORT_NAME, AIRPORT_TO = "Malatya Havalimanı", "Malatya Havalimanı'na"
+TERMINAL_NAME, TERMINAL_SHORT = "Maşti Şehirlerarası Otobüs Terminali", "Maşti"
+TRANSIT_SOURCE = "T1 trambüs güzergâhı ve durakları gerçek (OSM); otobüs hatları TEMSİLİ, GTFS ile değişecek"
+demo.apply("routers.city", globals())
 
 
 def _h(key: str) -> float:
@@ -230,7 +234,7 @@ def arrivals_at(now: datetime) -> dict:
     for f in flights:
         if f["eta_min"] <= m < f["eta_min"] + 240:
             news.append({"t": _hm(f["eta_min"]), "kind": "ucak", "sort": f["eta_min"],
-                         "text": f"{f['airline']} {f['from']} uçağı Malatya Havalimanı'na indi, yaklaşık {f['pax']} yolcu.",
+                         "text": f"{f['airline']} {f['from']} uçağı {AIRPORT_TO} indi, yaklaşık {f['pax']} yolcu.",
                          "sub": "Havalimanı servisi ve taksi yoğunluğu 30 dk artar"})
         elif 0 < f["eta_min"] - m < 40:
             news.append({"t": _hm(m), "kind": "ucak", "sort": m,
@@ -240,13 +244,13 @@ def arrivals_at(now: datetime) -> dict:
     for b in buses:
         if b["eta_min"] <= m < b["eta_min"] + 90:
             news.append({"t": _hm(b["eta_min"]), "kind": "otobus", "sort": b["eta_min"],
-                         "text": f"{b['from']} otobüsü ({b['firm']}) Maşti terminaline girdi, peron {b['peron']}, ~{b['pax']} yolcu.",
+                         "text": f"{b['from']} otobüsü ({b['firm']}) {TERMINAL_SHORT} terminaline girdi, peron {b['peron']}, ~{b['pax']} yolcu.",
                          "sub": "Terminal–merkez trambüs ve dolmuş aktarması" + (f" · {b['delay_min']} dk gecikmeli" if b["delay_min"] else "")})
     news.sort(key=lambda n: -n["sort"])
     nxt = [f for f in flights if not f["landed"]][:1] + [b for b in buses if not b["arrived"]][:1]
     return {"flights": flights, "buses": buses, "news": news[:14], "next": nxt,
-            "places": {"airport": {"name": "Malatya Havalimanı", "lon": AIRPORT[0], "lat": AIRPORT[1]},
-                       "terminal": {"name": "Maşti Şehirlerarası Otobüs Terminali", "lon": MASTI[0], "lat": MASTI[1]}},
+            "places": {"airport": {"name": AIRPORT_NAME, "lon": AIRPORT[0], "lat": AIRPORT[1]},
+                       "terminal": {"name": TERMINAL_NAME, "lon": MASTI[0], "lat": MASTI[1]}},
             "pax_today": sum(f["pax"] for f in flights if f["landed"]) + sum(b["pax"] for b in buses if b["arrived"]),
             "source": "Sefer listesi TEMSİLİ. Gerçekte DHMİ uçuş bilgi sistemi ve terminal işletmesinin peron sistemi"}
 
@@ -274,5 +278,5 @@ def merge_live_flights(out: dict, sky: dict, real: dict) -> dict:
                                        "sub": f"İrtifa {a['alt_m']} m · {a['speed_kmh']} km/sa · OpenSky"})
     out["live_status"] = {"aircraft": sky["status"], "arrivals": real["status"]}
     if out["flights_live"]:
-        out["source"] = "Uçuşlar: OpenSky Network (gerçek, birkaç saat gecikmeli). Maşti seferleri TEMSİLİ."
+        out["source"] = "Uçuşlar: OpenSky Network (gerçek, birkaç saat gecikmeli). Otobüs seferleri TEMSİLİ."
     return out

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from psycopg.rows import dict_row
 
 from ..routers.complaints import CATEGORIES, METRO_UNITS
-from .. import config
+from .. import config, demo
 
 TEXTS = {
     "su_ariza": ["Sokakta su borusu patladı, su akıyor", "Sabahtan beri su yok", "Su basıncı çok düşük"],
@@ -25,6 +25,8 @@ WEIGHTS = {"su_ariza": 5, "kanalizasyon": 2, "yol_kaldirim": 4, "temizlik": 5, "
            "zabita": 2, "park": 2, "ulasim": 2}
 CHANNELS = ["alo153"] * 6 + ["beyaz_masa"] * 2 + ["mobil"] * 3 + ["web", "cimer", "sosyal_medya", "e_posta"]
 NOTES = ["Arıza giderildi", "Bölge temizlendi", "Onarım tamamlandı", "Vatandaş bilgilendirildi"]
+
+demo.apply("feeds.mock_complaints", globals())
 
 
 def _new(cur, ts: datetime, status: str | None = None):

@@ -17,13 +17,13 @@ from .grid import seed as grid_seed
 from .sensors import seed as sensor_seed
 from .traffic import feed as traffic_feed
 
-from . import city, config
+from . import city, config, demo
 from . import migrate
 
 CLASS_CODES = {0: None, 1: "apartments", 2: "school", 3: "mosque", 4: "industrial", 5: "hospital",
                6: "commercial", 7: "house", 8: "shelter", 9: "public"}
 DISTRICT_TENANT = {t["district_code"]: t["id"] for t in city.TENANTS_FULL if t.get("district_code")}
-DISTRICT_BY_NUM = {1: "bg", 2: "ys"}
+DISTRICT_OF_TENANT = {v: k for k, v in DISTRICT_TENANT.items()}
 # 2025 ADNKS ilçe nüfusları ve kentsel pay varsayımı (kentsel pay TEMSİLİ)
 DISTRICT_POP = {"ys": 374827, "bg": 309779}
 URBAN_SHARE = {"ys": 0.80, "bg": 0.85}
@@ -49,8 +49,8 @@ def stable_rand(key: str) -> float:
     return int(hashlib.sha1(key.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
 
 
-def decode_buildings(data):
-    """Kompakt bina biçimini çözer: [h, k*2+e, d, m, x0, y0, dx1, dy1, ...]"""
+def decode_buildings(data, district_by_num):
+    """Kompakt bina biçimini çözer: [h, k*2+e, d, m, x0, y0, dx1, dy1, ...]; d = ilçenin districts.geojson sırası (1'den)"""
     ox, oy = data["o"]
     s = data["s"]
     for b in data["b"]:
@@ -69,7 +69,7 @@ def decode_buildings(data):
         if len(ring) < 4:
             continue
         yield {"h": float(h), "k": CLASS_CODES.get(ke // 2), "e": bool(ke % 2),
-               "d": DISTRICT_BY_NUM.get(d), "m": m, "ring": ring}
+               "d": district_by_num.get(d), "m": m, "ring": ring}
 
 
 def risk_class(b, idx: int) -> str:
@@ -99,7 +99,8 @@ def seed_geo(cur):
         print("Coğrafi veri zaten yüklü, atlanıyor.")
         return
     print("İlçe sınırları...")
-    for f in load_json("districts.geojson")["features"]:
+    districts = load_json("districts.geojson")["features"]
+    for f in districts:
         d = f["properties"]["d"]
         cur.execute("INSERT INTO district VALUES (%s,%s,%s, ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(%s),4326)))",
                     (d, DISTRICT_TENANT[d], f["properties"]["n"], json.dumps(f["geometry"])))
@@ -115,10 +116,11 @@ def seed_geo(cur):
     if not has_geo("buildings.compact.json.gz"):
         print("Bina dosyası yok (şehir paketi iskelet); binalar, yollar ve su atlanıyor.")
         return
-    print("Binalar (74 bin civarı)...")
+    print("Binalar...")
+    by_num = {i: f["properties"]["d"] for i, f in enumerate(districts, 1)}
     buf = io.StringIO()
     n = 0
-    for idx, b in enumerate(decode_buildings(load_json("buildings.compact.json.gz"))):
+    for idx, b in enumerate(decode_buildings(load_json("buildings.compact.json.gz"), by_num)):
         nbp = nb_by_index.get(b["m"])
         nid = nb_id(nbp["d"], nbp["i"]) if nbp else None
         tenant = DISTRICT_TENANT.get(b["d"]) if b["d"] else None
@@ -138,7 +140,7 @@ def seed_geo(cur):
         GROUP BY 1""")
     fa = dict(cur.fetchall())
     print("Mahalle nüfusları (TEMSİLİ: konut kat alanından dağıtılır, TÜİK ile değişecek)...")
-    for d in (d for d in DISTRICT_POP if city.DEMO == "malatya"):
+    for d in (DISTRICT_POP if city.DEMO else ()):
         ids = [nb_id(d, p["i"]) for p in nb_by_index.values() if p["d"] == d]
         tot = sum(fa.get(i, 0) for i in ids) or 1
         urban = DISTRICT_POP[d] * URBAN_SHARE[d]
@@ -195,6 +197,7 @@ INCIDENTS = [  # tip, başlık, açıklama, şiddet, aşama, mahalle, ek atanan 
     ("traffic", "Zincirleme kaza", "Kuzey Çevre Yolu, 3 araç", 2, "responding", "Karakavak", None),
     ("air", "PM10 eşik aşımı", "Isınma kaynaklı, inversiyon bekleniyor", 2, "detected", "Bostanbaşı", None),
 ]
+AQ_NAME, ASSEMBLY_NAME = "Hava istasyonu {name}", "Toplanma alanı {id} ({place})"
 
 
 def seed_mock(cur):
@@ -214,7 +217,7 @@ def seed_mock(cur):
         return nid, tenant, x + (stable_rand(key + "x") - 0.5) * 0.004, y + (stable_rand(key + "y") - 0.5) * 0.003
 
     def district_of(tenant):
-        return {"battalgazi": "bg", "yesilyurt": "ys"}[tenant]
+        return DISTRICT_OF_TENANT[tenant]
 
     def add(aid, typ, owner, district, name, props, x, y):
         cur.execute("INSERT INTO asset (id, type, tenant_id, district_code, name, props, is_mock, geom) "
@@ -226,32 +229,32 @@ def seed_mock(cur):
         x = sum(pt[2] for pt in pts) / len(pts)
         y = sum(pt[3] for pt in pts) / len(pts)
         districts = sorted({district_of(pt[1]) for pt in pts})
-        add(f"urn:ngsi-ld:WaterNetwork:maski:{did}", "WaterNetwork", "malatya-bb", districts[0], f"{did} {name}",
+        add(f"urn:ngsi-ld:WaterNetwork:maski:{did}", "WaterNetwork", config.METRO, districts[0], f"{did} {name}",
             {"code": did, "neighborhoods": cells, "districts": districts, "inflow_avg_m3_h": q,
              "leak_m3_h": leak, "pressure_avg_bar": p, "critical_node_offset_bar": 1.1,
              "connections": conns, "new_network_ebrd": new}, x, y)
     for tid, name, cell, cap in TANKS:
         _, t, x, y = at(cell, tid)
-        add(f"urn:ngsi-ld:Tank:maski:{tid}", "Tank", "malatya-bb", district_of(t), name, {"capacity_m3": cap}, x, y)
+        add(f"urn:ngsi-ld:Tank:maski:{tid}", "Tank", config.METRO, district_of(t), name, {"capacity_m3": cap}, x, y)
     for sid, name, cell, base in AQ_STATIONS:
         _, t, x, y = at(cell, sid)
-        add(f"urn:ngsi-ld:AirQualityObserved:malatya:{sid}", "AirQualityObserved", "malatya-bb", district_of(t),
-            f"Hava istasyonu {name}", {"code": sid, "pm10_base": base}, x, y)
+        add(f"urn:ngsi-ld:AirQualityObserved:malatya:{sid}", "AirQualityObserved", config.METRO, district_of(t),
+            AQ_NAME.format(name=name), {"code": sid, "pm10_base": base}, x, y)
     for jid, name, cell, vol, delay in JUNCTIONS:
         _, t, x, y = at(cell, jid)
-        add(f"urn:ngsi-ld:TrafficFlowObserved:malatya:{jid}", "TrafficFlowObserved", "malatya-bb", district_of(t),
+        add(f"urn:ngsi-ld:TrafficFlowObserved:malatya:{jid}", "TrafficFlowObserved", config.METRO, district_of(t),
             name, {"code": jid, "volume_base": vol, "delay_base": delay}, x, y)
     for sid, name, cell, vehicles, crew in FIRE_STATIONS:
         _, t, x, y = at(cell, sid)
-        add(f"urn:ngsi-ld:3city:FireStation:{sid}", "FireStation", "malatya-bb", district_of(t), name,
+        add(f"urn:ngsi-ld:3city:FireStation:{sid}", "FireStation", config.METRO, district_of(t), name,
             {"code": sid, "vehicles": vehicles, "crew_per_shift": crew}, x, y)
     for aid, cell, cap in ASSEMBLY:
         _, t, x, y = at(cell, aid)
-        add(f"urn:ngsi-ld:3city:AssemblyArea:{aid}", "AssemblyArea", t, district_of(t), f"Toplanma alanı {aid} ({cell})",
+        add(f"urn:ngsi-ld:3city:AssemblyArea:{aid}", "AssemblyArea", t, district_of(t), ASSEMBLY_NAME.format(id=aid, place=cell),
             {"capacity_people": cap}, x, y)
     for k, (typ, title, desc, sev, state, cell, extra) in enumerate(INCIDENTS, start=1):
         nid, t, x, y = at(cell, f"inc{k}")
-        assignees = sorted({t, "malatya-bb"} | ({extra} if extra else set()))
+        assignees = sorted({t, config.METRO} | ({extra} if extra else set()))
         cur.execute("INSERT INTO incident (id, tenant_id, assignees, type, title, description, severity, state, is_mock, "
                     "geom, neighborhood_id, opened_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,true, "
                     "ST_SetSRID(ST_MakePoint(%s,%s),4326), %s, now() - make_interval(mins => %s))",
@@ -327,6 +330,7 @@ CONDITIONS = ["Yalnız yaşıyor", "Yatağa bağımlı", "Ağır engelli (%70+)"
 NEEDS = ["Haftalık sıcak yemek", "Tahliyede araç ve refakatçi", "Evde sağlık ziyareti", "Isınma ve yakacak desteği",
          "İlaç takibi"]
 STREETS = ["Gül", "Lale", "Çınar", "Kayısı", "Fırat", "Pınar", "Bahar", "Yıldız", "Akasya", "Menekşe"]
+ADDRESS, ADDRESS_MASKED = "{name} Mah., {street} Sk. No {no}", "{name} Mah., ***** Sk. No **"
 
 
 def seed_social(cur):
@@ -371,7 +375,7 @@ def seed_social(cur):
                            ST_SetSRID(ST_MakePoint(%s,%s),4326), true)""",
                         (f"SH-{4100 + k}", tenant, nid, f"{fn} {ln}", f"{fn[0]}*** {ln[0]}***", 62 + int(r("a") * 30),
                          CONDITIONS[int(r("c") * len(CONDITIONS))], NEEDS[int(r("n") * len(NEEDS))],
-                         f"{name} Mah., {street} Sk. No {no}", f"{name} Mah., ***** Sk. No **",
+                         ADDRESS.format(name=name, street=street, no=no), ADDRESS_MASKED.format(name=name),
                          x + (r("x") - 0.5) * 0.004, y + (r("y") - 0.5) * 0.003))
 
 
@@ -407,6 +411,12 @@ FLEET = [  # tür, kiracı, sayı, ad öneki
     ("hizmet", "yesilyurt", 4, "Yeşilyurt Temizlik"), ("tuzlama", "malatya-bb", 8, "Büyükşehir Tuzlama"),
     ("tuzlama", "battalgazi", 3, "Battalgazi Tuzlama"), ("tuzlama", "yesilyurt", 3, "Yeşilyurt Tuzlama"),
 ]
+DEPOTS = [("TZ-BB", "malatya-bb", "Büyükşehir tuz deposu (Yazıhan yolu)", 3800, 6000, "Turgut Özal Bulvarı"),
+          ("TZ-BG", "battalgazi", "Battalgazi tuz deposu", 640, 1200, "Akpınar Caddesi"),
+          ("TZ-YS", "yesilyurt", "Yeşilyurt tuz deposu", 520, 1000, "Fuar Caddesi")]
+PLANT = ("Büyükşehir asfalt plenti", "Turgut Özal Bulvarı")
+PLATE, VEHICLE_NAME = "44 {letters} {no}", {"tram": "Trambüs", "bus": "Otobüs"}
+demo.apply("seed", globals())      # başka şehrin TEMSİLİ verisi (app/demo)
 
 
 def seed_city_ops(cur):
@@ -421,36 +431,37 @@ def seed_city_ops(cur):
     for ln in load_json("transit.json"):
         wkt = "LINESTRING(" + ",".join(f"{x} {y}" for x, y in ln["c"]) + ")"
         cur.execute("INSERT INTO transit_line VALUES (%s,%s,%s,%s,%s,%s,%s, ST_GeomFromText(%s,4326))",
-                    (ln["id"], ln["n"], ln["t"], ln["col"], ln["km"], ln["veh"], ln["t"] != "tram", wkt))
+                    (ln["id"], ln["n"], ln["t"], ln["col"], ln["km"], ln["veh"], ln["t"] != "tram" and not ln.get("real"), wkt))
         for i, st in enumerate(x for x in ln["s"] if x[4]):
             cur.execute("INSERT INTO transit_stop VALUES (%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s,%s),4326))",
                         (ln["id"], i, st[3] or None, st[0], st[1], st[2]))
         for v in range(ln["veh"]):
             cur.execute("""INSERT INTO vehicle (id, tenant_id, kind, name, plate, line_id, status, fuel_pct, geom)
-                           VALUES (%s,'malatya-bb',%s,%s,%s,%s,'seferde',%s, ST_SetSRID(ST_MakePoint(%s,%s),4326))""",
-                        (f"{'TB' if ln['t'] == 'tram' else 'OT'}-{ln['id']}-{v + 1}", ln["t"],
-                         f"{'Trambüs' if ln['t'] == 'tram' else 'Otobüs'} {ln['id']} / {v + 1}", f"44 M {1000 + len(ln['id']) * 100 + v}",
+                           VALUES (%s,%s,%s,%s,%s,%s,'seferde',%s, ST_SetSRID(ST_MakePoint(%s,%s),4326))""",
+                        (f"{'TB' if ln['t'] == 'tram' else 'OT'}-{ln['id']}-{v + 1}", config.METRO, ln["t"],
+                         f"{VEHICLE_NAME[ln['t']]} {ln['id']} / {v + 1}", PLATE.format(letters="M", no=1000 + len(ln["id"]) * 100 + v),
                          ln["id"], 40 + stable_rand(ln["id"] + str(v)) * 55, ln["c"][0][0], ln["c"][0][1]))
     print("Araç filosu (TEMSİLİ)...")
     cur.execute("SELECT ST_X(ST_Centroid(ST_Collect(geom))), ST_Y(ST_Centroid(ST_Collect(geom))) FROM district")
     cx, cy = cur.fetchone()
+    short = {t: t[:2].upper() for t in city.TENANT_IDS}
+    if len(set(short.values())) < len(short):          # aynı harflerle başlayan belediyeler: ilçe kodu
+        short = {t: DISTRICT_OF_TENANT.get(t, "co").upper() for t in short}
     for kind, tenant, n, prefix in FLEET:
         for i in range(n):
-            vid = f"{kind[:3].upper()}-{tenant[:2].upper()}-{i + 1}"
+            vid = f"{kind[:3].upper()}-{short[tenant]}-{i + 1}"
             cur.execute("""INSERT INTO vehicle (id, tenant_id, kind, name, plate, status, fuel_pct, salt_t, geom)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s,%s),4326))""",
-                        (vid, tenant, kind, f"{prefix} {i + 1}", f"44 {kind[0].upper()}B {200 + i}", "garajda",
+                        (vid, tenant, kind, f"{prefix} {i + 1}", PLATE.format(letters=f"{kind[0].upper()}B", no=200 + i), "garajda",
                          35 + stable_rand(vid) * 60, (6 + stable_rand(vid + "s") * 6) if kind == "tuzlama" else None, cx, cy))
     print("Kent işletmesi: tuz, asfalt, yol çalışmaları (TEMSİLİ)...")
-    for did, tenant, name, stock, cap, road in [("TZ-BB", "malatya-bb", "Büyükşehir tuz deposu (Yazıhan yolu)", 3800, 6000, "Turgut Özal Bulvarı"),
-                                                ("TZ-BG", "battalgazi", "Battalgazi tuz deposu", 640, 1200, "Akpınar Caddesi"),
-                                                ("TZ-YS", "yesilyurt", "Yeşilyurt tuz deposu", 520, 1000, "Fuar Caddesi")]:
+    for did, tenant, name, stock, cap, road in DEPOTS:
         x, y = road_point(cur, road, 0.1)
         cur.execute("INSERT INTO salt_depot VALUES (%s,%s,%s,%s,%s,true, ST_SetSRID(ST_MakePoint(%s,%s),4326))",
                     (did, tenant, name, stock, cap, x, y))
-    x, y = road_point(cur, "Turgut Özal Bulvarı", 0.9)
-    cur.execute("INSERT INTO asphalt_plant VALUES ('AP-1','malatya-bb','Büyükşehir asfalt plenti',160,420,9800,180,0,true,"
-                "ST_SetSRID(ST_MakePoint(%s,%s),4326))", (x, y))
+    x, y = road_point(cur, PLANT[1], 0.9)
+    cur.execute("INSERT INTO asphalt_plant VALUES ('AP-1',%s,%s,160,420,9800,180,0,true,"
+                "ST_SetSRID(ST_MakePoint(%s,%s),4326))", (config.METRO, PLANT[0], x, y))
     for wid, tenant, kind, org, work, road, a, b, prog in WORKS:
         x, y = road_point(cur, road, stable_rand(wid))
         cur.execute("""INSERT INTO road_work (id, tenant_id, kind, owner_org, work, road_name, starts_on, ends_on, progress, geom,
@@ -503,14 +514,14 @@ def main():
             seed_geo(cur)
             if has_geo("poi.geojson"):
                 seed_poi(cur)
-            if city.DEMO == "malatya":      # TEMSİLİ gösterim verisi Malatya'ya göre yazılmıştır
+            if city.DEMO:      # TEMSİLİ gösterim verisi: Malatya burada, diğer şehirler app/demo
                 seed_mock(cur)
                 seed_teams(cur)
                 seed_social(cur)
                 seed_city_ops(cur)
                 traffic_feed.seed_cameras(cur)
             grid_seed.seed_grid(cur)
-            if city.DEMO == "malatya":
+            if city.DEMO:
                 sensor_seed.seed_sensors(cur)
         conn.commit()
     print("Seed tamamlandı.")

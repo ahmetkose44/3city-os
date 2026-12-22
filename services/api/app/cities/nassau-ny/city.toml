@@ -1,5 +1,4 @@
-# Nassau County, New York city pack (SKELETON). Select with CITY=nassau-ny.
-# Only the bbox, tenants, admin-unit import and the source list are filled in. No live keys.
+# Nassau County, New York city pack. Select with CITY=nassau-ny.
 # Anything not backed by a real feed is labelled "Simulated" in the UI.
 
 [city]
@@ -13,15 +12,23 @@ currency = "USD"
 currency_symbol = "$"
 units = "imperial"
 bbox = [-73.77, 40.54, -73.42, 40.92]   # minlon, minlat, maxlon, maxlat
-center = [-73.60, 40.73]
-zoom = 10.5
+center = [-73.6370, 40.7270]
+zoom = 12.6
+limits = [-74.1, 40.4, -73.2, 41.1]      # accepted coordinates
 utm_epsg = 32618                         # UTM 18N
 geo_dir = "data/cities/nassau-ny/geo"
-demo_seed = ""                           # no synthetic Malatya-style demo data; panels show "no data" until feeds are connected
+demo_seed = "nassau"                     # simulated crews, sensors and records: app/demo/nassau.py
 label_real = "LIVE"
 label_mock = "Simulated"
 
 metro = "nassau-county"
+
+[brand]
+name = "NassAI"
+parts = [["Nass", "#B31942"], ["AI", "#0A3161"]]    # U.S. flag colors
+subtitle = "Cognitive City OS"
+notice = "Demonstration. Not an official Nassau County website."
+
 [[tenants]]
 id = "nassau-county"
 name = "Nassau County"
@@ -68,13 +75,15 @@ grid_mode = "mahalle"
 overture = { country = "US", region = "US-NY", county = "Nassau County", subtypes = ["locality", "localadmin", "county"], parents = ["Hempstead", "North Hempstead", "Oyster Bay", "Glen Cove", "Long Beach"] }
 
 [areas]
+traffic = [-73.70, 40.68, -73.55, 40.78]             # junction cameras and routing: Mineola, Garden City, Hempstead, Westbury
+traffic_incidents = [-73.77, 40.54, -73.42, 40.92]
 quakes_usgs = [-75.0, 39.8, -71.8, 41.6]
 air_traffic = [-74.0, 40.45, -73.2, 41.0]
 fires = [-74.2, 40.3, -72.9, 41.2]
 
 [hotline]
-number = "311"
-name = "Nassau 311 / non-emergency"
+number = ""                             # 311 was only proposed for Nassau as of Feb 2026 (News 12)
+name = "County call center"
 
 [alerts]
 standard = "CAP-1.2"

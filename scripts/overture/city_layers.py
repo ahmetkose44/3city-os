@@ -34,7 +34,7 @@ POI = {"okul": {"elementary_school", "high_school", "middle_school", "preschool"
        "belediye": {"fire_station"}, "park": {"park", "dog_park", "beach", "national_park"},
        "ibadet": {"christian_place_of_worship", "jewish_place_of_worship", "muslim_place_of_worship", "hindu_place_of_worship",
                   "buddhist_place_of_worship", "place_of_worship"}}
-INFRA = {"power_line": "pl", "minor_line": "pl", "substation": "ss", "plant": "pp", "generator": "gen", "communication_tower": "ct",
+INFRA = {"power_line": "pl", "minor_line": "pl", "substation": "ss", "plant": "pp", "communication_tower": "ct",
          "mobile_phone_tower": "ct", "power_tower": "pt", "railway_station": "rs", "dam": "dam", "pipeline": "pi", "bus_station": "bs", "traffic_signals": "sig"}
 
 

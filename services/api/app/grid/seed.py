@@ -7,7 +7,7 @@ komşu gruplara ayrılır, her grup bir görevliye verilir.
 """
 import os
 
-from .. import city
+from .. import city, demo
 
 UTM = int(city.CITY["utm_epsg"])
 
@@ -18,6 +18,8 @@ CODE = {"battalgazi": "BG", "yesilyurt": "YS", "malatya-bb": "BB"}
 FIRST = ["Ayşe", "Mehmet", "Fatma", "Ali", "Zeynep", "Mustafa", "Elif", "Hüseyin", "Emine", "İbrahim", "Hatice", "Yusuf",
          "Merve", "Ömer", "Büşra", "Hasan"]
 LAST = "YKDŞÇAÖADKAKTEGB"
+OFFICER = "Grid görevlisi {first} {last}."
+demo.apply("grid.seed", globals())
 
 
 def seed_grid(cur):
@@ -27,8 +29,10 @@ def seed_grid(cur):
         cur.execute("SELECT count(*) FROM grid_cell WHERE kind = 'mahalle'")
         if cur.fetchone()[0]:
             return
-        if not city.DEMO:          # demo verisi olmayan şehir: her yönetim birimi (village, mahalle) bir hücre, görevli yok
+        if city.DEMO != "malatya":          # her yönetim birimi (village, mahalle) bir hücre; görevli yalnız TEMSİLİ gösterimde
             _cells_from_units(cur)
+            if city.DEMO:
+                _assign_officers(cur)
             return
     cur.execute("SELECT count(*), count(officer_id) FROM grid_cell")
     cells, assigned = cur.fetchone()
@@ -45,7 +49,7 @@ def _cells_from_units(cur):
                           (SELECT count(*) FROM building b WHERE b.neighborhood_id = n.id), coalesce(n.population, 0),
                           n.geom, 'mahalle', n.name, 'Overture divisions'
                    FROM neighborhood n ON CONFLICT (id) DO NOTHING""")
-    print(f"Grid: {cur.rowcount} yönetim birimi hücre yapıldı (görevli atanmadı).")
+    print(f"Grid: {cur.rowcount} yönetim birimi hücre yapıldı.")
 
 
 def _make_cells(cur):
@@ -82,7 +86,7 @@ def _assign_officers(cur):
           SELECT g, array_agg(id ORDER BY id) FROM c GROUP BY g ORDER BY min(id)""", (groups, tenant))
         for no, (_, cells) in enumerate(cur.fetchall(), 1):
             oid = f"GRD-{CODE.get(tenant, 'XX')}-{no:02d}"
-            name = f"Grid görevlisi {FIRST[k % len(FIRST)]} {LAST[(k * 5) % len(LAST)]}."
+            name = OFFICER.format(first=FIRST[k % len(FIRST)], last=LAST[(k * 5) % len(LAST)])
             k += 1
             cur.execute("""INSERT INTO field_team (id, tenant_id, name, unit, geom)
                            SELECT %s, %s, %s, 'grid', ST_Centroid(geom) FROM grid_cell WHERE id = %s

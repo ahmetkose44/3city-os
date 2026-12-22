@@ -17,6 +17,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import audit, city
+from ..city import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN
 from ..grid import feed as grid_feed
 from .common import Ident, Identity, feature_collection, tenant_tx
 from .complaints import CATEGORIES, STATUS_TR, ComplaintIn, create
@@ -250,8 +251,8 @@ def my_grid(me: Identity = Ident):
 
 class CheckIn(BaseModel):
     client_action_id: uuid.UUID
-    lon: float = Field(ge=37.5, le=39.5)
-    lat: float = Field(ge=37.6, le=39.2)
+    lon: float = Field(ge=LON_MIN, le=LON_MAX)
+    lat: float = Field(ge=LAT_MIN, le=LAT_MAX)
     client_ts: datetime | None = None
 
 
@@ -284,8 +285,8 @@ class ReportIn(BaseModel):
     client_action_id: uuid.UUID
     category: str
     description: str = Field(min_length=5, max_length=1000)
-    lon: float = Field(ge=37.5, le=39.5)
-    lat: float = Field(ge=37.6, le=39.2)
+    lon: float = Field(ge=LON_MIN, le=LON_MAX)
+    lat: float = Field(ge=LAT_MIN, le=LAT_MAX)
     photo: str = Field(max_length=5_000_000)
     priority: int = Field(default=2, ge=1, le=3)
     client_ts: datetime | None = None
@@ -342,8 +343,8 @@ class VerifyIn(BaseModel):
     client_action_id: uuid.UUID
     result: str = Field(pattern="^(confirm|reopen)$")
     note: str | None = Field(default=None, max_length=500)
-    lon: float | None = Field(default=None, ge=37.5, le=39.5)
-    lat: float | None = Field(default=None, ge=37.6, le=39.2)
+    lon: float | None = Field(default=None, ge=LON_MIN, le=LON_MAX)
+    lat: float | None = Field(default=None, ge=LAT_MIN, le=LAT_MAX)
     photo: str | None = Field(default=None, max_length=5_000_000)
     client_ts: datetime | None = None
 

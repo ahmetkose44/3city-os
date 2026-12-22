@@ -18,11 +18,15 @@ from urllib.parse import quote_plus
 
 import httpx
 
+from .. import demo
+
 GOOGLE_QUERIES = os.environ.get(
     "MEDIA_GOOGLE_QUERIES",
     '"Malatya Büyükşehir",Battalgazi Belediyesi,Yeşilyurt Belediyesi,MASKİ Malatya,'
     '"Sami Er" Malatya,"İlhan Geçit" Yeşilyurt,"Bayram Taşkın" Battalgazi',
 ).split(",")
+GOOGLE_LOCALE = "hl=tr&gl=TR&ceid=TR:tr"
+demo.apply("media.sources", globals())
 UA = {"User-Agent": "3CityOS-media-monitor/0.1"}
 
 
@@ -56,7 +60,7 @@ def rss(url: str, outlet: str, source: str = "rss") -> list[dict]:
 def google_news() -> list[dict]:
     posts = []
     for q in GOOGLE_QUERIES:
-        url = f"https://news.google.com/rss/search?q={quote_plus(q.strip())}+when:2d&hl=tr&gl=TR&ceid=TR:tr"
+        url = f"https://news.google.com/rss/search?q={quote_plus(q.strip())}+when:2d&{GOOGLE_LOCALE}"
         posts += rss(url, "Google Haberler", "google_news")
     return posts
 

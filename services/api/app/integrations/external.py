@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from .. import city
+from .. import city, demo
 
 TIMEOUT = 12
 UA = {"User-Agent": "3CityOS/0.1 (+https://github.com/ahmetkose44/3city-os)"}
@@ -29,6 +29,15 @@ SKY_BBOX = {"lamin": _sky[1], "lamax": _sky[3], "lomin": _sky[0], "lomax": _sky[
 FIRE_BBOX = city.area("fires", 0.8)           # batı, güney, doğu, kuzey
 EONET_BBOX = (25.6, 42.2, 44.9, 35.8)         # Türkiye: min boylam, max enlem, max boylam, min enlem
 LTAT = {"icao": "LTAT", "iata": "MLX", "lon": 38.0913, "lat": 38.4354}
+AIRPORT_AT = "Malatya"
+# Dış kaynağa ulaşılamazsa gösterilen TEMSİLİ örnekler
+MOCK_AIRCRAFT = [("THY2NE", "Turkey", 38.6, 38.9, 190, 9800), ("AJA7KM", "Turkey", 38.15, 38.5, 255, 1500),
+                 ("PGT1MZ", "Turkey", 37.9, 38.2, 60, 11000), ("SXS4TM", "Turkey", 38.9, 38.75, 300, 10400)]
+MOCK_FIRES = [{"id": "mf1", "lon": 38.62, "lat": 38.21, "frp_mw": 6.4, "confidence": "n", "acq": "TEMSİLİ", "satellite": "N", "daynight": "D"},
+              {"id": "mf2", "lon": 37.95, "lat": 38.55, "frp_mw": 2.1, "confidence": "l", "acq": "TEMSİLİ", "satellite": "N", "daynight": "N"}]
+MOCK_EVENTS = [{"id": "EONET_mock", "title": "Orman yangını, Adıyaman (TEMSİLİ)", "category": "Wildfires", "date": None,
+                "lon": 38.27, "lat": 37.76, "link": None}]
+demo.apply("integrations.external", globals())
 
 _cache: dict[str, tuple[float, object]] = {}
 
@@ -91,14 +100,13 @@ def approach_status(a: dict) -> str | None:
     if a["on_ground"]:
         return "Havalimanında (yerde)"
     if (a["alt_m"] or 9999) < 3000 and (a["vrate_ms"] or 0) < -1:
-        return f"Malatya'ya iniş yaklaşmasında · {d:.0f} km"
+        return f"{AIRPORT_AT}: iniş yaklaşmasında · {d:.0f} km"
     return None
 
 
 def _mock_aircraft() -> list[dict]:
     t = time.time()
-    base = [("THY2NE", "Turkey", 38.6, 38.9, 190, 9800), ("AJA7KM", "Turkey", 38.15, 38.5, 255, 1500),
-            ("PGT1MZ", "Turkey", 37.9, 38.2, 60, 11000), ("SXS4TM", "Turkey", 38.9, 38.75, 300, 10400)]
+    base = MOCK_AIRCRAFT
     out = []
     for i, (cs, c, lon, lat, hd, alt) in enumerate(base):
         k = (t / 60 + i * 3) % 20 / 20
@@ -178,10 +186,7 @@ def fires(days: int = 2) -> dict:
         else:
             status = "FIRMS_API_KEY tanımlı değil (ücretsiz anahtar: firms.modaps.eosdis.nasa.gov/api/map_key)"
         if MOCK_FALLBACK:
-            return {"items": [{"id": "mf1", "lon": 38.62, "lat": 38.21, "frp_mw": 6.4, "confidence": "n", "acq": "TEMSİLİ",
-                               "satellite": "N", "daynight": "D"},
-                              {"id": "mf2", "lon": 37.95, "lat": 38.55, "frp_mw": 2.1, "confidence": "l", "acq": "TEMSİLİ",
-                               "satellite": "N", "daynight": "N"}], "status": status + ", TEMSİLİ", "mock": True}
+            return {"items": MOCK_FIRES, "status": status + ", TEMSİLİ", "mock": True}
         return {"items": [], "status": status, "mock": False}
     return {**cached("fires", 600, load), "source": "NASA FIRMS VIIRS (375 m), yakın gerçek zamanlı; tarla yakma da görünür"}
 
@@ -211,8 +216,7 @@ def eonet() -> dict:
             return {"items": parse_eonet(r.json()), "status": "ok", "mock": False}
         except Exception as e:
             if MOCK_FALLBACK:
-                return {"items": [{"id": "EONET_mock", "title": "Orman yangını, Adıyaman (TEMSİLİ)", "category": "Wildfires",
-                                   "date": None, "lon": 38.27, "lat": 37.76, "link": None}],
+                return {"items": MOCK_EVENTS,
                         "status": f"EONET'e ulaşılamadı ({type(e).__name__}), TEMSİLİ", "mock": True}
             return {"items": [], "status": f"EONET'e ulaşılamadı: {type(e).__name__}", "mock": False}
     return {**cached("eonet", 1800, load), "source": "NASA EONET v3 (açık doğal olaylar, son 30 gün, Türkiye)"}

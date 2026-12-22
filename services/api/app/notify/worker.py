@@ -20,6 +20,10 @@ QUAKE_RULE_M = float(os.environ.get("ALERT_RULE_QUAKE_M", "4.0"))
 AIR_RULE_PM10 = float(os.environ.get("ALERT_RULE_PM10", "100"))
 ACTOR = "sistem.kural"
 
+SENDER = " · ".join([next(t["name"] for t in city.TENANTS_FULL if t["id"] == city.METRO), city.BRAND.get("name", "3City OS")])
+EMAIL_TEXT = {"tr": "Sayın {name},\n\n{body}\n\n{headline}\n{sender}\nBu iletiyi KVKK kapsamındaki uyarı aboneliğiniz nedeniyle aldınız.",
+              "en": "Dear {name},\n\n{body}\n\n{headline}\n{sender}\nYou receive this message because you subscribed to alerts."}
+
 
 def deliver(conn, alert: dict) -> dict:
     subs = conn.execute("""
@@ -39,9 +43,8 @@ def deliver(conn, alert: dict) -> dict:
                     r = channels.send_push(s["push_token"], alert["headline"], alert["body"])
                 elif ch == "email" and s["email"]:
                     r = channels.send_email(s["email"], f"[{alert['severity']}] {alert['headline']}",
-                                            f"Sayın {s['full_name']},\n\n{alert['body']}\n\n{alert['headline']}\n"
-                                            "Malatya Büyükşehir Belediyesi · 3City OS\n"
-                                            "Bu iletiyi KVKK kapsamındaki uyarı aboneliğiniz nedeniyle aldınız.")
+                                            EMAIL_TEXT.get(city.LOCALE, EMAIL_TEXT["en"]).format(
+                                                name=s["full_name"], body=alert["body"], headline=alert["headline"], sender=SENDER))
                 else:
                     continue
                 status, err = r["status"], None
