@@ -69,6 +69,14 @@ gösterim verisi (sensör, ekip, olay) üretilmez. Ekranlar gerçek kaynak bağl
 - Ölçüler kaynakta metriktir; pakette `units = "imperial"` ise ekrana yazılırken mil, fit, °F ve psi olur (`apps/web/src/units.ts`).
 - Gerçek olmayan her değer arayüzde TEMSİLİ (İngilizcede SIMULATED) etiketi taşır.
 
+### Dil ve harita ayarları
+
+- Diller: Türkçe metin anahtardır; karşılıkları `apps/web/src/i18n/en.json` ve `es.json` içindedir.
+- Yeni metin ekleyince `node scripts/i18n/extract.cjs` ve `python scripts/i18n/extract_api.py` çalıştırın. Eksik çeviride hata verirler, CI de bunları çalıştırır.
+- `city.toml` `[ui]`: `section_layers` (bölüm yalnız kendi katmanını gösterir), `airports` (havaalanı bölümü).
+- `[sources]`: `aircraft = "adsb.lol"`, `airport_status`.
+- Nassau veri üretimi: `scripts/nassau/build_airports.py` (FAA) ve `build_schools.py` (NCES).
+
 ## ABD canlı kaynakları
 
 `/api/v1/portal/*` uçları (LIRR, metro, MTA duyuruları, NWS, NOAA, USGS, FEMA) Ulaşım, Su, Hava ve Acil panellerindeki kartları besler
