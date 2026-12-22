@@ -17,7 +17,7 @@ from .grid import seed as grid_seed
 from .sensors import seed as sensor_seed
 from .traffic import feed as traffic_feed
 
-from . import city, config, demo
+from . import addresses, city, config, demo
 from . import migrate
 
 CLASS_CODES = {0: None, 1: "apartments", 2: "school", 3: "mosque", 4: "industrial", 5: "hospital",
@@ -165,6 +165,30 @@ def seed_geo(cur):
     for f in load_json("water.geojson")["features"]:
         cur.execute("INSERT INTO water_body (subtype, name, geom) VALUES (%s,%s, ST_SetSRID(ST_GeomFromGeoJSON(%s),4326))",
                     (f["properties"].get("s"), f["properties"].get("n"), json.dumps(f["geometry"])))
+
+
+def seed_streets(cur):
+    """Adresler ve sokak adları. Eski veritabanına da işler: yolları silmeden eksik adları doldurur."""
+    if has_geo("addresses.json.gz"):
+        cur.execute("SELECT EXISTS (SELECT 1 FROM street)")
+        if not cur.fetchone()[0]:
+            print("Adresler: %d sokak, %d kapı numarası" % addresses.load(cur, load_json("addresses.json.gz")))
+    cur.execute("SELECT EXISTS (SELECT 1 FROM road WHERE class='residential' AND name IS NOT NULL), count(*) FROM road")
+    named, n = cur.fetchone()
+    if named or not n:
+        return
+    names = [(f["properties"]["c"], f["properties"].get("n")) for f in load_json("roads.geojson.gz")["features"]
+             for ln in ([f["geometry"]["coordinates"]] if f["geometry"]["type"] == "LineString" else f["geometry"]["coordinates"])
+             if len(ln) >= 2]
+    if len(names) != n or not any(c == "residential" and x for c, x in names):
+        return
+    cur.execute("CREATE TEMP TABLE road_name (rn bigint, class text, name text) ON COMMIT DROP")
+    with cur.copy("COPY road_name FROM STDIN") as cp:
+        for i, (c, x) in enumerate(names, 1):
+            cp.write_row((i, c, x))
+    cur.execute("""UPDATE road r SET name = t.name FROM (SELECT id, class, row_number() OVER (ORDER BY id) AS rn FROM road) o
+                   JOIN road_name t ON t.rn = o.rn AND t.class = o.class WHERE r.id = o.id AND r.name IS NULL AND t.name IS NOT NULL""")
+    print("Sokak adları eklendi:", cur.rowcount)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -512,6 +536,7 @@ def main():
                 reset_mock(cur)
             seed_tenants(cur)
             seed_geo(cur)
+            seed_streets(cur)
             if has_geo("poi.geojson"):
                 seed_poi(cur)
             if city.DEMO:      # TEMSİLİ gösterim verisi: Malatya burada, diğer şehirler app/demo

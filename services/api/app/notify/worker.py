@@ -95,9 +95,11 @@ def run_rules(conn):
         if not fire_once(conn, "quake", q["id"]):
             continue
         params = {"event": "earthquake", "severity": "Severe" if q["magnitude"] >= 5 else "Moderate",
-                  "headline": f"M{q['magnitude']:.1f} deprem: {q['location']}",
-                  "body": "Sakin olun, binalardan çıkarken asansör kullanmayın, en yakın toplanma alanına gidin. "
-                          f"Hasar ihbarı için 112 veya {city.HOTLINE.get('name', '')}.", "neighborhoods": [], "channels": ["sms", "push", "email"]}
+                  "headline": city.say(f"M{q['magnitude']:.1f} deprem: {q['location']}", f"M{q['magnitude']:.1f} earthquake: {q['location']}"),
+                  "body": city.say("Sakin olun, binalardan çıkarken asansör kullanmayın, en yakın toplanma alanına gidin. "
+                                   f"Hasar ihbarı için 112 veya {city.HOTLINE.get('name', '')}.",
+                                   "Stay calm, do not use elevators when leaving buildings, go to the nearest assembly area. "
+                                   "To report damage call 911."), "neighborhoods": [], "channels": ["sms", "push", "email"]}
         if AUTO_SEND_M and q["magnitude"] >= AUTO_SEND_M:
             aid = service.create_alert(conn, config.METRO, ACTOR, params)
             audit.append(conn, ACTOR, config.METRO, "alert.auto_send", {"alert": aid, "quake": q["id"]})
@@ -112,9 +114,10 @@ def run_rules(conn):
             continue
         nbs = [r["id"] for r in conn.execute("SELECT n.id FROM neighborhood n JOIN tenant t ON t.id=n.tenant_id "
                                              "WHERE t.district_code=%s", (s["district_code"],)).fetchall()]
-        propose(conn, {"event": "air", "severity": "Moderate", "headline": f"Hava kirliliği uyarısı: {s['name']}",
-                       "body": f"PM10 {s['value']:.0f} µg/m³. Hassas gruplar dış ortamda uzun süre kalmasın, "
-                               "sobalı ısınmada kaliteli yakıt kullanın.", "neighborhoods": nbs, "channels": ["push", "email"]},
+        propose(conn, {"event": "air", "severity": "Moderate", "headline": city.say(f"Hava kirliliği uyarısı: {s['name']}", f"Air pollution alert: {s['name']}"),
+                       "body": city.say(f"PM10 {s['value']:.0f} µg/m³. Hassas gruplar dış ortamda uzun süre kalmasın, "
+                                        "sobalı ısınmada kaliteli yakıt kullanın.",
+                                        f"PM10 {s['value']:.0f} µg/m³. Sensitive groups should avoid long periods outdoors."), "neighborhoods": nbs, "channels": ["push", "email"]},
                 f"Otomatik kural: PM10 > {AIR_RULE_PM10:.0f}")
     conn.commit()
 
@@ -146,7 +149,7 @@ def process_notices(conn):
                     "X-3City-Signature": sign(keys.get(r["source_system"], ""), ts, body)}).raise_for_status()
                 status, via = "sent", f"{r['source_system']} geri çağrı"
             elif r["channel"] == "mobil" and r["citizen_ref"]:
-                res = channels.send_push(r["citizen_ref"], "Talebiniz", r["text"])
+                res = channels.send_push(r["citizen_ref"], city.say("Talebiniz", "Your request"), r["text"])
                 status, via = ("sent" if res["provider"] != "log" else "logged"), "uygulama bildirimi"
         except Exception as e:  # noqa: BLE001  geri çağrı hatası: kaydet, sonra tekrar denenmez (iz kalır)
             status, err = "failed", str(e)[:200]

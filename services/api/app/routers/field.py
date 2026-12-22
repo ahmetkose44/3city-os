@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
-from .. import audit
+from .. import audit, city
 from ..city import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN
 from .common import Ident, Identity, tenant_tx
 
@@ -25,8 +25,9 @@ PHOTO_MAX_DISTANCE_M = int(os.environ.get("FIELD_PHOTO_MAX_DISTANCE_M", "300"))
 PHOTO_MAX_BYTES = 3 * 1024 * 1024
 DATA_URL = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,(.+)$", re.S)
 NOTICE = {
-    "en_route": "{id} numaralı talebiniz için ekibimiz yola çıktı.",
-    "resolved": "{id} numaralı talebiniz çözüldü. Teşekkür ederiz. Memnun kalmadıysanız ALO 153'ü arayabilirsiniz.",
+    "en_route": city.say("{id} numaralı talebiniz için ekibimiz yola çıktı.", "Our crew is on the way for your request {id}."),
+    "resolved": city.say("{id} numaralı talebiniz çözüldü. Teşekkür ederiz. Memnun kalmadıysanız ALO 153'ü arayabilirsiniz.",
+                         "Your request {id} was resolved. Thank you. If you are not satisfied, contact the call center."),
 }
 
 

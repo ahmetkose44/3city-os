@@ -5,6 +5,8 @@
 const fs = require('fs'), path = require('path')
 const web = path.resolve(__dirname, '../../apps/web')
 const ts = require(path.join(web, 'node_modules/typescript'))
+// Çevrilmeyen sabitler: GeoJSON türleri, CAP önem kodları, yazı tipi
+const NOT_TEXT = new Set(['Tank', 'Feature', 'Point', 'Polygon', 'Minor', 'Moderate', 'Severe', 'Extreme', 'Noto Sans Regular', 'Türkçe', 'English', 'Español'])
 const TR = /[çğıöşüÇĞİÖŞÜ]/, WORD = /[A-Za-zçğıöşüÇĞİÖŞÜ]{2}/
 const keys = new Map()
 const add = (s, f) => { s = s.trim(); if (s && WORD.test(s.replace(/\{\d+\}/g, '')) && !keys.has(s)) keys.set(s, path.relative(web, f)) }
@@ -33,14 +35,19 @@ for (const f of walk(path.join(web, 'src')).filter(f => !/i18n|vite-env|jsx-|Liv
       else if (TR.test(s) || /label|title|sub|note|placeholder/.test(n.parent?.name?.text ?? n.parent?.parent?.name?.text ?? '')) add(s, f)
     } else if (ts.isStringLiteralLike(n) && !ts.isImportDeclaration(n.parent)) {
       const attr = ts.isJsxAttribute(n.parent) ? n.parent.name.text : ''
-      if (TR.test(n.text) && !/[<>]/.test(n.text) || ['label', 'title', 'sub', 'note', 'placeholder'].includes(attr)) add(n.text, f)
+      // Dizi ve sözlük sabitlerinde Türkçe harf taşımayan sözcükler de metindir (ör. ['okul', 'Okul', ...])
+      const constant = (ts.isArrayLiteralExpression(n.parent) || ts.isPropertyAssignment(n.parent) && n.parent.initializer === n) && /^\p{Lu}\p{Ll}+( [\p{L}()]+)*$/u.test(n.text) && !NOT_TEXT.has(n.text)
+      if (constant || TR.test(n.text) && !NOT_TEXT.has(n.text) && !/[<>]/.test(n.text) || ['label', 'title', 'sub', 'note', 'placeholder'].includes(attr)) add(n.text, f)
     }
     ts.forEachChild(n, visit)
   })(sf)
 }
 const dict = fs.existsSync(path.join(web, 'src/i18n/en.json')) ? JSON.parse(fs.readFileSync(path.join(web, 'src/i18n/en.json'), 'utf8')) : {}
 if (process.argv.includes('--keys')) { console.log(JSON.stringify(Object.fromEntries(keys))); process.exit() }
-const missing = [...keys].filter(([k]) => !(k in dict))
+// İspanyolca sözlük İngilizceyle aynı anahtarları taşımalı; fazladan anahtarlar LiveUS.tsx ve NWS'in İngilizce metinleridir
+const es = JSON.parse(fs.readFileSync(path.join(web, 'src/i18n/es.json'), 'utf8'))
+for (const k of Object.keys(dict)) if (!(k in es)) keys.set(k, 'src/i18n/es.json')
+const missing = [...keys].filter(([k]) => !(k in dict) || !(k in es))
 missing.forEach(([k, f]) => console.log(`${f}\t${k}`))
 console.error(`${keys.size} metin, ${missing.length} eksik`)
 process.exitCode = missing.length ? 1 : 0

@@ -5,6 +5,7 @@ import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from 'maplibre-g
 // MapLibre 6 işçisini paketleyiciye açıkça ver (üretim derlemesinde göreli yol çalışmıyor)
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef, useState } from 'react'
+import AddressSearch, { type Place } from './AddressSearch'
 import type { Any, FC } from './api'
 import { bcp47, city, tr, translateHtml } from './i18n'
 
@@ -71,6 +72,12 @@ export const POI_CATS: [string, string, string][] = [
   ['park', 'Park ve bahçe', '#2e9e3e'], ['ibadet', 'İbadethane', '#d6c08f'],
 ]
 
+const STREET_LABELS: [string, string[], number, number, string][] = [
+  ['street-minor', ['residential', 'unclassified', 'living_street'], 15, 10.5, '#aeb8cc'],
+  ['street-mid', ['secondary', 'tertiary'], 13, 11, '#d5d9e2'],
+  ['street-major', ['motorway', 'trunk', 'primary'], 11, 12, '#ffd9a0'],
+]
+
 maplibregl.setWorkerUrl(workerUrl)
 
 const ORIGIN = typeof window !== 'undefined' ? window.location.origin : ''
@@ -131,6 +138,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
   const [is3d, setIs3d] = useState(true)
   const [rotating, setRotating] = useState(false)
   const hoverPopup = useRef<maplibregl.Popup | null>(null)
+  const pin = useRef<maplibregl.Marker | null>(null)
   const onSelectRef = useRef(onSelect)
   onSelectRef.current = onSelect
 
@@ -150,6 +158,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
           dem2: { type: 'raster-dem', tiles: ['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 14 },
           buildings: { type: 'vector', tiles: [`${ORIGIN}/api/v1/geo/tiles/buildings/{z}/{x}/{y}.pbf`], minzoom: 13, maxzoom: 16 },
           roads: { type: 'vector', tiles: [`${ORIGIN}/api/v1/geo/tiles/roads/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 16 },
+          streets: { type: 'vector', tiles: [`${ORIGIN}/api/v1/geo/tiles/streets/{z}/{x}/{y}.pbf`], minzoom: 11, maxzoom: 16 },
           water: { type: 'vector', tiles: [`${ORIGIN}/api/v1/geo/tiles/water/{z}/{x}/{y}.pbf`], minzoom: 6, maxzoom: 14 },
         },
         layers: [
@@ -295,6 +304,12 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       m.addLayer({ id: 'aircraft-labels', type: 'symbol', source: 'aircraft', layout: {
         'text-field': ['get', 'callsign'], 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-optional': true },
         paint: { 'text-color': EXT_COLORS.aircraft, 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.4 } })
+      // Cadde ve sokak adları: önce ana yollar, yaklaştıkça küçük sokaklar
+      if (city()?.ui?.street_labels) STREET_LABELS.forEach(([id, classes, minzoom, size, color]) => m.addLayer({ id, type: 'symbol', source: 'streets', 'source-layer': 'streets', minzoom,
+        filter: ['in', ['get', 'class'], ['literal', classes]], layout: {
+          'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': size,
+          'text-pitch-alignment': 'viewport', 'text-max-angle': 40, 'text-padding': 4 },
+        paint: { 'text-color': color, 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.6 } }))
       m.addLayer({ id: 'nb-labels', type: 'symbol', source: 'neighborhoods', minzoom: 13.5, layout: {
         'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-padding': 6 },
         paint: { 'text-color': '#c9d2e6', 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.5 } })
@@ -403,7 +418,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     vis('buildings-3d', layers.buildings)
     ;['roads-minor', 'roads-major', 'rail'].forEach(l => vis(l, layers.roads))
     ;['water-fill', 'water-line'].forEach(l => vis(l, layers.water))
-    ;['nb-labels', 'asset-labels'].forEach(l => vis(l, layers.labels))
+    ;['nb-labels', 'asset-labels', ...STREET_LABELS.map(s => s[0])].forEach(l => vis(l, layers.labels))
     vis('assets', layers.assets)
     ;['incidents', 'incidents-halo'].forEach(l => vis(l, layers.incidents))
     vis('quakes', layers.quakes)
@@ -470,6 +485,15 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     return () => cancelAnimationFrame(raf)
   }, [rotating])
 
+  const goTo = (p: Place | null) => {
+    pin.current?.remove()
+    pin.current = null
+    const m = map.current
+    if (!m || !p) return
+    pin.current = new maplibregl.Marker({ color: '#EF4A66' }).setLngLat([p.lon, p.lat]).addTo(m)
+    m.flyTo({ center: [p.lon, p.lat], zoom: p.zoom, pitch: 50, duration: 1600 })
+  }
+
   const toggle3d = () => {
     const m = map.current!
     const next = !is3d
@@ -481,6 +505,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
   return (
     <div className="map-wrap">
       <div ref={el} className="map" />
+      {city()?.ui?.address_search && <AddressSearch onGo={goTo} />}
       <div className="map-tools">
         <button onClick={toggle3d} className={is3d ? 'on' : ''}>{is3d ? '3D' : '2D'}</button>
         <button onClick={() => setRotating(r => !r)} className={rotating ? 'on' : ''} title="Kamerayı döndür">⟳</button>

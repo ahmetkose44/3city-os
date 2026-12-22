@@ -1,11 +1,12 @@
 """Şehir paketi: iki paketin yüklenmesi, Malatya değerlerinin aynı kalması, GTFS-RT / NWS / IPAWS bağdaştırıcıları."""
 import json
+import re
 import struct
 from pathlib import Path
 
 import pytest
 
-from app import city
+from app import addresses, city
 from app.notify import cap, ipaws
 from app.integrations import nws
 from app.traffic.tomtom.wire import enc
@@ -104,3 +105,23 @@ def test_nassau_places_without_boundary_belong_to_a_unit():
     left = {u["name"] for u in json.loads((geo / "admin_units_report.json").read_text())["units_without_polygon"]}
     inc = city.load("nassau-ny")["admin"]["includes"]
     assert set(inc) <= units and {x for v in inc.values() for x in v} == left
+
+
+def test_nassau_languages_are_english_and_spanish():
+    web = Path(__file__).resolve().parents[3] / "apps/web/src/i18n"
+    en, es = (json.loads((web / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "es"))
+    slots = lambda s: set(re.findall(r"\{\w+\}", s))  # noqa: E731
+    assert not set(en) - set(es)
+    assert [k for k in en if slots(en[k]) != slots(es[k])] == []
+    n, m = city.load("nassau-ny"), city.load("malatya")
+    assert n["city"]["locales"] == ["en", "es"] and m["city"]["locales"] == ["tr", "en"]
+    assert set(n["terms"]["en"]) == set(n["terms"]["es"])
+
+
+def test_address_query():
+    assert addresses.parse("100 Main Street, Mineola, New York 11501") == ("100", ["main", "street", "mineola", "11501"])
+    assert addresses.parse("Old Country Rd") == (None, ["old", "country", "rd"])
+    assert addresses.parse("38-12 Oak Ave NY")[0] == "38-12"
+    text = addresses.search_text("South Franklin Street", "Hempstead", "11550")
+    for q in ("s franklin st", "south frank", "franklin street hempstead", "FRANKLIN 11550"):
+        assert all(f" {w}" in text for w in addresses.parse(q)[1]), q

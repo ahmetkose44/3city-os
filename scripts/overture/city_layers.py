@@ -27,7 +27,6 @@ KC = {"apartments": 1, "residential": 1, "dormitory": 1, "school": 2, "universit
       "semidetached_house": 7, "terrace": 7, "garage": 8, "garages": 8, "shed": 8, "carport": 8, "public": 9, "civic": 9,
       "government": 9, "fire_station": 9}
 ROADS = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street"}
-MINOR = {"residential", "unclassified", "living_street"}
 POI = {"okul": {"elementary_school", "high_school", "middle_school", "preschool", "college_university"},
        "saglik": {"hospital", "general_hospital", "specialty_hospital", "urgent_care_clinic"},
        "emniyet": {"police_station"}, "kamu": {"government_office", "government_department", "library", "courthouse"},
@@ -122,7 +121,7 @@ def main():
         if not ok or (k != "rail" and k not in ROADS):
             continue
         name = (r["names"] or {}).get("primary")
-        fs.append(feat(g, {"c": k, **({"n": name} if name and k not in MINOR else {})}))
+        fs.append(feat(g, {"c": k, **({"n": name} if name else {})}))
     write("roads.geojson.gz", fc(fs))
     print(len(fs), "yol parçası")
 

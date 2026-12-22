@@ -122,5 +122,5 @@ function niceStep(raw: number) {
   return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p
 }
 function fmtTick(v: number) {
-  return Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString(bcp47())}b` : v.toLocaleString(bcp47())
+  return Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString(bcp47())}${bcp47() === 'tr-TR' ? 'b' : 'k'}` : v.toLocaleString(bcp47())
 }

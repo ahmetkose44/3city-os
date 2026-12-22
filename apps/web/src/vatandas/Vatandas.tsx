@@ -141,7 +141,7 @@ function NewRequest({ toast, done }: { toast: (m: string) => void; done: () => v
     const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d')!
     g.fillStyle = '#4b5563'; g.fillRect(0, 0, 800, 600); g.fillStyle = '#1f2937'; g.fillRect(0, 380, 800, 220)
     g.fillStyle = '#fbbf24'; g.fillRect(380, 120, 30, 260); g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 540, 800, 60)
-    g.fillStyle = '#fff'; g.font = '24px sans-serif'; g.fillText(`${new Date().toLocaleString(bcp47())} · demo fotoğraf`, 20, 580)
+    g.fillStyle = '#fff'; g.font = '24px sans-serif'; g.fillText(`${new Date().toLocaleString(bcp47())} · demo`, 20, 580)
     setPhoto(c.toDataURL('image/jpeg', 0.7))
   }
   const send = async () => {

@@ -1,7 +1,7 @@
 """Coğrafi katmanlar: ilçe ve mahalle sınırları (GeoJSON), binalar/yollar/su (Mapbox Vector Tile)."""
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 
-from .. import city
+from .. import addresses, city
 from ..db import pool
 from .common import Ident, Identity, feature_collection, tenant_tx
 
@@ -41,6 +41,13 @@ def poi():
     return feature_collection(rows)
 
 
+@router.get("/search")
+def search(q: str = Query(min_length=2, max_length=100)):
+    """Adres, sokak, yerleşim ve kurum araması. Yalnız yerel veri kullanılır; aranan metin dışarı gönderilmez."""
+    with pool().connection() as c:
+        return addresses.find(c, q)
+
+
 LAYERS = {
     "buildings": ("SELECT id, class, height_m AS h, height_estimated AS est, risk_class AS risk, "
                   "neighborhood_id AS nb, ST_AsMVTGeom(ST_Transform(geom, 3857), b.env, 4096, 64, true) AS geom "
@@ -48,6 +55,10 @@ LAYERS = {
     "roads": ("SELECT class, name, ST_AsMVTGeom(ST_Transform(geom, 3857), b.env, 4096, 64, true) AS geom "
               "FROM road, bounds b WHERE geom && b.env4326 AND (%(z)s >= 13 OR class IN "
               "('motorway','trunk','primary','secondary','tertiary','rail'))", 8),
+    # Sokak adı etiketleri: aynı adlı parçalar birleştirilir ki ad sığacak uzunlukta çizgi olsun
+    "streets": ("SELECT class, name, ST_AsMVTGeom(ST_Transform(ST_LineMerge(ST_Collect(geom)), 3857), b.env, 4096, 64, true) AS geom "
+                "FROM road, bounds b WHERE geom && b.env4326 AND name IS NOT NULL AND class <> 'rail' AND (%(z)s >= 14 OR class IN "
+                "('motorway','trunk','primary') OR (%(z)s = 13 AND class IN ('secondary','tertiary'))) GROUP BY class, name, b.env", 11),
     "water": ("SELECT subtype, name, ST_AsMVTGeom(ST_Transform(geom, 3857), b.env, 4096, 64, true) AS geom "
               "FROM water_body, bounds b WHERE geom && b.env4326", 6),
 }

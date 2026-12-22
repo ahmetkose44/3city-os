@@ -216,7 +216,7 @@ def new_request(body: RequestIn, cid: int = Citizen):
             ph = _store_photo(c, r["id"], None, datetime.now(timezone.utc), lon or 0, lat or 0, body.photo)
             c.execute("UPDATE complaint_photo SET uploaded_by=%s WHERE id=%s", (f"vatandas:{cid}", ph["photo_id"]))
         c.execute("INSERT INTO citizen_notice (complaint_id, kind, text) VALUES (%s,'received',%s)",
-                  (r["id"], f"{r['id']} numaralı talebiniz alındı."))
+                  (r["id"], city.say(f"{r['id']} numaralı talebiniz alındı.", f"Your request {r['id']} was received.")))
     return {"id": r["id"], "unit": r["unit"], "sla_h": CATEGORIES[body.category][2]}
 
 

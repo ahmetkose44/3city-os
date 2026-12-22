@@ -26,7 +26,7 @@ import Grid from './panels/Grid'
 import Performance from './panels/Performance'
 import CitizenApp from './panels/CitizenApp'
 import Sensors from './panels/Sensors'
-import { bcp47, city, tr, tz, useLocale } from './i18n'
+import { bcp47, city, tr, tz, useLocale, type Locale } from './i18n'
 
 const VIEWS = [
   ['command', 'Komuta', '◎'], ['grid', 'Grid yönetimi', '▦'], ['performance', 'Mahalle karnesi', '🏅'], ['citizen', 'Vatandaş uygulaması', '📲'], ['sensors', 'Akıllı sensörler', '📡'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'], ['tenders', 'İhale takibi', '📑'],
@@ -161,7 +161,7 @@ export default function App() {
           </>}
         </div>
         <DataBadge tenant={t} />
-        <select className="lang" value={lang} onChange={e => setLang(e.target.value as 'tr' | 'en')} title={tr('Dil')}>{(city()?.locales ?? ['tr', 'en']).map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}</select>
+        <select className="lang" value={lang} onChange={e => setLang(e.target.value as Locale)} title={tr('Dil')}>{(city()?.locales ?? ['tr', 'en']).map(l => <option key={l} value={l}>{{ tr: 'Türkçe', en: 'English', es: 'Español' }[l]}</option>)}</select>
         <span className="clock">{clock.toLocaleTimeString(bcp47(), { timeZone: tz() })}</span>
       </header>
 

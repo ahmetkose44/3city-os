@@ -8,6 +8,6 @@ import { applyBrand } from '../brand'
 import { loadCity } from '../i18n'
 
 loadCity().then(() => {
-  applyBrand('Resident app')
+  applyBrand('Vatandaş uygulaması')
   createRoot(document.getElementById('root')!).render(<StrictMode><Vatandas /></StrictMode>)
 })

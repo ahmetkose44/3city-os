@@ -4,7 +4,7 @@ import { api, type Any, type FC } from '../api'
 import { Bars, SERIES } from '../charts'
 import { dt, n0 } from '../format'
 import { usePoll } from '../hooks'
-import { metro } from '../i18n'
+import { metro, tr } from '../i18n'
 import { Mock, Pill, Section } from '../ui'
 
 const CH: [string, string][] = [['sms', 'SMS'], ['push', 'Belediye uygulaması'], ['email', 'E-posta']]
@@ -13,7 +13,8 @@ const ST: Record<string, [string, string]> = { queued: ['warn', 'Kuyrukta'], sen
 
 export default function Alerts({ tenant, neighborhoods, notify }: { tenant: string; neighborhoods: FC | null; notify: (m: string) => void }) {
   const list = usePoll<Any>('/api/v1/alerts', tenant, 8000)
-  const tpls: Any[] = list.data?.templates ?? []
+  // Şablon metni vatandaşa gider: forma ekrandaki dilde yazılır
+  const tpls: Any[] = (list.data?.templates ?? []).map((t: Any) => ({ ...t, headline: tr(t.headline), body: tr(t.body) }))
   const [form, setForm] = useState<Any>({ event: 'water_outage', severity: 'Minor', headline: '', body: '', channels: ['sms', 'push', 'email'] })
   const [nbs, setNbs] = useState<string[]>([])
   const [filter, setFilter] = useState('')
@@ -31,7 +32,7 @@ export default function Alerts({ tenant, neighborhoods, notify }: { tenant: stri
   const toggle = (id: string) => setNbs(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]))
   const submit = async () => {
     try {
-      const names = nbs.length ? mine.filter(f => nbs.includes(f.properties.id)).map(f => f.properties.name).join(', ') : 'Tüm hizmet alanı'
+      const names = nbs.length ? mine.filter(f => nbs.includes(f.properties.id)).map(f => f.properties.name).join(', ') : tr('Tüm hizmet alanı')
       const r = await api.post<Any>('/api/v1/actions', { action: 'mass_alert', target: names.slice(0, 190), params: { ...form, neighborhoods: nbs }, reason: `${form.headline} (${aud?.people ?? 0} kişi)` })
       notify(r.message + ' Onay ve denetim ekranından ikinci kişi onaylayınca gönderilir.')
     } catch (e) { notify((e as Error).message) }

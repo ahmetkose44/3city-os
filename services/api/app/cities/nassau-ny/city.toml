@@ -6,7 +6,7 @@ id = "nassau-ny"
 name = "Nassau County"
 country = "US"
 locale = "en"
-locales = ["en", "tr"]
+locales = ["en", "es"]
 timezone = "America/New_York"
 currency = "USD"
 currency_symbol = "$"
@@ -29,13 +29,19 @@ parts = [["Nass", "#EF4A66"], ["AI", "#5C93F5"]]    # U.S. flag colors (#B31942,
 subtitle = "Cognitive City OS"
 notice = "Demonstration. Not an official Nassau County website."
 
-# Words that replace the shared English dictionary (key: the Turkish source text)
-[terms]
+# Words that replace the shared dictionaries (key: the Turkish source text)
+[terms.en]
 "Trambüs" = "LIRR train"
 "Otobüs" = "NICE bus"
 "Zabıta" = "Code enforcement"
+[terms.es]
+"Trambüs" = "Tren del LIRR"
+"Otobüs" = "Autobús NICE"
+"Zabıta" = "Control de códigos"
 
 [ui]
+address_search = true           # "Go to address" box (addresses.json.gz)
+street_labels = true            # street names on the map
 split_weather_traffic = true    # "Weather" and "Traffic" as two menu entries instead of one
 
 [[tenants]]
@@ -77,9 +83,9 @@ district_code = "lbc"
 [admin]
 # Grid cells = incorporated villages plus unincorporated hamlets/CDPs, each inside its town (or one of the 2 cities).
 unit = "village"
-unit_label = { en = "Village / hamlet", tr = "Köy / yerleşim (village)" }
+unit_label = { en = "Village / hamlet", es = "Villa / localidad" }
 officer_role = "village-official"
-officer_label = { en = "Village official", tr = "Village yetkilisi" }
+officer_label = { en = "Village official", es = "Representante de la villa" }
 grid_mode = "mahalle"
 overture = { country = "US", region = "US-NY", county = "Nassau County", subtypes = ["locality", "localadmin", "county"], parents = ["Hempstead", "North Hempstead", "Oyster Bay", "Glen Cove", "Long Beach"] }
 

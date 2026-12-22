@@ -74,7 +74,7 @@ def conflicts(works: list[dict]) -> list[dict]:
             if "asfalt" in first["work"].lower() and 0 <= (second["starts_on"] - first["ends_on"]).days <= CONFLICT_DAYS:
                 out.append({"level": "crit", "road": a["road_name"], "a": first["id"], "b": second["id"],
                             "text": f"{first['road_name']}: {first['owner_org']} asfaltı {day(first['ends_on'])} bitiyor, "
-                                    f"{second['owner_org']} {day(second['starts_on'])} tarihinde kazacak. "
+                                    f"{second['owner_org']}, {day(second['starts_on'])} tarihinde kazacak. "
                                     f"Kazıyı asfalttan önceye almak yeni asfaltı korur."})
             elif first["ends_on"] >= second["starts_on"]:
                 out.append({"level": "warn", "road": a["road_name"], "a": first["id"], "b": second["id"],

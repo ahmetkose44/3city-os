@@ -87,8 +87,13 @@ def has(source_group: str, name: str) -> bool:
     return name in v if isinstance(v, list) else v == name
 
 
+def say(tr: str, en: str) -> str:
+    """Sunucudan dışarı giden metin (SMS, e-posta, bildirim, uyarı): ekran sözlüğünden geçmediği için dili burada seçilir."""
+    return tr if LOCALE == "tr" else en
+
+
 def label(d, locale: str | None = None) -> str:
-    """{tr: ..., en: ...} ya da düz metin."""
+    """{tr: ..., en: ..., es: ...} ya da düz metin."""
     if isinstance(d, dict):
         return d.get(locale or LOCALE) or next(iter(d.values()), "")
     return d or ""
