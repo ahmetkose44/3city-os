@@ -51,6 +51,8 @@ docker compose up -d --build
 docker compose --profile transit up -d transit-feed      # GTFS-Realtime akışları varsa
 ```
 
+`CITY` ve `CITY_GEO` mutlaka `.env` dosyasında dursun: komutu bunlar olmadan yeniden çalıştırmak servisleri aynı veritabanı üzerinde Malatya ayarıyla açar.
+
 Her şehir kendi veritabanıyla çalışır (ayrı kurulum ya da ayrı `docker compose -p <ad>` projesi).
 
 Yeni bir veritabanında seed şunları yapar: göçleri uygular, paketteki belediyeleri yazar, sınırları yükler ve her
@@ -64,6 +66,7 @@ gösterim verisi (sensör, ekip, olay) üretilmez. Ekranlar gerçek kaynak bağl
 - Kaynak seçimi `city.has("quakes", "usgs")` gibi. Yeni bağdaştırıcı ekleyince pakette bir anahtar açın.
 - Arayüz ve API metinleri Türkçe yazılır; ekrana çizilirken `apps/web/src/i18n/en.json` sözlüğünden çevrilir (`src/jsx/jsx-runtime.ts`). Değişen parçalar anahtarda `{0}`, `{1}` olur. Eksikleri `node scripts/i18n/extract.cjs` listeler. Şehre özgü sözcükler (ör. Trambüs → LIRR train) paketin `[terms]` bölümündedir.
 - Marka: pakette `[brand]` varsa logo, ad ve alt başlık oradan gelir; yoksa 3City OS. `[ui] split_weather_traffic` hava ve trafiği iki bölüme ayırır.
+- Ölçüler kaynakta metriktir; pakette `units = "imperial"` ise ekrana yazılırken mil, fit, °F ve psi olur (`apps/web/src/units.ts`).
 - Gerçek olmayan her değer arayüzde TEMSİLİ (İngilizcede SIMULATED) etiketi taşır.
 
 ## ABD canlı kaynakları
@@ -78,7 +81,7 @@ MTA koşulları: veri ziyaretçiye bizim sunucumuzdan gider, güncel değilse ka
 | Konu | Durum |
 |---|---|
 | Belediyeler | Nassau County (metro), Hempstead, North Hempstead, Oyster Bay (town), Glen Cove, Long Beach (city) |
-| Yönetim birimleri | 133 yerleşim; 13'ünün sınırı yok. Overture ve Census TIGER (`scripts/nassau/add_cdps.py`) |
+| Yönetim birimleri | 133 yerleşim. Resmî sınırı olmayan 13 semt `[admin.includes]` ile içinde bulunduğu birime bağlıdır. Overture ve Census TIGER (`scripts/nassau/add_cdps.py`) |
 | Toplu taşıma | MTA GTFS-RT LIRR, LIRR uyarıları, A C E ve B D F M hatları (anahtarsız, Mac'te doğrulandı). NICE hat ve durakları gerçek (GTFS mdb-521), araç konumları Simulated. MTA verisi ücretsiz, logo ve haritalar lisans ister |
 | Hava | Open-Meteo tahmini, NWS etkin uyarıları |
 | Deprem | USGS |

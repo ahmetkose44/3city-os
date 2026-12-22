@@ -75,7 +75,7 @@ services:
       OIDC_JWKS_URL: ${OIDC_JWKS_URL:-http://keycloak:8080/realms/3city/protocol/openid-connect/certs}
       OIDC_PUBLIC_URL: ${OIDC_PUBLIC_URL:-http://localhost:8081}
     volumes:
-      - ./${CITY_GEO:-data/geo}:/data/geo:ro             # Nassau: CITY_GEO=data/cities/nassau-ny/geo
+      - &geodir ./${CITY_GEO:-data/geo}:/data/geo:ro     # Nassau: CITY_GEO=data/cities/nassau-ny/geo
       - ./data/sql-migrations:/data/sql-migrations:ro   # 015 ve sonrası mevcut veritabanına burada uygulanır
       - ./data/private:/data/private:ro                 # depoya girmeyen dosyalar (ör. muhtar-iletisim.csv); klasör yoksa boş bağlanır
     depends_on:
@@ -94,6 +94,7 @@ services:
     build: ./services/api
     command: ["python", "-m", "app.feeds.fleet"]
     environment: *apienv
+    volumes: [*geodir]                            # istasyon, hat ve ilçe sınırı dosyaları
     depends_on:
       seed: { condition: service_completed_successfully }
     restart: unless-stopped
@@ -126,6 +127,7 @@ services:
     build: ./services/api
     command: ["python", "-m", "app.transit.worker"]
     environment: *apienv
+    volumes: [*geodir]                            # istasyon, hat ve ilçe sınırı dosyaları
     profiles: ["transit"]                        # docker compose --profile transit up
     depends_on:
       seed: { condition: service_completed_successfully }
@@ -175,6 +177,7 @@ services:
   api:
     build: ./services/api
     environment: *apienv
+    volumes: [*geodir]                            # istasyon, hat ve ilçe sınırı dosyaları
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:

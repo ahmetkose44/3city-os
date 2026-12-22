@@ -83,6 +83,21 @@ officer_label = { en = "Village official", tr = "Village yetkilisi" }
 grid_mode = "mahalle"
 overture = { country = "US", region = "US-NY", county = "Nassau County", subtypes = ["locality", "localadmin", "county"], parents = ["Hempstead", "North Hempstead", "Oyster Bay", "Glen Cove", "Long Beach"] }
 
+# Named places without a legal or Census boundary: each belongs to the unit that contains its point (Overture divisions)
+[admin.includes]
+"Glen Cove" = ["Glen Cove Landing"]
+"Salisbury" = ["Westbury South"]
+"Bethpage" = ["Swedetown Village"]
+"Syosset" = ["Locust Grove"]
+"Glenwood Landing" = ["South Glenwood Landing"]
+"Old Westbury" = ["Wheatley"]
+"Garden City Park" = ["Hillside Manor"]
+"South Valley Stream" = ["Green Acres", "North Woodmere"]
+"North Valley Stream" = ["Alden Manor"]
+"Uniondale" = ["East Garden City"]
+"West Hempstead" = ["Hempstead Gardens"]
+"East Atlantic Beach" = ["Atlantic Beach Estates"]
+
 [areas]
 traffic = [-73.70, 40.68, -73.55, 40.78]             # junction cameras and routing: Mineola, Garden City, Hempstead, Westbury
 traffic_incidents = [-73.77, 40.54, -73.42, 40.92]

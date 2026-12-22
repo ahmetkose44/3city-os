@@ -2,6 +2,7 @@
 // Çeviri ekrana çizilirken yapılır (jsx/jsx-runtime.ts), panellerde ayrıca tr() gerekmez; eksik metin Türkçe görünür. Dil şehir paketinden gelir (/api/v1/city/config), kullanıcı üst banttan değiştirebilir.
 import { useEffect, useState } from 'react'
 import EN_JSON from './i18n/en.json'
+import { localUnits, setImperial } from './units'
 
 const EN: Record<string, string> = { ...EN_JSON }
 
@@ -28,7 +29,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 function patterns(): Pattern[] {
   return PATTERNS ??= Object.entries(EN).filter(([k]) => /\{\w+\}/.test(k) && /\p{L}|%/u.test(k.replace(/\{\w+\}/g, ''))).map(([k, to]) => {
     const lits = k.split(/\{\w+\}/)
-    return { re: new RegExp(`^${lits.map(esc).join('(.*?)')}$`, 's'), to, order: [...k.matchAll(/\{(\w+)\}/g)].map(m => +m[1]),
+    return { re: k === '%{0}' ? /^%([\d.,]+)$/ : new RegExp(`^${lits.map(esc).join('(.*?)')}$`, 's'), to, order: [...k.matchAll(/\{(\w+)\}/g)].map(m => +m[1]),
       literal: lits.reduce((a, b) => (b.length > a.length ? b : a)), n: lits.join('').length }
   }).sort((a, b) => b.n - a.n)
 }
@@ -85,9 +86,12 @@ export function translateRun(whole: string, parts: string[]): string {
   const joined = parts.length > 1 ? parts.map(translate).join('') : translate(whole)
   return (joined === whole ? translate(whole) : joined).replace(/%(\d[\d.,]*)/g, '$1%')
 }
+/** Ekrana giden metin: çeviri ve yerel ölçü birimleri */
+export const display = (s: string): string => localUnits(translate(s))
+export const displayRun = (whole: string, parts: string[]): string => localUnits(translateRun(whole, parts))
 /** Harita balonu gibi hazır HTML: yalnız etiketlerin arasındaki metin çevrilir. */
 export function translateHtml(html: string): string {
-  return LOCALE === 'tr' ? html : html.split(/(<[^>]*>)/).map(x => (x.startsWith('<') ? x : translate(x))).join('')
+  return LOCALE === 'tr' ? html : html.split(/(<[^>]*>)/).map(x => (x.startsWith('<') ? x : display(x))).join('')
 }
 export const tr = (s: string): string => translate(s)
 /** Tarih/saat için dil etiketi */
@@ -120,6 +124,7 @@ export async function loadCity(): Promise<CityConfig | null> {
     const r = await fetch('/api/v1/city/config')
     if (!r.ok) return null
     CITY = await r.json()
+    setImperial(CITY?.units === 'imperial')
     if (CITY?.terms) { Object.assign(EN, CITY.terms); PATTERNS = null; cache.clear() }
     if (!localStorage.getItem('3c.lang') && CITY) setLocale(CITY.locale)
     return CITY

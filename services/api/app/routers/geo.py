@@ -1,6 +1,7 @@
 """Coğrafi katmanlar: ilçe ve mahalle sınırları (GeoJSON), binalar/yollar/su (Mapbox Vector Tile)."""
 from fastapi import APIRouter, HTTPException, Response
 
+from .. import city
 from ..db import pool
 from .common import Ident, Identity, feature_collection, tenant_tx
 
@@ -27,7 +28,9 @@ def neighborhoods(me: Identity = Ident):
                       FROM building b WHERE b.neighborhood_id = n.id) AS risky_share,
                    ST_AsGeoJSON(n.geom, 5) AS geom
             FROM neighborhood n""").fetchall()
-    return feature_collection(rows)
+    # Resmî sınırı olmayan semtler, içinde bulundukları birimin bilgisinde görünür
+    includes = city.ADMIN.get("includes", {})
+    return feature_collection([{**r, "includes": ", ".join(includes.get(r["name"], [])) or None} for r in rows])
 
 
 @router.get("/poi")

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { api, type Any } from '../api'
 import { Spark } from '../charts'
 import { usePoll } from '../hooks'
+import { imperial } from '../units'
 import { n0, n1 } from '../format'
 import { Kpi, Mock, Pill, Section, Tabs } from '../ui'
 
@@ -177,8 +178,8 @@ function Fleet({ tenant }: { tenant: string }) {
         <Kpi label="Uyarı" value={n0(d.alerts.filter((a: Any) => a.level !== 'info').length)} sub="inceleme bekliyor" level="warn" />
       </div>
       <Section title="Araç tipine göre" right={<Mock />} note={d.source}>
-        <table className="tbl"><thead><tr><th>Tip</th><th>Adet</th><th>L/100 km</th><th>Günlük yakıt</th><th>Düşük yakıt</th></tr></thead><tbody>
-          {d.types.map((t: Any) => <tr key={t.kind}><td>{t.name}<small>bugün ort. {n1(t.km_today_avg)} km</small></td><td>{t.count}</td><td>{t.l_per_100km}</td><td>{n0(t.fuel_l_day)} L</td><td className={t.low_fuel ? 'lv-warn' : ''}>{t.low_fuel}</td></tr>)}
+        <table className="tbl"><thead><tr><th>Tip</th><th>Adet</th><th>{imperial() ? 'mpg' : 'L/100 km'}</th><th>Günlük yakıt</th><th>Düşük yakıt</th></tr></thead><tbody>
+          {d.types.map((t: Any) => <tr key={t.kind}><td>{t.name}<small>bugün ort. {n1(t.km_today_avg)} km</small></td><td>{t.count}</td><td>{imperial() && t.l_per_100km ? n1(235.215 / t.l_per_100km) : t.l_per_100km}</td><td>{n0(t.fuel_l_day)} L</td><td className={t.low_fuel ? 'lv-warn' : ''}>{t.low_fuel}</td></tr>)}
         </tbody></table>
       </Section>
       <Section title="Usulsüzlük ve israf uyarıları" note={d.advice}>

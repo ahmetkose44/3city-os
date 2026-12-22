@@ -1,5 +1,7 @@
 """Şehir paketi: iki paketin yüklenmesi, Malatya değerlerinin aynı kalması, GTFS-RT / NWS / IPAWS bağdaştırıcıları."""
+import json
 import struct
+from pathlib import Path
 
 import pytest
 
@@ -94,3 +96,11 @@ def test_nassau_brand_and_sections():
     assert n["brand"]["subtitle"] == "Cognitive City OS" and "Not an official" in n["brand"]["notice"]
     assert n["ui"]["split_weather_traffic"] is True
     assert "brand" not in m and "ui" not in m      # Malatya kendi adını ve tek "Hava ve trafik" bölümünü korur
+
+
+def test_nassau_places_without_boundary_belong_to_a_unit():
+    geo = Path(__file__).resolve().parents[3] / "data/cities/nassau-ny/geo"
+    units = {f["properties"]["n"] for f in json.loads((geo / "neighborhoods.geojson").read_text())["features"]}
+    left = {u["name"] for u in json.loads((geo / "admin_units_report.json").read_text())["units_without_polygon"]}
+    inc = city.load("nassau-ny")["admin"]["includes"]
+    assert set(inc) <= units and {x for v in inc.values() for x in v} == left

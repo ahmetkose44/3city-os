@@ -6,6 +6,7 @@ import type { Any } from '../api'
 import { LineChart } from '../charts'
 import { n0, n1 } from '../format'
 import { usePoll } from '../hooks'
+import { degreeDiff, degrees, imperial } from '../units'
 import { Pill, Section } from '../ui'
 
 const deg = (v: number) => n0(Math.round(v) || 0)   // -0 yerine 0
@@ -46,11 +47,11 @@ export function WeatherCard({ tenant }: { tenant: string }) {
             `${g.label} ${n1(g.value)} ${g.unit} (${g.points.join(', ')})`).join(' · ')}</small></p>}
           {p && <>
             <table className="tbl" style={{ marginTop: 8 }}><thead><tr><th>Gün</th><th>En düşük / yüksek</th><th>Kar</th><th>Yağış</th><th>Rüzgâr hamlesi</th></tr></thead><tbody>
-              {p.days.map((d: Any) => <tr key={d.date}><td>{dTR(d.date)}</td><td>{deg(d.tmin)}° / {deg(d.tmax)}°</td><td>{d.snow_cm ? `${n1(d.snow_cm)} cm` : '—'}</td>
+              {p.days.map((d: Any) => <tr key={d.date}><td>{dTR(d.date)}</td><td>{deg(degrees(d.tmin))}° / {deg(degrees(d.tmax))}°</td><td>{d.snow_cm ? `${n1(d.snow_cm)} cm` : '—'}</td>
                 <td>{d.precip_mm ? `${n1(d.precip_mm)} mm` : '—'}</td><td>{n0(d.gust_kmh)} km/sa</td></tr>)}
             </tbody></table>
-            <LineChart height={140} unit="°C" thresholds={[{ v: 0, label: 'Don' }]}
-              series={[{ name: 'Sıcaklık', points: p.hours.map((h: Any) => ({ t: h.ts, v: h.temp_c })) }]} />
+            <LineChart height={140} unit={imperial() ? '°F' : '°C'} thresholds={[{ v: degrees(0), label: 'Don' }]}
+              series={[{ name: 'Sıcaklık', points: p.hours.map((h: Any) => ({ t: h.ts, v: degrees(h.temp_c) })) }]} />
           </>}
         </>
       )}
@@ -99,7 +100,7 @@ export function HeatCard({ tenant, focus }: { tenant: string; focus: (c: [number
           <p>Kent ortalaması <b>{n1(d.city_mean_c)} °C</b>. Ağaçlandırma, gölgelik ve açık renkli çatı için öncelikli mahalleler:</p>
           <table className="tbl"><thead><tr><th>En sıcak mahalleler</th><th>Ortalama</th><th>Fark</th></tr></thead><tbody>
             {d.hottest.map((r: Any) => <tr key={r.id} onClick={() => focus([r.lon, r.lat])} style={{ cursor: 'pointer' }}><td>{r.name}</td><td>{n1(r.mean_c)} °C</td>
-              <td><Pill level={r.anomaly >= 3 ? 'crit' : 'warn'}>+{n1(r.anomaly)}</Pill></td></tr>)}
+              <td><Pill level={r.anomaly >= 3 ? 'crit' : 'warn'}>+{n1(degreeDiff(r.anomaly))}</Pill></td></tr>)}
           </tbody></table>
           <p className="muted"><small>En serin: {d.coolest.map((r: Any) => `${r.name} (${n1(r.anomaly)})`).join(', ')}</small></p>
         </>

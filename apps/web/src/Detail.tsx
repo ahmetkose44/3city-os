@@ -4,6 +4,7 @@ import { bcp47 } from './i18n'
 import { api, blobUrl, type Any } from './api'
 import { LineChart } from './charts'
 import { n0, n1 } from './format'
+import { quantity } from './units'
 import { BUILDING_USE, POI_CATS, RISK, VEHICLE_KINDS } from './MapView'
 import { Mock } from './ui'
 
@@ -82,9 +83,10 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
       )}
       {sel.kind === 'neighborhood' && (
         <><small className="kind">Mahalle (gerçek sınır, Overture/OSM)</small><h3>{p.name}</h3><code className="urn">{p.id}</code>
+          {p.includes && <p><small>İçindeki semtler: {p.includes}</small></p>}
           <div className="vals">
             <div><span>Nüfus</span><b>{n0(p.population)}</b><small><Mock /></small></div>
-            <div><span>Alan</span><b>{n1(p.area_km2)}</b><small>km²</small></div>
+            <Val label="Alan" v={p.area_km2} unit="km²" digits={1} />
             <div><span>Bina</span><b>{n0(p.buildings)}</b><small>gerçek</small></div>
             <div><span>Riskli yapı payı</span><b>%{n0((p.risky_share ?? 0) * 100)}</b><small><Mock /></small></div>
           </div></>
@@ -119,11 +121,11 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
           {tr && <p>Hat: <b>{p.line_name}</b></p>}
           <div className="vals">
             <div><span>Durum</span><b style={{ fontSize: 14 }}>{p.status}</b><small /></div>
-            <div><span>Hız</span><b>{n0(p.speed_kmh)}</b><small>km/sa</small></div>
+            <Val label="Hız" v={p.speed_kmh} unit="km/sa" />
             {tr && <div><span>Doluluk</span><b>%{n0(p.load_pct)}</b><small /></div>}
             {tr && <div><span>Gecikme</span><b>{n1(p.delay_min)}</b><small>dk</small></div>}
             {p.kind === 'tuzlama' && <div><span>Kalan tuz</span><b>{n1(p.salt_t)}</b><small>ton</small></div>}
-            <div><span>Bugün</span><b>{n1(p.km_today)}</b><small>km</small></div>
+            <Val label="Bugün" v={p.km_today} unit="km" digits={1} />
             {p.fuel_pct != null && <div><span>Yakıt</span><b>%{n0(p.fuel_pct)}</b><small /></div>}
           </div>
           {p.next_stop && <p>Sonraki durak: <b>{p.next_stop}</b></p>}
@@ -145,8 +147,8 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
       {sel.kind === 'zoning' && <><small className="kind">İmar denetimi <Mock /></small><h3>{p.title}</h3><p>Uydu/drone değişim tespiti; saha kontrolü bekliyor.</p></>}
       {sel.kind === 'aircraft' && (
         <><small className="kind">Uçak · OpenSky ADS-B {String(p.id).startsWith('mock') && <Mock />}</small><h3>✈ {p.callsign}</h3><code className="urn">ICAO24 {p.id} · {p.country}</code>
-          <div className="vals"><div><span>İrtifa</span><b>{n0(p.alt_m)}</b><small>m</small></div><div><span>Hız</span><b>{n0(p.speed_kmh)}</b><small>km/sa</small></div>
-            <div><span>Yön</span><b>{n0(p.heading)}°</b><small /></div><div><span>Dikey</span><b>{n1(p.vrate_ms)}</b><small>m/sn</small></div></div>
+          <div className="vals"><Val label="İrtifa" v={p.alt_m} unit="m" /><Val label="Hız" v={p.speed_kmh} unit="km/sa" />
+            <div><span>Yön</span><b>{n0(p.heading)}°</b><small /></div><Val label="Dikey" v={p.vrate_ms} unit="m/sn" digits={1} /></div>
           {p.approach && <p><b>{p.approach}</b></p>}</>
       )}
       {sel.kind === 'fire' && (
@@ -169,4 +171,10 @@ export default function Detail({ sel, onClose }: { sel: { kind: string; props: A
       )}
     </aside>
   )
+}
+
+/** Değer kutusu; ölçü birimi şehir paketine göre (km ya da mil) */
+function Val({ label, v, unit, digits = 0 }: { label: string; v: number | null | undefined; unit: string; digits?: 0 | 1 }) {
+  const [x, u] = quantity(v, unit, digits)
+  return <div><span>{label}</span><b>{digits ? n1(x) : n0(x)}</b><small>{u}</small></div>
 }

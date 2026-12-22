@@ -1867,5 +1867,15 @@
 "Kural tabanlı Türkçe konu ve duygu analizi": "Rule-based topic and sentiment analysis",
 "Google Haberler RSS, yerel gazete RSS beslemeleri, Bluesky": "Google News RSS, local newspaper RSS feeds, Bluesky",
 "Bina izi büyümüş": "Footprint grew",
-"ruhsat dışı genişleme": "beyond the permit"
+"ruhsat dışı genişleme": "beyond the permit",
+"İçindeki semtler: {0}": "Includes: {0}",
+"65+ payı {0}; en yakın sağlık kuruluşu {1} (gerçek kurum konumlarından).": "Share aged 65+: {0}; nearest health facility: {1} (from real facility locations).",
+"{0}: bakıma muhtaç ve ağır engelli sayısı yüksek, yüksek riskli (D) bina payı {1}.": "{0}: many care-dependent and severely disabled residents; share of high-risk (D) buildings: {1}.",
+"Memnuniyet {0}/100; son 7 günde {1} şikâyet. Muhtarla saha ziyareti ve kısa anket önerilir.": "Satisfaction {0}/100; {1} complaints in the last 7 days. A site visit with the local liaison and a short survey are recommended.",
+"0-14 payı {0}; 800 m içinde {1} park. Yeni oyun alanı yatırımında öncelik.": "Share aged 0-14: {0}; parks within 800 m: {1}. Priority for new playground investment.",
+"{0} çevresinde 1 km içinde {1} cami veya cemevi var, açık alan daha uzak. Isınma, dağıtım ve duyuru noktası için müftülük ve cemevi yönetimleriyle protokol önerilir.": "Around {0} there are {1} places of worship within 1 km; open space is further away. Agreements with their administrations for warming, distribution and announcement points are recommended.",
+"K-G": "N-S",
+"D-B": "E-W",
+"K-G: {0}": "N-S: {0}",
+"Basınç {0}": "Pressure {0}"
 }
