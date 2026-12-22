@@ -1,5 +1,6 @@
 // Haritada tıklanan varlığın ayrıntı paneli: NGSI-LD kimliği, son değerler, zaman serisi.
 import { useEffect, useState } from 'react'
+import { bcp47 } from './i18n'
 import { api, blobUrl, type Any } from './api'
 import { LineChart } from './charts'
 import { n0, n1 } from './format'
@@ -44,7 +45,7 @@ function ProofPhotos({ id }: { id: string }) {
     return () => urls.forEach(u => URL.revokeObjectURL(u))
   }, [id])
   return <div className="proof">{ph.map(({ url, meta }) => (
-    <figure key={meta.id}><img src={url} alt="Kapatma fotoğrafı" /><figcaption>{new Date(meta.taken_at).toLocaleString('tr-TR')} · kayda {meta.distance_m} m · SHA-256 {meta.sha256.slice(0, 10)}…</figcaption></figure>
+    <figure key={meta.id}><img src={url} alt="Kapatma fotoğrafı" /><figcaption>{new Date(meta.taken_at).toLocaleString(bcp47())} · kayda {meta.distance_m} m · SHA-256 {meta.sha256.slice(0, 10)}…</figcaption></figure>
   ))}</div>
 }
 

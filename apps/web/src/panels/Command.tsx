@@ -3,6 +3,7 @@ import { api, type Any, type FC } from '../api'
 import { Bars, LineChart, SERIES } from '../charts'
 import { n0, n1 } from '../format'
 import { usePoll } from '../hooks'
+import { city, metro } from '../i18n'
 import { Kpi, Mock, Pill, Section } from '../ui'
 
 export default function Command({ tenant, kpis, assets, incidents, go, focus }: {
@@ -26,7 +27,7 @@ export default function Command({ tenant, kpis, assets, incidents, go, focus }: 
       <div className="kpis">
         <Kpi label="Nüfus (kapsam)" value={n0(kpis.population)} sub={<>{n0(kpis.buildings)} bina · <Mock /></>} />
         <Kpi label="Açık olay" value={kpis.incidents_open} level={kpis.incidents_critical ? 'crit' : 'ok'} sub={`${kpis.incidents_critical} kritik`} onClick={() => go('emergency')} />
-        <Kpi label="En kötü hava" value={air ? `${air.pm10}` : '—'} level={air?.level} sub={air ? `PM10 µg/m³ · ${air.label} · ${air.name.replace('Hava istasyonu ', '')}` : ''} onClick={() => go('mobility')} />
+        <Kpi label="En kötü hava" value={air ? `${air.pm10}` : '—'} level={air?.level} sub={air ? `PM10 µg/m³ · ${air.label} · ${air.name.replace('Hava istasyonu ', '')}` : ''} onClick={() => go('weather')} />
         <Kpi label="Ort. kavşak gecikmesi" value={`${n1(kpis.traffic_avg_delay_s)} sn`} sub="araç başına, anlık" onClick={() => go('mobility')} />
         <Kpi label="Su girişi" value={`${n0(kpis.water_inflow_m3_h)}`} sub="m³/sa, 5 DMA toplamı" onClick={() => go('water')} />
         <Kpi label="Deprem (24 sa)" value={kpis.quakes_24h} sub={<>en büyük M{n1(kpis.quake_max_24h)} · {kpis.quake_source === 'afad' ? 'AFAD (gerçek)' : <Mock />}</>} onClick={() => go('emergency')} />
@@ -67,33 +68,31 @@ export default function Command({ tenant, kpis, assets, incidents, go, focus }: 
       </Section>
 
       {cmp && (
-        <Section title="İlçe karşılaştırması: Battalgazi ve Yeşilyurt" note="Nüfus ve risk sınıfları temsili dağıtımdır; bina sayısı gerçek (Overture/OSM).">
+        <Section title={cmp.length === 2 ? `İlçe karşılaştırması: ${cmp[0].name} ve ${cmp[1].name}` : 'İlçe karşılaştırması'} note="Nüfus ve risk sınıfları temsili dağıtımdır; bina sayısı gerçek (Overture/OSM).">
           <table className="cmp">
-            <thead><tr><th /><th><i style={{ background: SERIES[1] }} />Battalgazi</th><th><i style={{ background: SERIES[2] }} />Yeşilyurt</th></tr></thead>
+            <thead><tr><th />{cmp.map(c => <th key={c.name}><i style={{ background: c.color }} />{c.name}</th>)}</tr></thead>
             <tbody>
-              <tr><td>Kentsel nüfus</td><td>{n0(cmp.bg.population)}</td><td>{n0(cmp.ys.population)}</td></tr>
-              <tr><td>Bina sayısı</td><td>{n0(cmp.bg.buildings)}</td><td>{n0(cmp.ys.buildings)}</td></tr>
-              <tr><td>Açık olay</td><td>{cmp.bg.incidents_open}</td><td>{cmp.ys.incidents_open}</td></tr>
-              <tr><td>En kötü PM10</td><td>{cmp.bg.air_worst?.pm10 ?? '—'}</td><td>{cmp.ys.air_worst?.pm10 ?? '—'}</td></tr>
-              <tr><td>Ort. kavşak gecikmesi (sn)</td><td>{n1(cmp.bg.traffic_avg_delay_s)}</td><td>{n1(cmp.ys.traffic_avg_delay_s)}</td></tr>
+              {([['Kentsel nüfus', k => n0(k.population)], ['Bina sayısı', k => n0(k.buildings)], ['Açık olay', k => k.incidents_open],
+                ['En kötü PM10', k => k.air_worst?.pm10 ?? '—'], ['Ort. kavşak gecikmesi (sn)', k => n1(k.traffic_avg_delay_s)]] as [string, (k: Any) => string | number][])
+                .map(([l, f]) => <tr key={l}><td>{l}</td>{cmp.map(c => <td key={c.name}>{f(c.k)}</td>)}</tr>)}
             </tbody>
           </table>
-          <Bars rows={[
-            { label: 'Battalgazi', value: cmp.bg.population, color: SERIES[1] },
-            { label: 'Yeşilyurt', value: cmp.ys.population, color: SERIES[2] },
-          ]} format={n0} unit="kişi" />
+          <Bars rows={cmp.map(c => ({ label: c.name, value: c.k.population, color: c.color }))} format={n0} unit="kişi" />
         </Section>
       )}
     </>
   )
 }
 
+// Üst idare ekranında alt belediyelerin karşılaştırması; sütunlar şehir paketinden
 function useCompare(tenant: string) {
-  const [d, setD] = useState<{ bg: Any; ys: Any } | null>(null)
+  const [d, setD] = useState<{ name: string; color: string; k: Any }[] | null>(null)
   useEffect(() => {
-    if (tenant !== 'malatya-bb') { setD(null); return }
-    Promise.all([api.get<Any>('/api/v1/kpis', 'battalgazi'), api.get<Any>('/api/v1/kpis', 'yesilyurt')])
-      .then(([bg, ys]) => setD({ bg, ys })).catch(() => setD(null))
+    if (tenant !== metro()) { setD(null); return }
+    const L = city()?.tenants.filter(t => t.kind !== 'metropolitan').map(t => ({ id: t.id, name: t.short_name }))
+      ?? [{ id: 'battalgazi', name: 'Battalgazi' }, { id: 'yesilyurt', name: 'Yeşilyurt' }]
+    Promise.all(L.map(t => api.get<Any>('/api/v1/kpis', t.id)))
+      .then(r => setD(r.map((k, n) => ({ name: L[n].name, color: SERIES[(n + 1) % SERIES.length], k })))).catch(() => setD(null))
   }, [tenant])
   return d
 }

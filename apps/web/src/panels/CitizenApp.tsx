@@ -1,10 +1,11 @@
 // Vatandaş süper uygulaması: belediye tarafı. Başvurular, randevular, memnuniyetsiz puanlar ve canlı telefon önizlemesi.
 import { useCallback, useEffect, useState } from 'react'
+import { bcp47, tz } from '../i18n'
 import { api, type Any } from '../api'
 import { n0 } from '../format'
 import { Kpi, Pill, Section } from '../ui'
 
-const fmt = (iso: string) => new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const fmt = (iso: string) => new Date(iso).toLocaleString(bcp47(), { timeZone: tz(), day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const ST: Record<string, string> = { received: 'warn', review: 'warn', approved: 'ok', completed: 'ok', rejected: 'crit' }
 
 export default function CitizenApp({ tenant, notify }: { tenant: string; notify: (m: string) => void }) {
@@ -18,7 +19,7 @@ export default function CitizenApp({ tenant, notify }: { tenant: string; notify:
       {d && <div className="kpis">
         <Kpi label="Kayıtlı vatandaş" value={n0(d.citizens)} sub={`son 7 günde ${n0(d.new_citizens_7d)} yeni`} />
         <Kpi label="Uygulamadan talep" value={n0(d.app30)} sub="son 30 gün" />
-        <Kpi label="Memnuniyet" value={d.rating30 ? `${d.rating30.toLocaleString('tr-TR')}/5` : '—'} sub={`${n0(d.rated30)} puan · ${n0(d.unhappy30)} memnun değil`} level={d.rating30 >= 4 ? 'ok' : 'warn'} />
+        <Kpi label="Memnuniyet" value={d.rating30 ? `${d.rating30.toLocaleString(bcp47())}/5` : '—'} sub={`${n0(d.rated30)} puan · ${n0(d.unhappy30)} memnun değil`} level={d.rating30 >= 4 ? 'ok' : 'warn'} />
         <Kpi label="Bekleyen başvuru" value={n0(d.applications.filter((a: Any) => a.status === 'received' || a.status === 'review').length)} sub={`${d.appointments.length} yaklaşan randevu`} />
       </div>}
       <Section title="Vatandaşın telefonu (canlı)" note={<>Talep, takip, puanlama, e-belediye başvurusu, randevu, mahalle karnesi ve toplanma alanı tek uygulamada. Doğrudan açmak için: <a href="/vatandas.html" target="_blank" rel="noreferrer">/vatandas.html</a> (deneme kodu 123456).</>}>

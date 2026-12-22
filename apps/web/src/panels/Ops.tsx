@@ -3,7 +3,7 @@
 import type { Any } from '../api'
 import { Spark } from '../charts'
 import { usePoll } from '../hooks'
-import { n0, n1 } from '../format'
+import { day, n0, n1 } from '../format'
 import { Kpi, Mock, Pill, Section } from '../ui'
 
 const lvColor = (p: number) => (p < 35 ? 'var(--critical)' : p < 50 ? 'var(--warning)' : '#3a9fd8')
@@ -76,4 +76,4 @@ export default function Ops({ tenant, fleet, focus }: { tenant: string; fleet: A
     </>
   )
 }
-const fmt = (d: string) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : '')
+const fmt = (d: string) => day(d)

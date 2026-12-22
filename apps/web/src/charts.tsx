@@ -1,6 +1,7 @@
 // Hafif SVG grafikler: çizgi (artı imleç + ipucu), yatay çubuk, kıvılcım çizgisi.
 // Renkler kategorik paletin koyu tema adımlarıdır (bkz. styles.css --s1..--s8), sabit sırada atanır.
 import { useMemo, useRef, useState } from 'react'
+import { bcp47 } from './i18n'
 import { hhmm, n1 } from './format'
 
 export const SERIES = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)']
@@ -121,5 +122,5 @@ function niceStep(raw: number) {
   return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p
 }
 function fmtTick(v: number) {
-  return Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('tr-TR')}b` : v.toLocaleString('tr-TR')
+  return Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString(bcp47())}b` : v.toLocaleString(bcp47())
 }

@@ -1,6 +1,7 @@
 // Ücretsiz çevre kaynakları: hava tahmini ve ekip uyarıları (Open-Meteo), uydudan hava kirliliği (Sentinel-5P),
 // yaz ısı adası (Landsat). Uydu kartları CDSE hesabı yoksa nasıl açılacağını söyler.
 import { useState } from 'react'
+import { bcp47, tz } from '../i18n'
 import type { Any } from '../api'
 import { LineChart } from '../charts'
 import { n0, n1 } from '../format'
@@ -9,8 +10,8 @@ import { Pill, Section } from '../ui'
 
 const deg = (v: number) => n0(Math.round(v) || 0)   // -0 yerine 0
 const LV: Record<string, 'warn' | 'crit'> = { watch: 'warn', alert: 'crit' }
-const hhTR = (ts: string) => new Date(ts).toLocaleString('tr-TR', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' })
-const dTR = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' })
+const hhTR = (ts: string) => new Date(ts).toLocaleString(bcp47(), { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz() })
+const dTR = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(bcp47(), { weekday: 'short', day: 'numeric', month: 'short' })
 
 // Aynı uyarı birden çok noktada çıkarsa tek satır: en kötü değer, etkilenen yerler, en erken başlangıç
 function group(ws: Any[]) {

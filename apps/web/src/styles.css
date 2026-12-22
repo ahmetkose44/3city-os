@@ -238,3 +238,10 @@ ul.plain .dot { display: inline-block; width: 8px; height: 8px; border-radius: 5
 .stackbar { display: flex; gap: 2px; height: 10px; margin: 10px 0 6px; }
 .stackbar span { border-radius: 2px; min-width: 3px; }
 .tbl i.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+/* Şehir paketi markası: renk kodları koyu zeminde okunmadığı için beyaz levha üzerinde */
+.brand.plate { background: #fff; border-radius: 10px; padding: 4px 12px 4px 6px; gap: 8px; }
+.brand.plate .mark { width: 32px; height: 32px; } .brand.plate b { font-size: 19px; line-height: 1.05; letter-spacing: -.01em; font-weight: 800; }
+.brand.plate small { color: #3b4252; font-weight: 600; letter-spacing: .01em; white-space: nowrap; }
+.app-notice { position: absolute; bottom: 10px; left: 112px; font-size: 11px; color: var(--ink-2); background: rgba(11, 11, 11, .6); padding: 3px 10px; border-radius: 6px; pointer-events: none; white-space: nowrap; }
+/* İngilizce adlar daha uzun: üst bant tek satırda kalsın */
+html[lang=en] .top { white-space: nowrap; } html[lang=en] .who select { width: 150px; } html[lang=en] .who input { width: 112px; } html[lang=en] .tenants button { padding: 6px 11px; }

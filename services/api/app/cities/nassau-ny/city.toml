@@ -13,7 +13,7 @@ currency_symbol = "$"
 units = "imperial"
 bbox = [-73.77, 40.54, -73.42, 40.92]   # minlon, minlat, maxlon, maxlat
 center = [-73.6370, 40.7270]
-zoom = 12.6
+zoom = 13.4
 limits = [-74.1, 40.4, -73.2, 41.1]      # accepted coordinates
 utm_epsg = 32618                         # UTM 18N
 geo_dir = "data/cities/nassau-ny/geo"
@@ -28,6 +28,15 @@ name = "NassAI"
 parts = [["Nass", "#B31942"], ["AI", "#0A3161"]]    # U.S. flag colors
 subtitle = "Cognitive City OS"
 notice = "Demonstration. Not an official Nassau County website."
+
+# Words that replace the shared English dictionary (key: the Turkish source text)
+[terms]
+"Trambüs" = "LIRR train"
+"Otobüs" = "NICE bus"
+"Zabıta" = "Code enforcement"
+
+[ui]
+split_weather_traffic = true    # "Weather" and "Traffic" as two menu entries instead of one
 
 [[tenants]]
 id = "nassau-county"

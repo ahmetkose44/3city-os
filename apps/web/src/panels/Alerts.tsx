@@ -4,6 +4,7 @@ import { api, type Any, type FC } from '../api'
 import { Bars, SERIES } from '../charts'
 import { dt, n0 } from '../format'
 import { usePoll } from '../hooks'
+import { metro } from '../i18n'
 import { Mock, Pill, Section } from '../ui'
 
 const CH: [string, string][] = [['sms', 'SMS'], ['push', 'Belediye uygulaması'], ['email', 'E-posta']]
@@ -24,7 +25,7 @@ export default function Alerts({ tenant, neighborhoods, notify }: { tenant: stri
     return () => clearTimeout(t)
   }, [nbs, form.channels, tenant])
 
-  const mine = (neighborhoods?.features ?? []).filter(f => tenant === 'malatya-bb' || f.properties.tenant_id === tenant)
+  const mine = (neighborhoods?.features ?? []).filter(f => tenant === metro() || f.properties.tenant_id === tenant)
     .sort((a, b) => a.properties.name.localeCompare(b.properties.name, 'tr'))
   const shown = mine.filter(f => f.properties.name.toLocaleLowerCase('tr').includes(filter.toLocaleLowerCase('tr')))
   const toggle = (id: string) => setNbs(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]))
@@ -81,7 +82,7 @@ export default function Alerts({ tenant, neighborhoods, notify }: { tenant: stri
 
 async function openCap(id: string) {
   const s = JSON.parse(localStorage.getItem('3city.session') ?? '{}')
-  const r = await fetch(`/api/v1/alerts/${id}/cap`, { headers: { 'X-Tenant': s.tenant ?? 'malatya-bb' } })
+  const r = await fetch(`/api/v1/alerts/${id}/cap`, { headers: { 'X-Tenant': s.tenant ?? metro() } })
   const w = window.open('', '_blank')
   if (w) { w.document.body.innerText = await r.text(); w.document.title = 'CAP 1.2' }
 }

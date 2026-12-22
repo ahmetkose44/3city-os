@@ -29,7 +29,7 @@ SKY_BBOX = {"lamin": _sky[1], "lamax": _sky[3], "lomin": _sky[0], "lomax": _sky[
 FIRE_BBOX = city.area("fires", 0.8)           # batı, güney, doğu, kuzey
 EONET_BBOX = (25.6, 42.2, 44.9, 35.8)         # Türkiye: min boylam, max enlem, max boylam, min enlem
 LTAT = {"icao": "LTAT", "iata": "MLX", "lon": 38.0913, "lat": 38.4354}
-AIRPORT_AT = "Malatya"
+AIRPORT_AT = "Malatya'ya"
 # Dış kaynağa ulaşılamazsa gösterilen TEMSİLİ örnekler
 MOCK_AIRCRAFT = [("THY2NE", "Turkey", 38.6, 38.9, 190, 9800), ("AJA7KM", "Turkey", 38.15, 38.5, 255, 1500),
                  ("PGT1MZ", "Turkey", 37.9, 38.2, 60, 11000), ("SXS4TM", "Turkey", 38.9, 38.75, 300, 10400)]
@@ -100,7 +100,7 @@ def approach_status(a: dict) -> str | None:
     if a["on_ground"]:
         return "Havalimanında (yerde)"
     if (a["alt_m"] or 9999) < 3000 and (a["vrate_ms"] or 0) < -1:
-        return f"{AIRPORT_AT}: iniş yaklaşmasında · {d:.0f} km"
+        return f"{AIRPORT_AT} iniş yaklaşmasında · {d:.0f} km"
     return None
 
 

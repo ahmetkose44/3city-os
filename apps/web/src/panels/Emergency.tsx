@@ -4,6 +4,7 @@ import { Bars } from '../charts'
 import { dt, n0, n1 } from '../format'
 import { usePoll } from '../hooks'
 import { Mock, Pill, Section } from '../ui'
+import { HazardCards } from './LiveUS'
 
 const STEPS = ['Tespit', 'Doğrulandı', 'Atandı', 'Müdahalede', 'Kapandı']
 
@@ -65,6 +66,7 @@ export default function Emergency({ tenant, incidents, reloadIncidents, quakes, 
           })}
         </ul>
       </Section>
+      <HazardCards />
 
       {coverage && (
         <Section title="İtfaiye 8 dakika kapsaması" right={<Mock />} note={coverage.model}>

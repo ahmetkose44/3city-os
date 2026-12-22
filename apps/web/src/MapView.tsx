@@ -6,7 +6,7 @@ import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from 'maplibre-g
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef, useState } from 'react'
 import type { Any, FC } from './api'
-import { city } from './i18n'
+import { bcp47, city, tr, translateHtml } from './i18n'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social' | 'score'
@@ -139,7 +139,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       container: el.current!,
       ...start(),
       maxPitch: 80,
-      attributionControl: { compact: true, customAttribution: 'Overture Maps · © OpenStreetMap katkıcıları (ODbL) · Arazi: AWS Terrain Tiles' },
+      attributionControl: { compact: true, customAttribution: tr('Overture Maps · © OpenStreetMap katkıcıları (ODbL) · Arazi: AWS Terrain Tiles') },
       style: {
         version: 8,
         glyphs: `${location.origin}/fonts/{fontstack}/{range}.pbf`, // yerel Noto Sans (OFL), dış sunucu gerekmez
@@ -163,7 +163,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     map.current = m
     ;(window as Any).__3cmap = m // test ve hata ayıklama için
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
-    m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
+    m.addControl(new maplibregl.ScaleControl({ unit: city()?.units === 'imperial' ? 'imperial' : 'metric' }), 'bottom-left')
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
@@ -316,7 +316,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
           hoveredNb = f.id
           if (hoveredNb !== undefined) m.setFeatureState({ source: 'neighborhoods', id: hoveredNb }, { hover: true })
         }
-        hoverPopup.current!.setLngLat(e.lngLat).setHTML(tooltipHtml(f)).addTo(m)
+        hoverPopup.current!.setLngLat(e.lngLat).setHTML(translateHtml(tooltipHtml(f))).addTo(m)
       })
       m.on('click', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
@@ -501,7 +501,7 @@ function tooltipHtml(f: MapGeoJSONFeature) {
     case 'buildings-3d':
       return `<b>${esc(USE_TR[p.class] ?? 'Bina')}</b><br>${Math.round(p.h)} m${p.est ? ' (tahmini)' : ''} · risk sınıfı ${esc(p.risk)} <small>(temsili)</small>`
     case 'nb-fill':
-      return `<b>${esc(p.name)}</b><br>${Number(p.population ?? 0).toLocaleString('tr-TR')} kişi <small>(temsili)</small> · ${Number(p.buildings ?? 0).toLocaleString('tr-TR')} bina`
+      return `<b>${esc(p.name)}</b><br>${Number(p.population ?? 0).toLocaleString(bcp47())} kişi <small>(temsili)</small> · ${Number(p.buildings ?? 0).toLocaleString(bcp47())} bina`
     case 'incidents':
       return `<b>${esc(p.title)}</b><br>${esc(p.state_tr)} · şiddet ${esc(p.severity)}/4`
     case 'complaints':

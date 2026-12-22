@@ -17,7 +17,8 @@ def test_both_packs_load_and_validate():
     assert [t["id"] for t in m["tenants"]] == ["malatya-bb", "battalgazi", "yesilyurt"]
     assert n["city"]["metro"] == "nassau-county" and n["city"]["timezone"] == "America/New_York"
     assert len([t for t in n["tenants"] if t["kind"] == "district"]) == 5      # 3 town + 2 city
-    assert n["hotline"]["number"] == "311" and n["alerts"]["gateway"] == "ipaws"
+    # 311 Nassau'da yürürlükte değil (Şubat 2026'da yalnızca öneriydi); numara gösterilmez
+    assert n["hotline"]["number"] == "" and n["alerts"]["gateway"] == "ipaws"
 
 
 def test_malatya_defaults_unchanged():
@@ -85,3 +86,11 @@ def test_ipaws_profile_and_locale():
     p = ipaws.profile(x, "Coastal flood warning, Long Beach")
     assert "<code>IPAWSv1.0</code>" in p and "<valueName>SAME</valueName><value>036059</value>" in p
     assert p.index("<parameter>") < p.index("<area>") and ipaws.submit(p)["status"] == "not_configured"
+
+
+def test_nassau_brand_and_sections():
+    n, m = city.load("nassau-ny"), city.load("malatya")
+    assert n["brand"]["parts"] == [["Nass", "#B31942"], ["AI", "#0A3161"]]
+    assert n["brand"]["subtitle"] == "Cognitive City OS" and "Not an official" in n["brand"]["notice"]
+    assert n["ui"]["split_weather_traffic"] is True
+    assert "brand" not in m and "ui" not in m      # Malatya kendi adını ve tek "Hava ve trafik" bölümünü korur

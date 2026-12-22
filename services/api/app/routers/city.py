@@ -31,6 +31,13 @@ NETWORKS = {  # şematik şebekeler: yol sınıfları (kurum GIS verisi gelince 
     "fiber": {"name": "Fiber internet omurgası (şematik)", "color": "#8a6fe0", "classes": ["primary", "secondary"]},
     "ilet": {"name": "İletişim kuleleri (OSM, gerçek)", "color": "#00a888", "real": True},
 }
+
+
+def day(d) -> str:
+    """Kısa tarih: Türkçe pakette 24.12, diğerlerinde Dec 24."""
+    return f"{d:%d.%m}" if _city.LOCALE == "tr" else f"{d:%b} {d.day}"
+
+
 CONFLICT_DAYS = 120  # asfalt yenilemeden sonra bu süre içinde aynı yola kazı: kritik çakışma
 
 
@@ -66,8 +73,8 @@ def conflicts(works: list[dict]) -> list[dict]:
             first, second = sorted((a, b), key=lambda x: x["starts_on"])
             if "asfalt" in first["work"].lower() and 0 <= (second["starts_on"] - first["ends_on"]).days <= CONFLICT_DAYS:
                 out.append({"level": "crit", "road": a["road_name"], "a": first["id"], "b": second["id"],
-                            "text": f"{first['road_name']}: {first['owner_org']} asfaltı {first['ends_on']:%d.%m} bitiyor, "
-                                    f"{second['owner_org']} {second['starts_on']:%d.%m} tarihinde kazacak. "
+                            "text": f"{first['road_name']}: {first['owner_org']} asfaltı {day(first['ends_on'])} bitiyor, "
+                                    f"{second['owner_org']} {day(second['starts_on'])} tarihinde kazacak. "
                                     f"Kazıyı asfalttan önceye almak yeni asfaltı korur."})
             elif first["ends_on"] >= second["starts_on"]:
                 out.append({"level": "warn", "road": a["road_name"], "a": first["id"], "b": second["id"],

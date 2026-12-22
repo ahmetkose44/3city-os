@@ -4,6 +4,7 @@ import { Bars, LineChart } from '../charts'
 import { n0, n1, tl } from '../format'
 import { usePoll } from '../hooks'
 import { Mock, Pill, Section } from '../ui'
+import { TideCards } from './LiveUS'
 
 export default function Water({ tenant, focus, notify }: { tenant: string; focus: (c: [number, number]) => void; notify: (m: string) => void }) {
   const { data } = usePoll<Any>('/api/v1/water/dmas', tenant, 60000)
@@ -43,6 +44,8 @@ export default function Water({ tenant, focus, notify }: { tenant: string; focus
       <Section title="Gelir getirmeyen su, DMA bazında" right={<Mock />} note={data.method}>
         <Bars rows={dmas.map(d => ({ label: d.code + ' ' + d.name.split(' ').slice(1).join(' '), value: d.nrw_pct, color: d.nrw_pct > 25 ? 'var(--serious)' : 'var(--s1)', status: d.nrw_pct > 25 ? 'warn' : undefined, note: d.nrw_pct > 25 ? 'kaçak şüphesi' : undefined }))} unit="%" />
       </Section>
+
+      <TideCards focus={focus} />
 
       <Section title="DMA'lar">
         <table className="tbl">

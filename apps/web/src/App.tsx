@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getSession, setSession, type Any, type FC } from './api'
 import { allowedForAccount, logout } from './auth'
+import { applyBrand, Brand } from './brand'
 import Detail from './Detail'
 import { useEventStream, usePoll } from './hooks'
 import { DataBadge } from './DataBadge'
@@ -25,7 +26,7 @@ import Grid from './panels/Grid'
 import Performance from './panels/Performance'
 import CitizenApp from './panels/CitizenApp'
 import Sensors from './panels/Sensors'
-import { bcp47, city, tr, useLocale } from './i18n'
+import { bcp47, city, tr, tz, useLocale } from './i18n'
 
 const VIEWS = [
   ['command', 'Komuta', '◎'], ['grid', 'Grid yönetimi', '▦'], ['performance', 'Mahalle karnesi', '🏅'], ['citizen', 'Vatandaş uygulaması', '📲'], ['sensors', 'Akıllı sensörler', '📡'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'], ['tenders', 'İhale takibi', '📑'],
@@ -34,7 +35,15 @@ const VIEWS = [
   ['social', 'Nüfus ve sosyal', '👥'], ['media', 'Medya takibi', '📰'],
   ['alerts', 'Vatandaş uyarıları', '📣'], ['approvals', 'Onay ve denetim', '✔'],
 ] as const
-type View = (typeof VIEWS)[number][0]
+const SPLIT = [['weather', 'Hava durumu', '⛅'], ['traffic', 'Trafik', '🚦']] as const
+type View = (typeof VIEWS)[number][0] | (typeof SPLIT)[number][0]
+// Şehir paketi isterse "Hava ve trafik" iki ayrı bölüm olur ([ui] split_weather_traffic)
+const isSplit = () => !!city()?.ui?.split_weather_traffic
+const views = (): (readonly [View, string, string])[] => VIEWS.flatMap((v): (readonly [View, string, string])[] => (v[0] === 'mobility' && isSplit() ? [...SPLIT] : [v]))
+const toView = (v: string): View => {
+  const x = isSplit() ? (v === 'mobility' ? 'traffic' : v) : v === 'weather' || v === 'traffic' ? 'mobility' : v
+  return views().some(k => k[0] === x) ? x as View : 'command'
+}
 // Belediyeler şehir paketinden (/api/v1/city/config); paket okunamazsa Malatya varsayılanı
 const TENANTS_DEFAULT: [string, string, string | null][] = [['malatya-bb', 'Malatya Büyükşehir', null], ['battalgazi', 'Battalgazi', 'bg'], ['yesilyurt', 'Yeşilyurt', 'ys']]
 const tenants = (): [string, string, string | null][] => city()?.tenants.map(x => [x.id, x.kind === 'metropolitan' ? x.name.replace(/ Belediyesi$/, '') : x.short_name, x.district_code ?? null]) ?? TENANTS_DEFAULT
@@ -46,7 +55,7 @@ export default function App() {
   const TENANTS = tenants()
   const acct = allowedForAccount()
   const [s, setS] = useState(getSession())
-  const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
+  const [view, setView] = useState<View>(() => toView(location.hash.slice(1)))
   const [layers, setLayers] = useStored<Layers>('3c.layers', { buildings: true, roads: true, water: true, labels: true, assets: true, incidents: true, quakes: true, coverage: false, complaints: true, teams: true, poi: true, vehicles: true, transit: true, infra: false, works: false, aircraft: true, fires: true, eonet: true, daynight: true, traffic: true, grid: false, sensors: false })
   const [nets, setNets] = useState<string[]>(['elek', 'su', 'kanal', 'gaz', 'fiber', 'ilet'])
   const [zoning, setZoning] = useState<FC | null>(null)
@@ -80,7 +89,7 @@ export default function App() {
   const aircraft = usePoll<Any>(layers.aircraft ? '/api/v1/ext/aircraft' : null, 'all', 10000).data
   const traffic = usePoll<Any>(layers.traffic ? '/api/v1/traffic/state' : null, t, 30000).data
   const [trafficPlan, setTrafficPlan] = useState<FC | null>(null)
-  const airSat = usePoll<Any>(layers.airsat || view === 'mobility' ? '/api/v1/env/air?gas=NO2' : null, t, 1800000).data
+  const airSat = usePoll<Any>(layers.airsat || view === 'mobility' || view === 'weather' ? '/api/v1/env/air?gas=NO2' : null, t, 1800000).data
   const heatMap = usePoll<Any>(layers.heat ? '/api/v1/env/heat' : null, t, 3600000).data
   const nightLights = usePoll<FC>(layers.ntl || view === 'infra' ? '/api/v1/ntl/cells' : null, t, 600000).data
   const gridCells = usePoll<FC>(layers.grid || view === 'grid' ? '/api/v1/grid/cells' : null, t, 60000).data
@@ -100,10 +109,11 @@ export default function App() {
 
   useEffect(() => { location.hash = view; kpis.reload() }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const on = () => { const v = location.hash.slice(1) as View; if (VIEWS.some(x => x[0] === v)) setView(v) }
+    const on = () => { setView(toView(location.hash.slice(1))) }
     addEventListener('hashchange', on)
     return () => removeEventListener('hashchange', on)
   }, [])
+  useEffect(() => applyBrand(), [])
   useEffect(() => { const i = setInterval(() => setClock(new Date()), 1000); return () => clearInterval(i) }, [])
   useEffect(() => { if (view === 'emergency') setLayers(l => ({ ...l, coverage: true })) }, [view])
   useEffect(() => {
@@ -134,7 +144,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <div className="brand"><span className="logo">3C</span><div><b>3City OS</b><small>{city()?.name ?? 'Malatya'} {tr('Kent Operasyon Merkezi')}</small></div></div>
+        <Brand />
         <div className="tenants" role="tablist">
           {TENANTS.filter(([id]) => !acct || acct.tenants.includes(id)).map(([id, name]) => <button key={id} className={t === id ? 'on' : ''} onClick={() => update({ tenant: id })}>{name}</button>)}
         </div>
@@ -152,11 +162,11 @@ export default function App() {
         </div>
         <DataBadge tenant={t} />
         <select className="lang" value={lang} onChange={e => setLang(e.target.value as 'tr' | 'en')} title={tr('Dil')}>{(city()?.locales ?? ['tr', 'en']).map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}</select>
-        <span className="clock">{clock.toLocaleTimeString(bcp47(), { timeZone: city()?.timezone ?? 'Europe/Istanbul' })}</span>
+        <span className="clock">{clock.toLocaleTimeString(bcp47(), { timeZone: tz() })}</span>
       </header>
 
       <nav className="rail">
-        {VIEWS.map(([id, name, icon]) => (
+        {views().map(([id, name, icon]) => (
           <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)} title={tr(name)}>
             <span>{icon}</span><small>{tr(name)}</small>
             {id === 'approvals' && kpis.data?.approvals_pending > 0 && <em>{kpis.data.approvals_pending}</em>}
@@ -182,27 +192,28 @@ export default function App() {
           ))}</ul></>}
         </LegendChip>}
         <Detail sel={sel} onClose={() => setSel(null)} />
+        {city()?.brand?.notice && <div className="app-notice">{city()!.brand!.notice}</div>}
         {toast && <div className="toast">{toast}</div>}
       </main>
 
       <aside className="panel">
-        <h2>{tr(VIEWS.find(v => v[0] === view)![1])} <small>{TENANTS.find(x => x[0] === t)?.[1]}</small></h2>
-        {view === 'command' && <Command tenant={t} kpis={kpis.data} assets={assets} incidents={incidents.data} go={v => setView(v as View)} focus={setFocus} />}
+        <h2>{tr(views().find(v => v[0] === view)![1])} <small>{TENANTS.find(x => x[0] === t)?.[1]}</small></h2>
+        {view === 'command' && <Command tenant={t} kpis={kpis.data} assets={assets} incidents={incidents.data} go={v => setView(toView(v))} focus={setFocus} />}
         {view === 'grid' && <Grid tenant={t} cells={gridCells} officers={gridOfficers} focus={setFocus} />}
         {view === 'performance' && <Performance tenant={t} neighborhoods={neighborhoods} focus={setFocus} onValues={v => { setNbValues(v); if (v) setChoro('score'); else setChoro(c => (c === 'score' ? 'none' : c)) }} />}
         {view === 'sensors' && <Sensors air={sensorsAir.data} poles={sensorsPoles.data} reload={() => { sensorsAir.reload(); sensorsPoles.reload() }} focus={setFocus} notify={notify} />}
         {view === 'citizen' && <CitizenApp tenant={t} notify={notify} />}
-        {view === 'decision' && <Decision tenant={t} go={v => setView(v as View)} />}
-        {(view === 'mgmt' || view === 'tenders') && <Mgmt initial={view === 'tenders' ? 'tenders' : 'assistant'} tenant={t} go={v => setView(v as View)} focus={setFocus} onZoning={setZoning} />}
+        {view === 'decision' && <Decision tenant={t} go={v => setView(toView(v))} />}
+        {(view === 'mgmt' || view === 'tenders') && <Mgmt initial={view === 'tenders' ? 'tenders' : 'assistant'} tenant={t} go={v => setView(toView(v))} focus={setFocus} onZoning={setZoning} />}
         {view === 'transit' && <Transit tenant={t} fleet={fleet} lines={transit?.lines} focus={setFocus} />}
         {view === 'infra' && <Infra tenant={t} nets={nets} setNets={setNets} infra={infra} focus={setFocus} />}
         {view === 'ops' && <Ops tenant={t} fleet={fleet} focus={setFocus} />}
         {view === 'water' && <Water tenant={t} focus={setFocus} notify={notify} />}
-        {view === 'mobility' && <Mobility tenant={t} notify={notify} onPlan={setTrafficPlan} focus={setFocus} />}
+        {(view === 'mobility' || view === 'weather' || view === 'traffic') && <Mobility key={view} part={view === 'mobility' ? undefined : view} tenant={t} notify={notify} onPlan={setTrafficPlan} focus={setFocus} />}
         {view === 'emergency' && <Emergency tenant={t} incidents={incidents.data} reloadIncidents={incidents.reload} quakes={quakes} coverage={coverage} onQuake={onQuake} focus={setFocus} notify={notify} />}
         {view === 'complaints' && <Complaints tenant={t} live={complaintsLive} data={complaints.data} reload={complaints.reload} teams={teams.data} reloadTeams={teams.reload} neighborhoods={neighborhoods} focus={setFocus} notify={notify} />}
         {view === 'field' && <Field teams={teams.data} focus={setFocus} />}
-        {view === 'social' && <Social tenant={t} role={s.role} neighborhoods={neighborhoods} onValues={v => { setNbValues(v); if (v) setChoro('social'); else setChoro(c => (c === 'social' ? 'none' : c)) }} focus={setFocus} go={v => setView(v as View)} notify={notify} />}
+        {view === 'social' && <Social tenant={t} role={s.role} neighborhoods={neighborhoods} onValues={v => { setNbValues(v); if (v) setChoro('social'); else setChoro(c => (c === 'social' ? 'none' : c)) }} focus={setFocus} go={v => setView(toView(v))} notify={notify} />}
         {view === 'media' && <Media tenant={t} />}
         {view === 'alerts' && <Alerts tenant={t} neighborhoods={neighborhoods} notify={notify} />}
         {view === 'approvals' && <Approvals tenant={t} role={s.role} user={s.user} notify={notify} />}

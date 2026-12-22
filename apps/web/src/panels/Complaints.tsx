@@ -1,6 +1,7 @@
 // İhbar ve şikâyet panosu: ALO 153, Beyaz Masa, mobil, web, CİMER, sosyal medya; ekip atama ve çözüm durumu.
 import { useState } from 'react'
 import { usePoll } from '../hooks'
+import { metro } from '../i18n'
 import { api, type Any, type FC } from '../api'
 import { Bars, LineChart, SERIES } from '../charts'
 import { dt, n0, n1 } from '../format'
@@ -118,7 +119,7 @@ export default function Complaints({ tenant, live, data, reload, teams, reloadTe
         <div className="grid2">
           <label className="field">Kanal<select value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value })}>{Object.entries(cat.channels).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}</select></label>
           <label className="field">Kategori<select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>{Object.entries(cat.categories).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}</select></label>
-          <label className="field">Mahalle<select value={form.nb} onChange={e => setForm({ ...form, nb: e.target.value })}><option value="">Seçin</option>{(neighborhoods?.features ?? []).filter(f => tenant === 'malatya-bb' || f.properties.tenant_id === tenant).sort((a, b) => a.properties.name.localeCompare(b.properties.name, 'tr')).map(f => <option key={f.properties.id} value={f.properties.id}>{f.properties.name}</option>)}</select></label>
+          <label className="field">Mahalle<select value={form.nb} onChange={e => setForm({ ...form, nb: e.target.value })}><option value="">Seçin</option>{(neighborhoods?.features ?? []).filter(f => tenant === metro() || f.properties.tenant_id === tenant).sort((a, b) => a.properties.name.localeCompare(b.properties.name, 'tr')).map(f => <option key={f.properties.id} value={f.properties.id}>{f.properties.name}</option>)}</select></label>
           <label className="field">Öncelik<select value={form.priority} onChange={e => setForm({ ...form, priority: +e.target.value })}><option value={1}>Düşük</option><option value={2}>Normal</option><option value={3}>Acil</option></select></label>
         </div>
         <label className="field">Açıklama<textarea rows={2} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>

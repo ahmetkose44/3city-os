@@ -12,7 +12,7 @@ const root = createRoot(document.getElementById('root')!)
 // Oturum hazır olmadan pano çizilmez: oidc kipinde önce Keycloak girişi, sonra hesabın rol ve belediyeleri
 async function start() {
   const city = await loadCity()          // şehir paketi: dil, harita merkezi, belediyeler
-  if (city && !city.tenants.some(t => t.id === getSession().tenant)) setSession({ ...getSession(), tenant: city.metro })
+  if (city && !city.tenants.some(t => t.id === getSession().tenant)) setSession({ ...getSession(), tenant: city.metro, ...(city.country !== 'TR' && { user: 'operator.demo' }) })
   await initAuth()
   const a = await loadAllowed()
   if (a) {
