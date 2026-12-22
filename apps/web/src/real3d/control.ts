@@ -6,7 +6,7 @@ import type { Picked, Scene3D } from './scene'
 
 export type RealMode = 'off' | 'city' | 'photo'
 export type RealIndex = { z: number; places: Record<string, { nb: string; center: [number, number]; bbox: [number, number, number, number]; tiles: [number, number][] }>; photo: { enabled: boolean; used: number; cap: number } }
-type Cfg = { imagery?: string; credit?: string; view?: [number, number, number] }
+type Cfg = { imagery?: string; lean?: [number, number]; credit?: string; view?: [number, number, number] }
 export const realCfg = () => (city()?.ui as Any)?.real3d as Cfg | undefined
 
 const DAY = { 'sky-color': '#8db7e6', 'horizon-color': '#dfe9f2', 'fog-color': '#cfdbe6', 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.75, 'atmosphere-blend': 0.5 }
@@ -39,6 +39,7 @@ export class Real3D {
       const { Scene3D } = await import('./scene')
       this.scene = new Scene3D(cfg?.view ? [cfg.view[0], cfg.view[1]] : Object.values(index.places)[0].center)
       this.scene.imagery = cfg?.imagery ?? null
+      this.scene.lean = cfg?.lean ?? [0, 0]
       m.addLayer(this.scene, 'faults')      // canlı noktalar, araçlar ve adlar binaların üstünde kalır
     }
     if (mode === 'photo' && !this.photo) {

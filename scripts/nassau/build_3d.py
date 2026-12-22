@@ -393,8 +393,8 @@ def trees(p, h, houses, area):
         hgt = float(np.quantile(w[w > 0], 0.95)) if (w > 0).any() else 0
         if hgt < 3:
             continue
-        rad = min(7.5, 1.1 + 0.2 * hgt)
-        alive[kd.query_ball_point(pts[i], rad * 1.15)] = False
+        rad = min(8.5, 1.4 + 0.28 * hgt)
+        alive[kd.query_ball_point(pts[i], rad * 1.05)] = False
         out.append((pts[i][0], pts[i][1], hgt, rad))
     return out
 

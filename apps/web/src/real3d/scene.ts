@@ -16,7 +16,7 @@ type Chunk = {
 }
 const SPLIT = 8              // zoom 14 karosu 8 x 8 parçaya bölünür (≈ 230 m)
 const NEAR = 380, TREES = 2600, PHOTO = 900   // metre: ayrıntılı ağaç, ağaç görünme, çatı fotoğrafı uzaklığı
-const SUN = new THREE.Vector3(-0.52, -0.55, 0.78).normalize()   // öğleden sonra, güneybatıdan
+const SUN = new THREE.Vector3(-0.32, -0.72, 0.72).normalize()   // öğle sonrası; hava fotoğrafındaki gölgelerle aynı yön
 const EARTH = 20037508.342789244
 
 const WALLS = ['#e9e5da', '#f3f1ea', '#d9d4c7', '#c9cdd0', '#b9c3c9', '#a9b4a6', '#d8c7a8', '#9b5b47', '#8c4f3f', '#c7b9a4', '#e6dfcf', '#8f9aa3']
@@ -33,6 +33,8 @@ export class Scene3D implements CustomLayerInterface {
   photo: Photo | null = null
   /** Çatı fotoğrafı adresi ({bbox-epsg-3857} ve {size} ile); boşsa çatılar temsili renkte */
   imagery: string | null = null
+  /** Eğik çekim: fotoğrafta çatının yükseklik başına kayması (doğu, kuzey) */
+  lean: [number, number] = [0, 0]
   private map!: MlMap
   private gl!: WebGL2RenderingContext
   private renderer!: THREE.WebGLRenderer
@@ -130,7 +132,7 @@ export class Scene3D implements CustomLayerInterface {
   private addBuildings(chunk: Chunk, list: Tile['b'], X: (q: number) => number, Y: (q: number) => number, uv: (x: number, y: number) => number[]) {
     const roof = { p: [] as number[], c: [] as number[], u: [] as number[], id: [] as number[] }
     const wall = { p: [] as number[], c: [] as number[], w: [] as number[], k: [] as number[], id: [] as number[] }
-    const col = new THREE.Color()
+    const col = new THREE.Color(), perM = 1 / (X(1) - X(0))       // karo birimi / metre
     for (const [cls, ground, height, measured, kind, parts] of list) {
       const id = this.buildings.length, z0 = ground / 100, bottom = z0 - 3
       const first = parts[0][0], seed = rand(first[0] * 0.013 + first[1])
@@ -178,7 +180,7 @@ export class Scene3D implements CustomLayerInterface {
           const tri = v.length === 3 ? [[0, 1, 2]] : THREE.ShapeUtils.triangulateShape(v.map(p => new THREE.Vector2(p.x, p.y)), [])
           // Üçgenleyici yönü ters verebilir: yüzey yukarı baksın (ışık ve gölge için)
           for (const q of tri) if ((v[q[1]].x - v[q[0]].x) * (v[q[2]].y - v[q[0]].y) - (v[q[1]].y - v[q[0]].y) * (v[q[2]].x - v[q[0]].x) < 0) q.reverse()
-          for (const q of tri) for (const i of q) { roof.p.push(v[i].x, v[i].y, v[i].z); roof.c.push(...rc); roof.u.push(...uv(f[i * 3], f[i * 3 + 1])); roof.id.push(id) }
+          for (const q of tri) for (const i of q) { roof.p.push(v[i].x, v[i].y, v[i].z); roof.c.push(...rc); roof.u.push(...uv(f[i * 3] + this.lean[0] * (v[i].z - z0) * perM, f[i * 3 + 1] - this.lean[1] * (v[i].z - z0) * perM)); roof.id.push(id) }
           // Saçak alnı
           if (over) for (let i = 0; i < v.length; i++) {
             const j = (i + 1) % v.length, a = key(f[i * 3], f[i * 3 + 1]), b = key(f[j * 3], f[j * 3 + 1])
@@ -231,6 +233,7 @@ export class Scene3D implements CustomLayerInterface {
       t.colorSpace = THREE.SRGBColorSpace
       t.anisotropy = 4
       c.roof!.map = t
+      groundShadow.opacity = 0.32      // fotoğrafın kendi gölgeleri de var
       c.roof!.needsUpdate = true
       this.map.triggerRepaint()
     }, undefined, () => { this.loading-- })       // fotoğraf gelmezse temsili renk kalır
