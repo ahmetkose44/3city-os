@@ -1,0 +1,133 @@
+# Nassau County, New York city pack (SKELETON). Select with CITY=nassau-ny.
+# Only the bbox, tenants, admin-unit import and the source list are filled in. No live keys.
+# Anything not backed by a real feed is labelled "Simulated" in the UI.
+
+[city]
+id = "nassau-ny"
+name = "Nassau County"
+country = "US"
+locale = "en"
+locales = ["en", "tr"]
+timezone = "America/New_York"
+currency = "USD"
+currency_symbol = "$"
+units = "imperial"
+bbox = [-73.77, 40.54, -73.42, 40.92]   # minlon, minlat, maxlon, maxlat
+center = [-73.60, 40.73]
+zoom = 10.5
+utm_epsg = 32618                         # UTM 18N
+geo_dir = "data/cities/nassau-ny/geo"
+demo_seed = ""                           # no synthetic Malatya-style demo data; panels show "no data" until feeds are connected
+label_real = "LIVE"
+label_mock = "Simulated"
+
+metro = "nassau-county"
+[[tenants]]
+id = "nassau-county"
+name = "Nassau County"
+short_name = "County"
+kind = "metropolitan"
+[[tenants]]
+id = "town-hempstead"
+name = "Town of Hempstead"
+short_name = "Hempstead"
+kind = "district"
+district_code = "hem"
+[[tenants]]
+id = "town-north-hempstead"
+name = "Town of North Hempstead"
+short_name = "North Hempstead"
+kind = "district"
+district_code = "nhe"
+[[tenants]]
+id = "town-oyster-bay"
+name = "Town of Oyster Bay"
+short_name = "Oyster Bay"
+kind = "district"
+district_code = "oyb"
+[[tenants]]
+id = "city-glen-cove"
+name = "City of Glen Cove"
+short_name = "Glen Cove"
+kind = "district"
+district_code = "glc"
+[[tenants]]
+id = "city-long-beach"
+name = "City of Long Beach"
+short_name = "Long Beach"
+kind = "district"
+district_code = "lbc"
+
+[admin]
+# Grid cells = incorporated villages plus unincorporated hamlets/CDPs, each inside its town (or one of the 2 cities).
+unit = "village"
+unit_label = { en = "Village / hamlet", tr = "Köy / yerleşim (village)" }
+officer_role = "village-official"
+officer_label = { en = "Village official", tr = "Village yetkilisi" }
+grid_mode = "mahalle"
+overture = { country = "US", region = "US-NY", county = "Nassau County", subtypes = ["locality", "localadmin", "county"], parents = ["Hempstead", "North Hempstead", "Oyster Bay", "Glen Cove", "Long Beach"] }
+
+[areas]
+quakes_usgs = [-75.0, 39.8, -71.8, 41.6]
+air_traffic = [-74.0, 40.45, -73.2, 41.0]
+fires = [-74.2, 40.3, -72.9, 41.2]
+
+[hotline]
+number = "311"
+name = "Nassau 311 / non-emergency"
+
+[alerts]
+standard = "CAP-1.2"
+gateway = "ipaws"                       # FEMA IPAWS-OPEN; needs a COG id and certificate from FEMA (not configured)
+channels = ["sms", "push", "email"]
+authority = "Nassau County OEM"
+quake_auto_send_m = 0                   # never auto-send in the US pack
+
+[sources]
+quakes = ["usgs"]
+weather = "open-meteo"                  # NWS gridpoint forecasts are an alternative
+weather_alerts = ["nws"]                # api.weather.gov active alerts (keyless, needs a User-Agent)
+traffic = "tomtom"
+tomtom_lang = "en-US"
+satellite = ["black-marble"]            # CDSE also works worldwide
+hydro = ["usgs-water", "noaa-tides"]    # USGS Water Services gauges, NOAA CO-OPS Kings Point (8516945)
+fema = true                             # OpenFEMA disaster declarations
+# MTA GTFS-Realtime (keyless since 2023). Data is free; MTA logos/maps need a licence.
+transit_gtfs_rt = [
+  { id = "lirr", name = "LIRR", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/lirr%2Fgtfs-lirr", kind = "trip_updates" },
+  { id = "lirr-alerts", name = "LIRR alerts", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/camsys%2Flirr-alerts", kind = "alerts" },
+  # Nassau has no subway; the nearest stations are in Queens (E at Jamaica, F at 179 St)
+  { id = "subway-ace", name = "Subway A C E", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-ace", kind = "trip_updates" },
+  { id = "subway-bdfm", name = "Subway B D F M", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-bdfm", kind = "trip_updates" },
+]
+transit_gtfs_static = [
+  { id = "nice", name = "NICE Bus", source = "mobilitydatabase mdb-521" },
+  { id = "lirr", name = "LIRR", url = "https://rrgtfsfeeds.s3.amazonaws.com/gtfslirr.zip" },
+]
+emergency_incidents = "simulated"       # no open 911/CAD feed; needs an agreement with Nassau County PD / OEM
+
+[[weather_points]]
+id = "mineola"
+name = "Mineola (county seat)"
+lat = 40.7493
+lon = -73.6407
+[[weather_points]]
+id = "hempstead"
+name = "Hempstead"
+lat = 40.7062
+lon = -73.6187
+[[weather_points]]
+id = "long-beach"
+name = "Long Beach (coast)"
+lat = 40.5884
+lon = -73.6579
+[[weather_points]]
+id = "glen-cove"
+name = "Glen Cove (north shore)"
+lat = 40.8623
+lon = -73.6337
+[[weather_points]]
+id = "massapequa"
+name = "Massapequa"
+lat = 40.6807
+lon = -73.4740

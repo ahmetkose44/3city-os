@@ -1,0 +1,82 @@
+# Yeni şehir ekleme (şehir paketi)
+
+3City OS tek kod tabanıdır. Şehre özgü her şey bir **şehir paketinde** durur ve `CITY` ayarıyla seçilir:
+
+```
+services/api/app/cities/<şehir>/city.toml     ayarlar (bu belge)
+data/cities/<şehir>/geo/                      coğrafi dosyalar (Malatya'nınki tarihsel olarak data/geo)
+```
+
+Mevcut paketler: `malatya` (tam, varsayılan) ve `nassau-ny` (iskelet: belediyeler, 5 ilçe, 65 yönetim birimi, kaynak listesi).
+
+## 1. Paketi kopyala ve doldur
+
+`services/api/app/cities/nassau-ny/city.toml` iyi bir başlangıçtır. Bölümler:
+
+| Bölüm | Ne içerir |
+|---|---|
+| `[city]` | kimlik, ad, ülke, dil (`locale`, `locales`), saat dilimi, para birimi, birimler, `bbox` (minlon, minlat, maxlon, maxlat), harita merkezi ve yakınlığı, metre hesapları için `utm_epsg`, `geo_dir`, `metro` (her şeyi gören üst yönetim), `demo_seed`, gerçek/temsili etiketleri |
+| `[[tenants]]` | belediyeler: `id`, `name`, `short_name`, `kind` (`metropolitan` ya da `district`), `district_code` (coğrafi dosyadaki ilçe kodu) |
+| `[admin]` | en küçük birimin ve sorumlusunun adı (mahalle/muhtar, village/village official), `overture` alanı (içe aktarma ayarı) |
+| `[areas]` | dış kaynakların sorgu alanları (deprem, uçak, yangın). Yoksa `bbox` biraz genişletilir |
+| `[hotline]` | belediye hattı (153, 311) |
+| `[alerts]` | CAP 1.2; ağ geçidi `cap` (kendi SMS/push/e-posta kanallarımız) ya da `ipaws` (ABD, FEMA), yetkili kurum, otomatik deprem uyarısı eşiği (0 = kapalı) |
+| `[sources]` | hangi bağdaştırıcılar açık: `quakes` (afad, usgs), `weather` (open-meteo), `weather_alerts` (nws), `traffic` (tomtom) ve `tomtom_lang`, `satellite`, `hydro`, `transit_gtfs_rt` (GTFS-Realtime akışları), `transit_gtfs_static` |
+| `[[weather_points]]` | hava tahmini ve ekip uyarısı noktaları |
+
+Ortam değişkenleri pakettekini her zaman ezer (ör. `AFAD_ENABLED=0`, `ALERT_AUTO_SEND_QUAKE_M=6`). Paket açılışta
+doğrulanır: eksik alan, ters `bbox` ya da `tenants` içinde olmayan `metro` hata verir.
+
+## 2. Yönetim birimlerini üret
+
+```
+cd scripts/overture
+python scan.py "theme=divisions/type=division" <bbox> > /tmp/x/division.json
+python scan.py "theme=divisions/type=division_area" <bbox> > /tmp/x/division_area.json
+python fetch.py ... (bkz. scripts/overture/README.md)
+python admin_units.py <şehir> /tmp/x/div.parquet /tmp/x/area.parquet
+```
+
+Çıktı `districts.geojson`, `neighborhoods.geojson` ve poligonu bulunmayan birimlerin listesidir
+(`admin_units_report.json`). ABD'de eksikler US Census TIGER (County Subdivisions ve Places) ile tamamlanmalı.
+Bina, yol ve su dosyaları isteğe bağlıdır: yoksa seed bunları atlar. Overture'dan üretmek için `process.py`.
+
+## 3. Çalıştır
+
+```
+# .env
+CITY=nassau-ny
+CITY_GEO=data/cities/nassau-ny/geo
+docker compose up -d --build
+docker compose --profile transit up -d transit-feed      # GTFS-Realtime akışları varsa
+```
+
+Her şehir kendi veritabanıyla çalışır (ayrı kurulum ya da ayrı `docker compose -p <ad>` projesi).
+
+Yeni bir veritabanında seed şunları yapar: göçleri uygular, paketteki belediyeleri yazar, sınırları yükler ve her
+yönetim birimini bir grid hücresi yapar (görevli atanmaz). `demo_seed = "malatya"` dışındaki şehirlerde TEMSİLİ
+gösterim verisi (sensör, ekip, olay) üretilmez. Ekranlar gerçek kaynak bağlanana kadar "veri yok" gösterir.
+
+## 4. Kod tarafında nelere dikkat
+
+- Üst yönetim yetkisi veritabanında `is_metro()` ile verilir (tenant.kind = 'metropolitan'). Kodda kiracı kimliği yazmayın; `config.METRO` kullanın.
+- Saat dilimi `city.tz()`, metre hesapları `city.CITY["utm_epsg"]`, sorgu alanları `city.area("...")`.
+- Kaynak seçimi `city.has("quakes", "usgs")` gibi. Yeni bağdaştırıcı ekleyince pakette bir anahtar açın.
+- Arayüz metinleri `tr("Türkçe metin")` ile yazılır; İngilizcesi `apps/web/src/i18n.ts` sözlüğüne eklenir. Çeviri yoksa Türkçe görünür.
+- Gerçek olmayan her değer arayüzde TEMSİLİ (İngilizcede SIMULATED) etiketi taşır.
+
+## Nassau County durumu (2026-12-22)
+
+| Konu | Durum |
+|---|---|
+| Belediyeler | Nassau County (metro), Hempstead, North Hempstead, Oyster Bay (town), Glen Cove, Long Beach (city) |
+| Yönetim birimleri | Overture'dan 65 poligon (36 village, 2 city, 19 CDP, 8 hamlet); 79 birim poligonsuz, TIGER ile tamamlanacak |
+| Toplu taşıma | MTA GTFS-RT LIRR, LIRR uyarıları, A C E ve B D F M hatları (anahtarsız, Mac'te doğrulandı). NICE otobüs statik GTFS (mdb-521), gerçek zamanlısı doğrulanmadı. MTA verisi ücretsiz, logo ve haritalar lisans ister |
+| Hava | Open-Meteo tahmini, NWS etkin uyarıları |
+| Deprem | USGS |
+| Halka uyarı | CAP 1.2, IPAWS profili hazır; gönderim için FEMA COG kimliği, sertifika ve anlaşma (MOA) gerekir |
+| Su ve kıyı | USGS su seviyeleri, NOAA Kings Point gelgit istasyonu (paket listesinde; bağdaştırıcı yazılacak) |
+| Afet | OpenFEMA afet ilanları (paket listesinde; bağdaştırıcı yazılacak) |
+| 911 / acil olaylar | Açık veri yok; ilçe polisi ve OEM ile anlaşma gerekir. O zamana kadar Simulated |
+| Bina, yol | Henüz üretilmedi (Overture `process.py` ile) |
+| Arayüz dili | İngilizce varsayılan; menü, katmanlar, başlıklar ve göstergeler çevrili, panel içi metinlerin bir kısmı Türkçe |
