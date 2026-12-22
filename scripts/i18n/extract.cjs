@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path')
 const web = path.resolve(__dirname, '../../apps/web')
 const ts = require(path.join(web, 'node_modules/typescript'))
 // Çevrilmeyen sabitler: GeoJSON türleri, CAP önem kodları, yazı tipi
-const NOT_TEXT = new Set(['Tank', 'Feature', 'Point', 'Polygon', 'Minor', 'Moderate', 'Severe', 'Extreme', 'Noto Sans Regular', 'Türkçe', 'English', 'Español', 'FAA', '{0} (ADS-B){1}', 'Belediyesi'])
+const NOT_TEXT = new Set(['FeatureCollection', 'LineString', 'AirQualityObserved', 'TrafficFlowObserved', 'WaterNetwork', 'FireStation', 'AssemblyArea', 'Tank', 'Feature', 'Point', 'Polygon', 'Minor', 'Moderate', 'Severe', 'Extreme', 'Noto Sans Regular', 'Türkçe', 'English', 'Español', 'FAA', '{0} (ADS-B){1}', 'Belediyesi'])
 const TR = /[çğıöşüÇĞİÖŞÜ]/, WORD = /[A-Za-zçğıöşüÇĞİÖŞÜ]{2}/
 const keys = new Map(), literals = [], joined = []
 const add = (s, f) => { s = s.trim(); if (s && WORD.test(s.replace(/\{\d+\}/g, '')) && !NOT_TEXT.has(s) && !keys.has(s)) keys.set(s, path.relative(web, f)) }
@@ -46,8 +46,8 @@ for (const f of walk(path.join(web, 'src')).filter(f => !/i18n|vite-env|jsx-|Liv
       else if (TR.test(s) || /label|title|sub|note|placeholder/.test(n.parent?.name?.text ?? n.parent?.parent?.name?.text ?? '')) add(s, f)
     } else if (ts.isStringLiteralLike(n) && !ts.isImportDeclaration(n.parent)) {
       const attr = ts.isJsxAttribute(n.parent) ? n.parent.name.text : ''
-      // Dizi ve sözlük sabitlerinde Türkçe harf taşımayan sözcükler de metindir (ör. ['okul', 'Okul', ...])
-      const constant = (ts.isArrayLiteralExpression(n.parent) || ts.isPropertyAssignment(n.parent) && n.parent.initializer === n) && /^\p{Lu}\p{Ll}+( [\p{L}()]+)*$/u.test(n.text) && !NOT_TEXT.has(n.text)
+      // Dizi ve sözlük sabitlerinde Türkçe harf taşımayan sözcükler de metindir (ör. ['okul', 'Okul', ...], 'TomTom karo')
+      const constant = (ts.isArrayLiteralExpression(n.parent) || ts.isPropertyAssignment(n.parent) && n.parent.initializer === n) && /^\p{Lu}[\p{L}\d]+( [\p{L}\d()]+)*$/u.test(n.text) && /\p{Ll}/u.test(n.text) && !NOT_TEXT.has(n.text)
       if (constant || TR.test(n.text) && !NOT_TEXT.has(n.text) && !/[<>]/.test(n.text) || ['label', 'title', 'sub', 'note', 'placeholder'].includes(attr)) add(n.text, f)
     }
     ts.forEachChild(n, visit)
@@ -69,4 +69,7 @@ const known = k => k in dict && k in es
 const missing = [...keys].filter(([k]) => !known(k) && !known(k.replace(/^· | ·$/g, '').trim()))
 missing.forEach(([k, f]) => console.log(`${f}\t${k}`))
 console.error(`${keys.size} metin, ${missing.length} eksik`)
-process.exitCode = missing.length ? 1 : 0
+// Tek harf anahtar olamaz: HCM notu ya da risk sınıfı "B" yön kısaltması sanılıp "W" olur. Yönler "{0} (B)" kalıbıyla çevrilir.
+const letters = Object.keys({ ...dict, ...es }).filter(k => /^[A-Z]$/.test(k))
+if (letters.length) console.log('tek harfli anahtar:', letters.join(' '))
+process.exitCode = missing.length || letters.length ? 1 : 0

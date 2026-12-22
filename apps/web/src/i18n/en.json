@@ -1775,13 +1775,13 @@
 "Bekleniyor": "Expected",
 "%{0}": "{0}%",
 "%{0} / %{1}": "{0}% / {1}%",
-"K": "N",
+"{0} (K)": "{0} (N)",
 "KD": "NE",
-"D": "E",
+"{0} (D)": "{0} (E)",
 "GD": "SE",
-"G": "S",
+"{0} (G)": "{0} (S)",
 "GB": "SW",
-"B": "W",
+"{0} (B)": "{0} (W)",
 "KB": "NW",
 "KB yönünden": "from the NW",
 "bina": "buildings",
@@ -2083,5 +2083,8 @@
 "{0} araç": "{0} vehicles",
 "{0} aktif iş": "{0} active jobs",
 "{0} iş": "{0} jobs",
-"Yalnızca herkese açık içerik izlenir (KVKK).": "Only public content is monitored."
+"Yalnızca herkese açık içerik izlenir (KVKK).": "Only public content is monitored.",
+"TomTom karo": "TomTom tile",
+"TomTom segment": "TomTom segment",
+"TomTom DATEX II": "TomTom DATEX II"
 }

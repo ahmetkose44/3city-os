@@ -124,7 +124,9 @@ const percent = (s: string): string => LOCALE === 'tr' ? s : s.replace(/(^|[\s(]
 const noData = (s: string): string => LOCALE === 'tr' ? s : s.replace(/%—|—%/g, 'N/A')
 /** Kayıt kodlarındaki Türkçe kısaltmalar ("EK-GC-FEN", "IHB-16728"); veritabanındaki kod değişmez, yalnız görünen metin çevrilir. */
 const CODE = new RegExp(`\\b(?:${Object.keys(codeWords).join('|')})(?=-[\\dA-Zn])|(?<=\\b[A-Z]{2,5}-(?:[A-Z]{2,3}-)?)(?:FEN|TMZ|ZAB|SU|UL|SOS)(?=-?\\d|\\b)`, 'g')
-const codes = (s: string): string => LOCALE === 'tr' ? s : s.replace(CODE, c => (codeWords as Record<string, string>)[c])
+// Araç plakası biçimi "TB 206" (tuzlama), "HB 201" (hizmet), "ZB", "IB": "TB-1" ise tramvaydır
+const PLATES: Record<string, string> = { TB: 'ST', HB: 'SV', ZB: 'CE', IB: 'FE' }
+const codes = (s: string): string => LOCALE === 'tr' ? s : s.replace(CODE, c => (codeWords as Record<string, string>)[c]).replace(/\b(TB|HB|ZB|IB)(?= \d{3}\b)/g, c => PLATES[c])
 /** Ekrana giden metin: çeviri ve yerel ölçü birimleri */
 export const display = (s: string): string => LOCALE !== 'tr' && /^\s*%?—%?\s*$/.test(s) ? 'N/A' : localUnits(codes(noData(percent(translate(s)))))
 export const displayRun = (whole: string, parts: string[]): string => localUnits(codes(noData(translateRun(whole, parts))))
