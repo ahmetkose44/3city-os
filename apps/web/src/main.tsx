@@ -5,11 +5,14 @@ import './styles.css'
 import App from './App'
 import { getSession, setSession } from './api'
 import { initAuth, loadAllowed, logout } from './auth'
+import { loadCity } from './i18n'
 
 const root = createRoot(document.getElementById('root')!)
 
 // Oturum hazır olmadan pano çizilmez: oidc kipinde önce Keycloak girişi, sonra hesabın rol ve belediyeleri
 async function start() {
+  const city = await loadCity()          // şehir paketi: dil, harita merkezi, belediyeler
+  if (city && !city.tenants.some(t => t.id === getSession().tenant)) setSession({ ...getSession(), tenant: city.metro })
   await initAuth()
   const a = await loadAllowed()
   if (a) {

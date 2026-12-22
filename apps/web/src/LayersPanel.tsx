@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Layers } from './MapView'
+import { tr } from './i18n'
 
 // Seçimler tarayıcıda saklanır; sayfa yenilenince aynı katmanlar açık gelir.
 export function useStored<T>(key: string, initial: T): [T, (v: T | ((prev: T) => T)) => void] {
@@ -45,15 +46,15 @@ export function LayersButton({ layers, setLayers, trafficLive, children }: {
   return (
     <div className="layers-wrap" ref={ref}>
       <button className={`map-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} title="Harita katmanları">
-        ☰ Katmanlar <small>{on}</small>
+        ☰ {tr('Katmanlar')} <small>{on}</small>
       </button>
       {open && <div className="layers-pop card">
         {GROUPS.map(([g, items]) => {
           const all = items.every(([k]) => layers[k])
           return <section key={g}>
-            <h4>{g}<button className="link" onClick={() => setLayers({ ...layers, ...Object.fromEntries(items.map(([k]) => [k, !all])) })}>{all ? 'hepsini kapat' : 'hepsini aç'}</button></h4>
-            {items.map(([k, label]) => <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{label}
-              {k === 'traffic' && <span className={trafficLive ? 'live-tag' : 'mock'}>{trafficLive ? 'CANLI · TomTom' : 'TEMSİLİ'}</span>}</label>)}
+            <h4>{tr(g)}<button className="link" onClick={() => setLayers({ ...layers, ...Object.fromEntries(items.map(([k]) => [k, !all])) })}>{tr(all ? 'hepsini kapat' : 'hepsini aç')}</button></h4>
+            {items.map(([k, label]) => <label key={k}><input type="checkbox" checked={layers[k]} onChange={e => setLayers({ ...layers, [k]: e.target.checked })} />{tr(label)}
+              {k === 'traffic' && <span className={trafficLive ? 'live-tag' : 'mock'}>{trafficLive ? `${tr('CANLI')} · TomTom` : tr('TEMSİLİ')}</span>}</label>)}
           </section>
         })}
         {children}
@@ -68,7 +69,7 @@ export function LegendChip({ children }: { children: ReactNode }) {
   return (
     <div className="legend-chip">
       {open && <div className="legend-pop card">{children}</div>}
-      <button className={`map-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>Lejant {open ? '▾' : '▸'}</button>
+      <button className={`map-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>{tr('Lejant')} {open ? '▾' : '▸'}</button>
     </div>
   )
 }

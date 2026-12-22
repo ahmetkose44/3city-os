@@ -25,6 +25,7 @@ import Grid from './panels/Grid'
 import Performance from './panels/Performance'
 import CitizenApp from './panels/CitizenApp'
 import Sensors from './panels/Sensors'
+import { bcp47, city, tr, useLocale } from './i18n'
 
 const VIEWS = [
   ['command', 'Komuta', '◎'], ['grid', 'Grid yönetimi', '▦'], ['performance', 'Mahalle karnesi', '🏅'], ['citizen', 'Vatandaş uygulaması', '📲'], ['sensors', 'Akıllı sensörler', '📡'], ['decision', 'Karar destek', '🧠'], ['mgmt', 'Yönetim 360°', '🏛'], ['tenders', 'İhale takibi', '📑'],
@@ -34,11 +35,15 @@ const VIEWS = [
   ['alerts', 'Vatandaş uyarıları', '📣'], ['approvals', 'Onay ve denetim', '✔'],
 ] as const
 type View = (typeof VIEWS)[number][0]
-const TENANTS: [string, string, string | null][] = [['malatya-bb', 'Malatya Büyükşehir', null], ['battalgazi', 'Battalgazi', 'bg'], ['yesilyurt', 'Yeşilyurt', 'ys']]
+// Belediyeler şehir paketinden (/api/v1/city/config); paket okunamazsa Malatya varsayılanı
+const TENANTS_DEFAULT: [string, string, string | null][] = [['malatya-bb', 'Malatya Büyükşehir', null], ['battalgazi', 'Battalgazi', 'bg'], ['yesilyurt', 'Yeşilyurt', 'ys']]
+const tenants = (): [string, string, string | null][] => city()?.tenants.map(x => [x.id, x.kind === 'metropolitan' ? x.name.replace(/ Belediyesi$/, '') : x.short_name, x.district_code ?? null]) ?? TENANTS_DEFAULT
 const ROLES: [string, string][] = [['kom', 'KOM operatörü'], ['amir', 'Vardiya amiri'], ['baskan', 'Belediye Başkanı'], ['itfaiye', 'İtfaiye amiri'], ['su', 'Su idaresi'], ['cevre', 'Çevre birimi'], ['sosyal', 'Sosyal hizmetler uzmanı']]
 const CHORO: [ChoroMode, string][] = [['none', 'Yok'], ['density', 'Nüfus yoğunluğu'], ['risk', 'Riskli yapı payı'], ['quake', 'Deprem hasarı (senaryo)'], ['social', 'Sosyal gösterge (Nüfus ve sosyal ekranından)'], ['score', 'Mahalle puanı (Mahalle karnesi ekranından)']]
 
 export default function App() {
+  const [lang, setLang] = useLocale()
+  const TENANTS = tenants()
   const acct = allowedForAccount()
   const [s, setS] = useState(getSession())
   const [view, setView] = useState<View>((location.hash.slice(1) as View) || 'command')
@@ -129,30 +134,31 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <div className="brand"><span className="logo">3C</span><div><b>3City OS</b><small>Malatya Kent Operasyon Merkezi</small></div></div>
+        <div className="brand"><span className="logo">3C</span><div><b>3City OS</b><small>{city()?.name ?? 'Malatya'} {tr('Kent Operasyon Merkezi')}</small></div></div>
         <div className="tenants" role="tablist">
           {TENANTS.filter(([id]) => !acct || acct.tenants.includes(id)).map(([id, name]) => <button key={id} className={t === id ? 'on' : ''} onClick={() => update({ tenant: id })}>{name}</button>)}
         </div>
         <div className="who">
           {acct ? <>
             {acct.roles.filter(r => r !== 'ekip').length > 1
-              ? <select value={s.role} onChange={e => update({ role: e.target.value })} title="Hesabınızdaki roller">{ROLES.filter(([k]) => acct.roles.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-              : <span className="pill">{ROLES.find(r => r[0] === s.role)?.[1] ?? s.role}</span>}
+              ? <select value={s.role} onChange={e => update({ role: e.target.value })} title={tr('Hesabınızdaki roller')}>{ROLES.filter(([k]) => acct.roles.includes(k)).map(([k, v]) => <option key={k} value={k}>{tr(v)}</option>)}</select>
+              : <span className="pill">{tr(ROLES.find(r => r[0] === s.role)?.[1] ?? s.role)}</span>}
             <span className="acct" title={acct.user}>{acct.name}</span>
-            <button className="btn ghost" onClick={logout}>Çıkış</button>
+            <button className="btn ghost" onClick={logout}>{tr('Çıkış')}</button>
           </> : <>
-            <select value={s.role} onChange={e => update({ role: e.target.value })} title="Rol (geliştirme kipi)">{ROLES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <select value={s.role} onChange={e => update({ role: e.target.value })} title={tr('Rol (geliştirme kipi)')}>{ROLES.map(([k, v]) => <option key={k} value={k}>{tr(v)}</option>)}</select>
             <input value={s.user} onChange={e => update({ user: e.target.value })} title="Kullanıcı adı (geliştirme kipi; AUTH_MODE=oidc ile Keycloak girişi)" />
           </>}
         </div>
         <DataBadge tenant={t} />
-        <span className="clock">{clock.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul' })}</span>
+        <select className="lang" value={lang} onChange={e => setLang(e.target.value as 'tr' | 'en')} title={tr('Dil')}>{(city()?.locales ?? ['tr', 'en']).map(l => <option key={l} value={l}>{l.toUpperCase()}</option>)}</select>
+        <span className="clock">{clock.toLocaleTimeString(bcp47(), { timeZone: city()?.timezone ?? 'Europe/Istanbul' })}</span>
       </header>
 
       <nav className="rail">
         {VIEWS.map(([id, name, icon]) => (
-          <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)} title={name}>
-            <span>{icon}</span><small>{name}</small>
+          <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)} title={tr(name)}>
+            <span>{icon}</span><small>{tr(name)}</small>
             {id === 'approvals' && kpis.data?.approvals_pending > 0 && <em>{kpis.data.approvals_pending}</em>}
           </button>
         ))}
@@ -160,18 +166,18 @@ export default function App() {
 
       <main className="stage">
         <MapView overlays={overlays} layers={layers} buildingMode={bMode} choro={choro} poiFilter={poiOn}
-          onSelect={f => setSel(f)} infraNets={nets} tenantDistrict={TENANTS.find(x => x[0] === t)![2]} />
+          onSelect={f => setSel(f)} infraNets={nets} tenantDistrict={TENANTS.find(x => x[0] === t)?.[2] ?? null} />
         <LayersButton layers={layers} setLayers={setLayers} trafficLive={trafficLive}>
-          <h4>Bina rengi</h4>
-          <div className="seg">{([['height', 'Yükseklik'], ['risk', 'Risk'], ['use', 'Kullanım']] as [BuildingMode, string][]).map(([k, l]) => <button key={k} className={bMode === k ? 'on' : ''} onClick={() => setBMode(k)}>{l}</button>)}</div>
+          <h4>{tr('Bina rengi')}</h4>
+          <div className="seg">{([['height', 'Yükseklik'], ['risk', 'Risk'], ['use', 'Kullanım']] as [BuildingMode, string][]).map(([k, l]) => <button key={k} className={bMode === k ? 'on' : ''} onClick={() => setBMode(k)}>{tr(l)}</button>)}</div>
           <Legend mode={bMode} />
-          <h4>Mahalle renklendirme</h4>
-          <select value={choro} onChange={e => setChoro(e.target.value as ChoroMode)}>{CHORO.map(([k, l]) => <option key={k} value={k} disabled={(k === 'quake' && !quake) || ((k === 'social' || k === 'score') && !nbValues)}>{l}</option>)}</select>
-          {choro !== 'none' && <div className="ramp" data-mode={choro}><span>düşük</span><span>yüksek</span></div>}
+          <h4>{tr('Mahalle renklendirme')}</h4>
+          <select value={choro} onChange={e => setChoro(e.target.value as ChoroMode)}>{CHORO.map(([k, l]) => <option key={k} value={k} disabled={(k === 'quake' && !quake) || ((k === 'social' || k === 'score') && !nbValues)}>{tr(l)}</option>)}</select>
+          {choro !== 'none' && <div className="ramp" data-mode={choro}><span>{tr('düşük')}</span><span>{tr('yüksek')}</span></div>}
         </LayersButton>
         {(layers.vehicles || layers.poi) && <LegendChip>
-          {layers.vehicles && <><h4>Canlı araçlar</h4><ul className="legend-list">{VEHICLE_KINDS.map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul></>}
-          {layers.poi && <><h4>Kurumlar</h4><ul className="legend-list poi-legend">{POI_CATS.map(([k, l, c]) => (
+          {layers.vehicles && <><h4>{tr('Canlı araçlar')}</h4><ul className="legend-list">{VEHICLE_KINDS.map(([k, l, c]) => <li key={k}><i className="blink" style={{ background: c, borderRadius: '50%', boxShadow: `0 0 6px ${c}` }} />{l} <small>{fleet?.summary?.find((x: Any) => x.kind === k)?.total ?? ''}</small></li>)}</ul></>}
+          {layers.poi && <><h4>{tr('Kurumlar')}</h4><ul className="legend-list poi-legend">{POI_CATS.map(([k, l, c]) => (
             <li key={k}><label><input type="checkbox" checked={poiOn.includes(k)} onChange={e => setPoiOn(e.target.checked ? [...poiOn, k] : poiOn.filter(x => x !== k))} /><i style={{ background: c, borderRadius: '50%' }} />{l} <small>{poi ? poi.features.filter(f => f.properties.category === k).length : ''}</small></label></li>
           ))}</ul></>}
         </LegendChip>}
@@ -180,7 +186,7 @@ export default function App() {
       </main>
 
       <aside className="panel">
-        <h2>{VIEWS.find(v => v[0] === view)![1]} <small>{TENANTS.find(x => x[0] === t)![1]}</small></h2>
+        <h2>{tr(VIEWS.find(v => v[0] === view)![1])} <small>{TENANTS.find(x => x[0] === t)?.[1]}</small></h2>
         {view === 'command' && <Command tenant={t} kpis={kpis.data} assets={assets} incidents={incidents.data} go={v => setView(v as View)} focus={setFocus} />}
         {view === 'grid' && <Grid tenant={t} cells={gridCells} officers={gridOfficers} focus={setFocus} />}
         {view === 'performance' && <Performance tenant={t} neighborhoods={neighborhoods} focus={setFocus} onValues={v => { setNbValues(v); if (v) setChoro('score'); else setChoro(c => (c === 'score' ? 'none' : c)) }} />}

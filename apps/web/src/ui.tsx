@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
 import { Spark } from './charts'
+import { tr } from './i18n'
 
 export function Kpi({ label, value, sub, level, spark, onClick }: {
   label: string; value: ReactNode; sub?: ReactNode; level?: 'ok' | 'warn' | 'crit'; spark?: number[]; onClick?: () => void
 }) {
   return (
     <div className={`kpi ${onClick ? 'click' : ''}`} onClick={onClick}>
-      <span className="kpi-label">{label}</span>
+      <span className="kpi-label">{tr(label)}</span>
       <strong className={level ? `lv-${level}` : ''}>{level && <StatusIcon level={level} />}{value}</strong>
-      {sub && <small>{sub}</small>}
+      {sub && <small>{(typeof sub === 'string' ? tr(sub) : sub)}</small>}
       {spark && <Spark values={spark} />}
     </div>
   )
@@ -20,21 +21,21 @@ export function StatusIcon({ level }: { level: string }) {
 }
 
 export function Pill({ level, children }: { level: string; children: ReactNode }) {
-  return <span className={`pill ${level}`}><StatusIcon level={level} />{children}</span>
+  return <span className={`pill ${level}`}><StatusIcon level={level} />{(typeof children === 'string' ? tr(children) : children)}</span>
 }
 
 export function Section({ title, right, children, note }: { title: string; right?: ReactNode; children: ReactNode; note?: ReactNode }) {
   return (
     <section className="card">
-      <header><h3>{title}</h3>{right}</header>
+      <header><h3>{tr(title)}</h3>{right}</header>
       {children}
-      {note && <p className="note">{note}</p>}
+      {note && <p className="note">{(typeof note === 'string' ? tr(note) : note)}</p>}
     </section>
   )
 }
 
 export function Mock() {
-  return <span className="mock" title="Bu değer temsili (mock) veridir; gerçek sensör bağlandığında değişecek">TEMSİLİ</span>
+  return <span className="mock" title={tr("Bu değer temsili (mock) veridir; gerçek sensör bağlandığında değişecek")}>{tr("TEMSİLİ")}</span>
 }
 
 // Kaydırıcı: bırakınca değer gönderilir (her piksel hareketinde istek atmamak için)
@@ -43,7 +44,7 @@ export function Slider({ label, value, min, max, step = 1, unit = '', onChange }
 }) {
   return (
     <label className="slider">
-      <span>{label}</span>
+      <span>{tr(label)}</span>
       <input type="range" min={min} max={max} step={step} defaultValue={value} key={value}
         onPointerUp={e => onChange(Number((e.target as HTMLInputElement).value))}
         onKeyUp={e => onChange(Number((e.target as HTMLInputElement).value))}
@@ -63,5 +64,5 @@ export function Stack({ parts, total, width = 160 }: { parts: { v: number; c: st
 }
 
 export function Tabs<T extends string>({ items, value, onChange }: { items: [T, string][]; value: T; onChange: (v: T) => void }) {
-  return <div className="seg tabs">{items.map(([k, l]) => <button key={k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{l}</button>)}</div>
+  return <div className="seg tabs">{items.map(([k, l]) => <button key={k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{tr(l)}</button>)}</div>
 }

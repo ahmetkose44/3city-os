@@ -6,6 +6,7 @@ import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from 'maplibre-g
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef, useState } from 'react'
 import type { Any, FC } from './api'
+import { city } from './i18n'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social' | 'score'
@@ -73,7 +74,8 @@ export const POI_CATS: [string, string, string][] = [
 maplibregl.setWorkerUrl(workerUrl)
 
 const ORIGIN = typeof window !== 'undefined' ? window.location.origin : ''
-const START = { center: [38.312, 38.352] as [number, number], zoom: 13.4, pitch: 62, bearing: -22 }
+// Başlangıç görünümü şehir paketinden (Malatya varsayılanı)
+const start = () => ({ center: (city()?.center ?? [38.312, 38.352]) as [number, number], zoom: city()?.zoom ?? 13.4, pitch: 62, bearing: -22 })
 
 // Koyu tema kategorik ve durum renkleri (styles.css ile aynı)
 export const C = {
@@ -135,7 +137,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
   useEffect(() => {
     const m = new maplibregl.Map({
       container: el.current!,
-      ...START,
+      ...start(),
       maxPitch: 80,
       attributionControl: { compact: true, customAttribution: 'Overture Maps · © OpenStreetMap katkıcıları (ODbL) · Arazi: AWS Terrain Tiles' },
       style: {
@@ -448,7 +450,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     const m = map.current
     if (!ready || !m || !overlays.districts) return
     const f = overlays.districts.features.find(f => f.properties.id === tenantDistrict)
-    if (!f) { m.flyTo({ ...START, duration: 1800 }); return }
+    if (!f) { m.flyTo({ ...start(), duration: 1800 }); return }
     const b = new maplibregl.LngLatBounds()
     f.geometry.coordinates.flat(2).forEach((c: [number, number]) => b.extend(c))
     m.fitBounds(b, { padding: 60, pitch: 50, duration: 1800 })
@@ -482,7 +484,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       <div className="map-tools">
         <button onClick={toggle3d} className={is3d ? 'on' : ''}>{is3d ? '3D' : '2D'}</button>
         <button onClick={() => setRotating(r => !r)} className={rotating ? 'on' : ''} title="Kamerayı döndür">⟳</button>
-        <button onClick={() => map.current?.flyTo({ ...START, duration: 1500 })} title="Başlangıç görünümü">⌂</button>
+        <button onClick={() => map.current?.flyTo({ ...start(), duration: 1500 })} title="Başlangıç görünümü">⌂</button>
       </div>
     </div>
   )
