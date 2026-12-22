@@ -1,7 +1,7 @@
 // Arayüzdeki Türkçe metinleri çıkarır ve İngilizce sözlükte eksik olanları listeler.
 //   node scripts/i18n/extract.cjs            eksikler (yoksa çıkış kodu 0)
 // Kural src/jsx/jsx-runtime.ts ile aynıdır: yan yana metin ve ifade tek anahtar olur, ifadeler {0}, {1}...
-// LiveUS.tsx ve Airports.tsx baştan İngilizce yazıldıkları için dışarıda kalır. API metinleri için scripts/i18n/extract_api.py; ikisinin çıktısı aynı sözlükte (src/i18n/en.json).
+// LiveUS.tsx, Airports.tsx ve RoadEvents.tsx baştan İngilizce yazıldıkları için dışarıda kalır. API metinleri için scripts/i18n/extract_api.py; ikisinin çıktısı aynı sözlükte (src/i18n/en.json).
 const fs = require('fs'), path = require('path')
 const web = path.resolve(__dirname, '../../apps/web')
 const ts = require(path.join(web, 'node_modules/typescript'))
@@ -23,7 +23,7 @@ function join(n) {
   const go = x => plus(x) ? go(x.left) + go(x.right) : ts.isParenthesizedExpression(x) && plus(x.expression) ? go(x.expression) : ts.isStringLiteralLike(x) ? x.text : ts.isTemplateExpression(x) ? tpl(x).replace(/\{\d+\}/g, () => `{${i++}}`) : `{${i++}}`
   return go(n)
 }
-for (const f of walk(path.join(web, 'src')).filter(f => !/i18n|vite-env|jsx-|LiveUS|Airports/.test(f))) {
+for (const f of walk(path.join(web, 'src')).filter(f => !/i18n|vite-env|jsx-|LiveUS|Airports|[rR]oadEvents/.test(f))) {
   const sf = ts.createSourceFile(f, fs.readFileSync(f, 'utf8'), 99, true, f.endsWith('x') ? 4 : 3)
   const map = f.endsWith('MapView.tsx')
   ;(function visit(n) {

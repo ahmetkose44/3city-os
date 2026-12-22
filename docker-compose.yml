@@ -48,6 +48,10 @@ services:
       TOMTOM_ROUTING_BUDGET: ${TOMTOM_ROUTING_BUDGET:-2000}
       TOMTOM_FEED_URL: ${TOMTOM_FEED_URL:-}
       TOMTOM_DATEX_URL: ${TOMTOM_DATEX_URL:-}
+      # 511NY kaza, kapanma ve yol çalışması (yalnız New York paketleri). Boşsa yalnız TomTom kayıtları görünür.
+      NY511_USER: ${NY511_USER:-}
+      NY511_PASSWORD: ${NY511_PASSWORD:-}
+      NY511_EVENTS_URL: ${NY511_EVENTS_URL:-}
       # NASA Black Marble gece ışığı ve elektrik kesintisi (bkz. docs/nasa-gece-isigi.md). Boşsa katman kapalı.
       EARTHDATA_TOKEN: ${EARTHDATA_TOKEN:-}
       # Ücretsiz çevre kaynakları (bkz. docs/cevre-kaynaklari.md): hava tahmini anahtarsız; uydu için CDSE hesabı

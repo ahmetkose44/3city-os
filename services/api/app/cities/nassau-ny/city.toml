@@ -43,6 +43,7 @@ notice = "Demonstration. Not an official Nassau County website."
 address_search = true           # "Go to address" box (addresses.json.gz)
 street_labels = true            # street names on the map
 airports = true                 # "Airports" section and layer (airports.geojson, live aircraft, FAA status)
+road_events = true              # crashes, closures and roadwork on the Traffic page (511NY and TomTom)
 section_layers = true           # each section shows only its own map layers
 split_weather_traffic = true    # "Weather" and "Traffic" as two menu entries instead of one
 
@@ -125,6 +126,7 @@ authority = "Nassau County OEM"
 quake_auto_send_m = 0                   # never auto-send in the US pack
 
 [sources]
+road_events = ["511ny"]               # crashes, closures, roadwork; needs NY511_USER and NY511_PASSWORD (free, approved by NYSDOT)
 quakes = ["usgs"]
 weather = "open-meteo"                  # NWS gridpoint forecasts are an alternative
 weather_alerts = ["nws"]                # api.weather.gov active alerts (keyless, needs a User-Agent)

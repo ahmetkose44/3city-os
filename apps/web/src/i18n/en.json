@@ -2086,5 +2086,14 @@
 "Yalnızca herkese açık içerik izlenir (KVKK).": "Only public content is monitored.",
 "TomTom karo": "TomTom tile",
 "TomTom segment": "TomTom segment",
-"TomTom DATEX II": "TomTom DATEX II"
+"TomTom DATEX II": "TomTom DATEX II",
+"Kaza, kapanma ve yol çalışması": "Crashes, closures and roadwork",
+"{0} · K yönünden": "{0} · from the N",
+"{0} · G yönünden": "{0} · from the S",
+"{0} · D yönünden": "{0} · from the E",
+"{0} · B yönünden": "{0} · from the W",
+"K yönünden": "from the N",
+"G yönünden": "from the S",
+"D yönünden": "from the E",
+"B yönünden": "from the W"
 }

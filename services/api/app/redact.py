@@ -11,7 +11,7 @@ import re
 _QUERY = re.compile(r"(?i)([?&;](?:key|api_key|apikey|api-key|token|access_token|secret|client_secret|password|sig|signature)=)[^&\s\"'<>]+")
 _HEADER = re.compile(r"(?i)((?:authorization|tomtom-api-key|x-api-key|api-key)[\"']?\s*[:=]\s*[\"']?)(?:bearer\s+|basic\s+)?[^\s\"',}]+")
 _SECRET_ENVS = ("TOMTOM_API_KEY", "FIRMS_API_KEY", "OPENSKY_CLIENT_SECRET", "ANTHROPIC_API_KEY", "BLUESKY_APP_PASSWORD",
-                "SMS_PASSWORD", "FCM_ACCESS_TOKEN", "CITIZEN_PEPPER", "EARTHDATA_TOKEN",
+                "SMS_PASSWORD", "FCM_ACCESS_TOKEN", "CITIZEN_PEPPER", "EARTHDATA_TOKEN", "NY511_PASSWORD",
                 "CDSE_CLIENT_SECRET", "OPENMETEO_API_KEY")
 
 

@@ -8,7 +8,7 @@ const BASE: Key[] = ['buildings', 'roads', 'water', 'labels']
 const GENERAL: Key[] = ['incidents', 'quakes', 'fires', 'eonet']
 const SECTION: Partial<Record<View, Key[]>> = {
   command: GENERAL, decision: GENERAL,
-  grid: ['grid'], sensors: ['sensors'], water: ['assets'], weather: ['assets'], traffic: ['traffic'], mobility: ['traffic', 'assets'],
+  grid: ['grid'], sensors: ['sensors'], water: ['assets'], weather: ['assets'], traffic: ['traffic', 'roadevents'], mobility: ['traffic', 'assets'],
   transit: ['transit', 'vehicles'], airports: ['airports', 'aircraft'], infra: ['infra'], ops: ['works', 'vehicles'],
   emergency: ['incidents', 'vehicles', 'assets', 'quakes', 'fires'], complaints: ['complaints', 'teams'], citizen: ['complaints'], field: ['teams', 'complaints'],
 }

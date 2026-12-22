@@ -9,6 +9,7 @@ import { LayersButton, LegendChip, useStored } from './LayersPanel'
 import { inSection, sectionLayers } from './sectionLayers'
 import MapView, { BUILDING_USE, POI_CATS, RISK, VEHICLE_KINDS, type BuildingMode, type ChoroMode, type Layers } from './MapView'
 import Airports from './panels/Airports'
+import RoadEvents from './panels/RoadEvents'
 import Alerts from './panels/Alerts'
 import Approvals from './panels/Approvals'
 import Command, { useKpis } from './panels/Command'
@@ -92,6 +93,7 @@ export default function App() {
   const transit = usePoll<Any>('/api/v1/city/transit', t, 30000).data
   const infra = usePoll<Any>(layers.infra || view === 'infra' ? '/api/v1/city/infra' : null, 'all', 0).data
   // Dış canlı katmanlar: uçaklar 10 sn, yangın 5 dk, EONET 30 dk (sunucu da önbellekler)
+  const roadEvents = usePoll<Any>(city()?.ui?.road_events && (layers.roadevents || view === 'traffic') ? '/api/v1/portal/road-events' : null, 'all', 60000).data
   const aircraft = usePoll<Any>(layers.aircraft ? '/api/v1/ext/aircraft' : null, 'all', 10000).data
   const airports = usePoll<Any>(hasAirports() && (layers.airports || view === 'airports') ? '/api/v1/portal/airports' : null, 'all', view === 'airports' ? 10000 : 60000).data
   const traffic = usePoll<Any>(layers.traffic ? '/api/v1/traffic/state' : null, t, 30000).data
@@ -148,12 +150,12 @@ export default function App() {
     districts: districts ?? undefined, neighborhoods: neighborhoods ?? undefined, assets: only('assets', assets),
     incidents: incidents.data ?? undefined, quakes: quakes ?? undefined,
     coverage: coverage ? { stations: coverage.stations, recommended: coverage.recommended_new_station } : undefined,
-    quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: only('poi', poi), nbValues, airports: airports?.map,
+    quakeResult: quake, focus, complaints: complaints.data?.map, teams: teams.data ?? undefined, poi: only('poi', poi), nbValues, airports: airports?.map, roadEvents: roadEvents?.map,
     vehicles: only('vehicles', fleet), transitLines: transit?.lines, transitStops: transit?.stops, infra: infra ?? undefined, zoning: zoning ?? undefined, aircraft: aircraft ?? undefined, fires: fires ?? undefined, eonet: eonet ?? undefined,
     traffic: traffic ?? undefined, trafficPlan: trafficPlan ?? undefined, gridCells: gridCells ?? undefined, nightLights: nightLights ?? undefined, airSat: airSat?.zones, heat: heatMap?.cells, gridOfficers: gridOfficers ?? undefined, airSensors: sensorsAir.data?.sensors, poles: sensorsPoles.data?.poles,
     cameras: traffic && { type: 'FeatureCollection', features: traffic.cameras.map((k: Any) => ({ type: 'Feature', id: k.id, properties: k, geometry: { type: 'Point', coordinates: [k.lon, k.lat] } })) } as FC,
     works: ops && { type: 'FeatureCollection', features: [...ops.works.urgent, ...ops.works.planned, ...ops.works.permits].map((w: Any) => ({ type: 'Feature', id: w.id, properties: w, geometry: { type: 'Point', coordinates: [w.lon, w.lat] } })) } as FC,
-  }), [view, airports, districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, nightLights, airSat, heatMap, gridOfficers, sensorsAir.data, sensorsPoles.data])
+  }), [view, airports, roadEvents, districts, neighborhoods, assets, incidents.data, quakes, coverage, quake, focus, complaints.data, teams.data, poi, nbValues, fleet, transit, infra, ops, zoning, aircraft, fires, eonet, traffic, trafficPlan, gridCells, nightLights, airSat, heatMap, gridOfficers, sensorsAir.data, sensorsPoles.data])
 
   return (
     <div className="app">
@@ -220,6 +222,7 @@ export default function App() {
         {view === 'decision' && <Decision tenant={t} go={v => setView(toView(v))} />}
         {(view === 'mgmt' || view === 'tenders') && <Mgmt initial={view === 'tenders' ? 'tenders' : 'assistant'} tenant={t} go={v => setView(toView(v))} focus={setFocus} onZoning={setZoning} />}
         {view === 'transit' && <Transit tenant={t} fleet={fleet} lines={transit?.lines} focus={setFocus} />}
+        {view === 'traffic' && roadEvents && <RoadEvents data={roadEvents} focus={setFocus} />}
         {view === 'airports' && <Airports data={airports} focus={setFocus} />}
         {view === 'infra' && <Infra tenant={t} nets={nets} setNets={setNets} infra={infra} focus={setFocus} />}
         {view === 'ops' && <Ops tenant={t} fleet={fleet} focus={setFocus} />}

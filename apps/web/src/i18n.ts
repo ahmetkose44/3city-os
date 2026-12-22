@@ -154,7 +154,7 @@ export type CityConfig = {
   admin: { unit: string; unit_label: Record<string, string>; officer_role: string; officer_label: Record<string, string> }
   brand?: { name: string; parts?: [string, string][]; subtitle?: string; notice?: string }
   terms?: Partial<Record<Locale, Record<string, string>>>
-  ui?: { split_weather_traffic?: boolean; address_search?: boolean; street_labels?: boolean; airports?: boolean; section_layers?: boolean }
+  ui?: { split_weather_traffic?: boolean; address_search?: boolean; street_labels?: boolean; airports?: boolean; road_events?: boolean; section_layers?: boolean }
   hotline: { number: string; name: string }
 }
 let CITY: CityConfig | null = null

@@ -42,6 +42,10 @@ OIDC_PUBLIC_URL = os.environ.get("OIDC_PUBLIC_URL", "http://localhost:8081")    
 OIDC_REALM = os.environ.get("OIDC_REALM", "3city")
 
 # TomTom trafik (bkz. docs/tomtom-trafik.md). Anahtar yoksa hiçbir istek atılmaz, temsili kamera akışı sürer.
+# 511NY (New York State DOT) olay akışı: ücretsiz, NYSDOT onayından sonra kullanıcı adı ve parola verilir
+NY511_USER = os.environ.get("NY511_USER", "").strip()
+NY511_PASSWORD = os.environ.get("NY511_PASSWORD", "").strip()
+NY511_EVENTS_URL = os.environ.get("NY511_EVENTS_URL") or "https://nysdot.carsprogram.org/carsapi_v1/api/events"
 TOMTOM_API_KEY = os.environ.get("TOMTOM_API_KEY", "")
 TOMTOM_BASE_URL = os.environ.get("TOMTOM_BASE_URL", "https://api.tomtom.com").rstrip("/")
 TOMTOM_API_FAMILY = os.environ.get("TOMTOM_API_FAMILY", "orbis")          # orbis (apiVersion=2) | legacy (v4/v5)

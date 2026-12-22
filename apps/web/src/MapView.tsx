@@ -1,6 +1,7 @@
 // Gerçek 3D Malatya: Overture/OSM bina hacimleri (API vektör karoları), AWS arazi modeli,
 // gerçek ilçe ve mahalle sınırları; üzerine canlı varlıklar, olaylar, depremler ve senaryo sonuçları.
 import * as maplibregl from 'maplibre-gl'
+import { ROAD_EVENT } from './roadEvents'
 import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from 'maplibre-gl'
 // MapLibre 6 işçisini paketleyiciye açıkça ver (üretim derlemesinde göreli yol çalışmıyor)
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
@@ -11,7 +12,7 @@ import { bcp47, city, tr, translateHtml } from './i18n'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social' | 'score'
-export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean; grid: boolean; sensors: boolean; ntl?: boolean; airsat?: boolean; heat?: boolean; airports?: boolean }
+export type Layers = { buildings: boolean; roads: boolean; water: boolean; labels: boolean; assets: boolean; incidents: boolean; quakes: boolean; coverage: boolean; complaints: boolean; teams: boolean; poi: boolean; vehicles: boolean; transit: boolean; infra: boolean; works: boolean; aircraft: boolean; fires: boolean; eonet: boolean; daynight: boolean; traffic: boolean; grid: boolean; sensors: boolean; ntl?: boolean; airsat?: boolean; heat?: boolean; airports?: boolean; roadevents?: boolean }
 
 export type Overlays = {
   districts?: FC; neighborhoods?: FC; assets?: FC; incidents?: FC; quakes?: FC
@@ -21,7 +22,7 @@ export type Overlays = {
   complaints?: FC; teams?: FC; poi?: FC
   nbValues?: Record<string, number> | null   // sosyal göstergeler: mahalle başına değer (renklendirme)
   vehicles?: FC; transitLines?: FC; transitStops?: FC; infra?: FC; works?: FC; zoning?: FC
-  airports?: FC; aircraft?: FC; fires?: FC; eonet?: FC
+  airports?: FC; roadEvents?: FC; aircraft?: FC; fires?: FC; eonet?: FC
   traffic?: FC; cameras?: FC; trafficPlan?: FC   // akıllı yönlendirme: yük oranı, kameralar, seçili öneri
   gridCells?: FC; gridOfficers?: FC                // grid yönetimi: mahalle hücreleri ve muhtarlar (ya da 500 m hücreler)
   airSat?: FC; heat?: FC                           // Sentinel-5P bölgeleri, Landsat yaz sıcaklığı
@@ -176,7 +177,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     m.on('load', () => {
       m.setTerrain({ source: 'dem', exaggeration: 1.35 })
       const gj = (id: string) => m.addSource(id, { type: 'geojson', data: EMPTY, promoteId: 'id' })
-      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'airports', 'aircraft', 'fires', 'eonet', 'night', 'traffic', 'cameras', 'traffic-plan', 'grid-cells', 'grid-officers', 'air-sensors', 'poles', 'ntl-cells', 'airsat', 'heat'].forEach(gj)
+      ;['districts', 'neighborhoods', 'assets', 'incidents', 'quakes', 'coverage', 'faults', 'newstation', 'complaints', 'teams', 'poi', 'vehicles', 'transit-lines', 'transit-stops', 'infra', 'works', 'zoning', 'airports', 'road-events', 'aircraft', 'fires', 'eonet', 'night', 'traffic', 'cameras', 'traffic-plan', 'grid-cells', 'grid-officers', 'air-sensors', 'poles', 'ntl-cells', 'airsat', 'heat'].forEach(gj)
 
       // Başlangıçta da durum (feature-state) okuyan ifade: sabit renkten bu ifadeye sonradan geçmek MapLibre'de hata veriyor
       m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#000814', 'fill-opacity': 0.35 } })
@@ -306,6 +307,10 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
         'text-field': ['step', ['zoom'], ['get', 'code'], 11, ['get', 'name']], 'text-font': ['Noto Sans Regular'], 'text-size': ['case', ['==', ['get', 'kind'], 'airport'], 14, 10.5], 'text-offset': [0, -1.1], 'text-anchor': 'bottom',
         'symbol-sort-key': ['case', ['get', 'faa_status'], 0, ['==', ['get', 'kind'], 'airport'], 1, 2] },
         paint: { 'text-color': EXT_COLORS.airport, 'text-halo-color': '#0b0b0b', 'text-halo-width': 1.6 } })
+      // Kaza, kapanma, yol çalışması (511NY, TomTom)
+      m.addLayer({ id: 'road-events', type: 'circle', source: 'road-events', layout: { visibility: 'none' }, paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 4, 14, 8], 'circle-stroke-color': '#0b0b0b', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'viewport',
+        'circle-color': ['match', ['get', 'kind'], ...Object.entries(ROAD_EVENT).flatMap(([k, v]) => [k, v[1]]), '#ffffff'] as unknown as maplibregl.ExpressionSpecification } })
       // Canlı uçaklar (ADS-B): açık mavi-beyaz, havalimanına yaklaşanlar büyük
       m.addLayer({ id: 'aircraft', type: 'circle', source: 'aircraft', paint: {
         'circle-radius': ['case', ['to-boolean', ['get', 'approach']], 7, 5], 'circle-color': EXT_COLORS.aircraft,
@@ -329,7 +334,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       // Etkileşim: üzerine gelince ipucu, tıklayınca ayrıntı paneli
       hoverPopup.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-pop', offset: 12 })
       let hoveredNb: string | number | undefined
-      const interactive = ['air-sensors', 'poles', 'grid-officers', 'cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'airports', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'grid-cells', 'ntl-cells', 'heat', 'airsat', 'nb-fill']
+      const interactive = ['road-events', 'air-sensors', 'poles', 'grid-officers', 'cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'airports', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'grid-cells', 'ntl-cells', 'heat', 'airsat', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
         m.getCanvas().style.cursor = f ? 'pointer' : ''
@@ -389,6 +394,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     set('works', overlays.works)
     set('zoning', overlays.zoning)
     set('airports', overlays.airports)
+    set('road-events', overlays.roadEvents)
     set('aircraft', overlays.aircraft)
     set('fires', overlays.fires)
     set('eonet', overlays.eonet)
@@ -441,6 +447,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     ;['transit-lines', 'transit-stops'].forEach(l => vis(l, layers.transit))
     vis('works', layers.works)
     ;['airports', 'airport-labels', 'runways'].forEach(l => vis(l, !!layers.airports))
+    vis('road-events', !!layers.roadevents)
     ;['aircraft', 'aircraft-labels'].forEach(l => vis(l, layers.aircraft))
     vis('fires', layers.fires)
     vis('eonet', layers.eonet)
@@ -556,6 +563,8 @@ function tooltipHtml(f: MapGeoJSONFeature) {
     }
     case 'aircraft':
       return `<b style="color:${EXT_COLORS.aircraft}">✈ ${esc(p.callsign)}</b><br>${p.alt_m != null ? esc(p.alt_m) + ' m · ' : ''}${esc(p.speed_kmh)} km/sa · ${esc(p.country ?? [p.model, p.registration].filter(Boolean).join(' · '))}${p.approach ? '<br><small>' + esc(p.approach) + '</small>' : ''}<br><small>${p.country ? 'OpenSky' : 'adsb.lol'} (ADS-B)${p.id?.startsWith('mock') ? ' · temsili' : ''}</small>`
+    case 'road-events':
+      return `<b style="color:${ROAD_EVENT[p.kind]?.[1]}">${ROAD_EVENT[p.kind]?.[0]}</b>${p.road ? `<br>${esc(p.road)}` : ''}${p.text ? `<br><span>${esc(p.text)}</span>` : ''}<br><small>${esc(p.source)}</small>`
     case 'airports':
       return `<b style="color:${EXT_COLORS.airport}">${esc(p.name)}</b><br>${esc(p.code)}<br><small>FAA</small>`
     case 'fires':

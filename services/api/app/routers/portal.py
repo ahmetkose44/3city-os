@@ -6,9 +6,9 @@ import time
 
 from fastapi import APIRouter, HTTPException
 
-from .. import city
+from .. import city, db
 from ..integrations import airports as air
-from ..integrations import nws, us_hazards
+from ..integrations import ny511, nws, us_hazards
 from ..integrations.feed import Feed
 from ..transit import board
 
@@ -74,6 +74,16 @@ def airports():
     if not air.ENABLED:
         raise HTTPException(404, "This city pack has no airports")
     return {**air.board(), "map": us_hazards.reference("airports.geojson")}
+
+
+@router.get("/road-events")
+def road_events():
+    """Crashes, closures and roadwork from 511NY and TomTom, each event once, with its source and time."""
+    _enabled()
+    if not ny511.ENABLED:
+        raise HTTPException(404, "This city pack has no road events")
+    with db.pool().connection() as c:
+        return ny511.board(c)
 
 
 @router.get("/conditions")
