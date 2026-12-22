@@ -1,5 +1,6 @@
 // Arayüz dili (tr, en, es). Anahtar Türkçe metnin kendisidir; değişen parçalar {0}, {1} ile yazılır (i18n/en.json, i18n/es.json).
 // Çeviri ekrana çizilirken yapılır (jsx/jsx-runtime.ts), panellerde ayrıca tr() gerekmez; eksik metin Türkçe görünür. Dil şehir paketinden gelir (/api/v1/city/config), kullanıcı üst banttan değiştirebilir.
+import codeWords from './i18n/codes.json'
 import { useEffect, useState } from 'react'
 import EN_JSON from './i18n/en.json'
 import ES_JSON from './i18n/es.json'
@@ -121,14 +122,17 @@ export function translateRun(whole: string, parts: string[]): string {
 const percent = (s: string): string => LOCALE === 'tr' ? s : s.replace(/(^|[\s(])%(\d+(?:[.,]\d+)*)/g, '$1$2%')
 // Değeri olmayan yer Türkçede "—", diğer dillerde "N/A"
 const noData = (s: string): string => LOCALE === 'tr' ? s : s.replace(/%—|—%/g, 'N/A')
+/** Kayıt kodlarındaki Türkçe kısaltmalar ("EK-GC-FEN", "IHB-16728"); veritabanındaki kod değişmez, yalnız görünen metin çevrilir. */
+const CODE = new RegExp(`\\b(?:${Object.keys(codeWords).join('|')})(?=-[\\dA-Zn])|(?<=\\b[A-Z]{2,5}-(?:[A-Z]{2,3}-)?)(?:FEN|TMZ|ZAB|SU|UL|SOS)(?=-?\\d|\\b)`, 'g')
+const codes = (s: string): string => LOCALE === 'tr' ? s : s.replace(CODE, c => (codeWords as Record<string, string>)[c])
 /** Ekrana giden metin: çeviri ve yerel ölçü birimleri */
-export const display = (s: string): string => LOCALE !== 'tr' && /^\s*%?—%?\s*$/.test(s) ? 'N/A' : localUnits(noData(percent(translate(s))))
-export const displayRun = (whole: string, parts: string[]): string => localUnits(noData(translateRun(whole, parts)))
+export const display = (s: string): string => LOCALE !== 'tr' && /^\s*%?—%?\s*$/.test(s) ? 'N/A' : localUnits(codes(noData(percent(translate(s)))))
+export const displayRun = (whole: string, parts: string[]): string => localUnits(codes(noData(translateRun(whole, parts))))
 /** Harita balonu gibi hazır HTML: yalnız etiketlerin arasındaki metin çevrilir. */
 export function translateHtml(html: string): string {
   return LOCALE === 'tr' ? html : html.split(/(<[^>]*>)/).map(x => (x.startsWith('<') ? x : display(x))).join('')
 }
-export const tr = (s: string): string => translate(s)
+export const tr = (s: string): string => codes(translate(s))
 /** Tarih/saat için dil etiketi */
 export function bcp47(): string { return { tr: 'tr-TR', en: 'en-US', es: 'es-US' }[LOCALE] }
 

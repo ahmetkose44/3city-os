@@ -107,6 +107,17 @@ for f in (ROOT / "data/cities/nassau-ny/geo").glob("*.geojson"):
 for s, f in found:
     if s not in known and s not in IGNORE and turkish(s):
         missing.setdefault(s, f)
+# Kayıt kodları ("EK-GC-FEN"): Türkçe kısaltmanın karşılığı codes.json'da olmalı; İngilizce ya da evrensel olanlar burada
+CODES = json.loads((ROOT / "apps/web/src/i18n/codes.json").read_text(encoding="utf-8"))
+ENGLISH_CODES = set("""AP CM CO DMA GC GRD GTFS HM IPAWS LB NGSI NH OB PRM RT RW SHA URG UTF WWW ADS ITS ISO GMT UTC API HTTP CC BY
+                       JSON LD CAP SAME EAS RSS FAA NASR USGS NWS NOAA FEMA""".split())
+for f in sorted(APP.rglob("*.py")):
+    src = f.read_text(encoding="utf-8")
+    found_codes = set(re.findall(r"""["'`:]([A-Z]{2,5})-(?=[\dA-Z{"'%])""", src))
+    if f.name == "nassau.py":   # ekip birimleri: ("FEN", "Highways", …)
+        found_codes |= {u for u in re.findall(r'\("([A-Z]{2,5})", "', src)} | set(re.findall(r"""-([A-Z]{2,5})\d?["']""", src))
+    for c in found_codes - CODES.keys() - ENGLISH_CODES:
+        missing.setdefault(f"{c}-", f"{f.relative_to(APP)} (codes.json)")
 for s, f in missing.items():
     print(f"{f}\t{s!r}")
 print(f"{len(missing)} eksik", file=sys.stderr)
