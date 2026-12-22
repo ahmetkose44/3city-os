@@ -48,9 +48,12 @@ def test_departures_order_delay_and_terminus():
 def test_vehicles_need_coordinates():
     m = message()
     m.entity.add(id="a").vehicle.stop_id = "101N"
-    v = m.entity.add(id="b").vehicle
-    v.position.latitude, v.position.longitude, v.timestamp = 40.74, -73.64, NOW
-    assert [(x["lat"], x["bearing"]) for x in transit.vehicles(m)] == [(40.74, None)]
+    add_trip(m, "t", [(MINEOLA, NOW)])
+    for key, at in (("b", NOW), ("finished", NOW - 1800)):
+        v = m.entity.add(id=key).vehicle
+        v.trip.trip_id = "t"
+        v.position.latitude, v.position.longitude, v.timestamp = 40.74, -73.64, at
+    assert [(x["lat"], x["bearing"], x["route_id"]) for x in transit.vehicles(m)] == [(40.74, None, "4")]
 
 
 def test_alerts_only_in_force_and_plain_text():

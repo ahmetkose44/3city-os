@@ -13,6 +13,7 @@ from . import sources
 from .fetch import get
 
 DATA = Path(__file__).parent / "data"
+POSITION_MAX_AGE_S = 600
 
 
 @lru_cache
@@ -61,7 +62,12 @@ def trips(msg: rt.FeedMessage) -> list[dict]:
 
 
 def vehicles(msg: rt.FeedMessage) -> list[dict]:
-    """Trains that report a position. Subway trains report a stop but no coordinates, so they are not here."""
+    """Trains that report a position. Subway trains report a stop but no coordinates, so they are not here.
+
+    LIRR leaves the route empty on positions and keeps finished trains in the feed with their last position, so the
+    route comes from the trip and positions older than POSITION_MAX_AGE_S are dropped.
+    """
+    route = {e.trip_update.trip.trip_id: e.trip_update.trip.route_id for e in msg.entity if e.HasField("trip_update")}
     out = []
     for ent in msg.entity:
         if not ent.HasField("vehicle") or not ent.vehicle.HasField("position"):
@@ -69,7 +75,10 @@ def vehicles(msg: rt.FeedMessage) -> list[dict]:
         v = ent.vehicle
         if not (v.position.latitude and v.position.longitude):
             continue
-        out.append({"trip_id": v.trip.trip_id, "route_id": v.trip.route_id, "stop_id": v.stop_id,
+        if v.timestamp and msg.header.timestamp - v.timestamp > POSITION_MAX_AGE_S:
+            continue
+        out.append({"trip_id": v.trip.trip_id, "route_id": v.trip.route_id or route.get(v.trip.trip_id, ""),
+                    "stop_id": v.stop_id,
                     "lat": round(v.position.latitude, 5), "lon": round(v.position.longitude, 5),
                     "bearing": v.position.bearing if v.position.HasField("bearing") else None,
                     "at": _iso(v.timestamp)})
