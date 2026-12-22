@@ -36,11 +36,13 @@ export function WeatherCard({ tenant }: { tenant: string }) {
       {!w ? <p className="muted">Yükleniyor…</p> : !w.points.length ? <p className="muted">Tahmin henüz alınmadı (env-feed servisi saatte bir çeker).</p> : (
         <>
           <ul className="incidents">
-            {w.warnings.length === 0 && <li><Pill level="ok">Uyarı yok</Pill><small>Önümüzdeki 24 saatte ekip gerektiren hava beklenmiyor.</small></li>}
-            {group(w.warnings).map((g: Any) => (
-              <li key={g.key}><Pill level={LV[g.level]}>{g.label}</Pill> {g.key === 'buzlanma' || g.key === 'don' ? 'en düşük' : 'en çok'} <b>{n1(g.value)} {g.unit}</b>
-                <small>{g.points.join(', ')} · {hhTR(g.at)} civarı başlıyor · {g.team}</small></li>))}
+            {(p?.warnings ?? []).length === 0 && <li><Pill level="ok">Uyarı yok</Pill><small>{p?.name}: önümüzdeki 24 saatte ekip gerektiren hava beklenmiyor.</small></li>}
+            {(p?.warnings ?? []).map((x: Any) => (
+              <li key={x.key}><Pill level={LV[x.level]}>{x.label}</Pill> {p.name} · {x.key === 'buzlanma' || x.key === 'don' ? 'en düşük' : 'en çok'} <b>{n1(x.value)} {x.unit}</b>
+                <small>{hhTR(x.at)} civarı başlıyor · {x.team}</small></li>))}
           </ul>
+          {w.warnings.length > 0 && <p className="muted"><small><b>Kent genelinde:</b> {group(w.warnings).map((g: Any) =>
+            `${g.label} ${n1(g.value)} ${g.unit} (${g.points.join(', ')})`).join(' · ')}</small></p>}
           {p && <>
             <table className="tbl" style={{ marginTop: 8 }}><thead><tr><th>Gün</th><th>En düşük / yüksek</th><th>Kar</th><th>Yağış</th><th>Rüzgâr hamlesi</th></tr></thead><tbody>
               {p.days.map((d: Any) => <tr key={d.date}><td>{dTR(d.date)}</td><td>{deg(d.tmin)}° / {deg(d.tmax)}°</td><td>{d.snow_cm ? `${n1(d.snow_cm)} cm` : '—'}</td>
