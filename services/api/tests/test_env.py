@@ -66,3 +66,71 @@ def test_latest_summer():
     assert heat.latest_summer(date(2026, 12, 21)) == 2026
     assert heat.latest_summer(date(2027, 7, 1)) == 2026
     _ = datetime
+
+
+class _Resp:
+    def __init__(self, code, headers=None, body=None, text=""):
+        self.status_code, self.headers, self._b, self.text = code, headers or {}, body or {}, text
+
+    def json(self):
+        return self._b
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+def _client(seq, sleeps, monkeypatch):
+    it = iter(seq)
+
+    class C:
+        def __init__(self, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def post(self, *a, **k): return next(it)
+    monkeypatch.setattr(cdse.httpx, "Client", C)
+    monkeypatch.setattr(cdse, "token", lambda: "t")
+    monkeypatch.setattr(cdse.time, "sleep", lambda s: sleeps.append(s))
+    cdse._window.clear()
+
+
+OK = {"data": [{"interval": {"from": "2026-07-01T00:00:00Z", "to": "2026-10-01T00:00:00Z"},
+                "outputs": {"default": {"bands": {"B0": {"stats": {"sampleCount": 10, "noDataCount": 2, "mean": 31.5, "max": 40}}}}}}]}
+
+
+def test_statistics_retries_after_429(monkeypatch):
+    sleeps = []
+    _client([_Resp(429, {"retry-after": "7"}), _Resp(200, {"x-processingunits-spent": "1.5"}, OK)], sleeps, monkeypatch)
+    rows = cdse.statistics({})
+    assert rows[0]["mean"] == 31.5 and 7 in sleeps and cdse.PU_LAST["spent"] == 1.5
+
+
+def test_statistics_gives_up_as_rate_limited(monkeypatch):
+    sleeps = []
+    _client([_Resp(429)] * 5, sleeps, monkeypatch)
+    try:
+        cdse.statistics({})
+        raise AssertionError("beklenmedi")
+    except cdse.RateLimited:
+        pass
+    assert [s for s in sleeps if s >= 5][:3] == [5, 10, 20]   # Retry-After yoksa üstel bekleme
+
+
+def test_statistics_monthly_quota(monkeypatch):
+    _client([_Resp(403, text="INSUFFICIENT_PROCESSING_UNITS")], [], monkeypatch)
+    try:
+        cdse.statistics({})
+        raise AssertionError("beklenmedi")
+    except cdse.QuotaExceeded:
+        pass
+
+
+def test_pace_waits_when_minute_full(monkeypatch):
+    sleeps = []
+    _client([], sleeps, monkeypatch)
+    now = cdse.time.time()
+    cdse._window.extend([(now - 30, 2.0)] * cdse.config.CDSE_REQ_PER_MIN)
+    t = iter([now, now + 31, now + 31, now + 31])
+    monkeypatch.setattr(cdse.time, "time", lambda: next(t, now + 31))
+    cdse._pace()
+    assert sleeps and sleeps[0] >= 30

@@ -41,3 +41,13 @@ Türkiye için hazır ve ücretsiz bir hız ürünü yok: Avrupa Zemin Hareketi 
 NASA OPERA yalnız Kuzey Amerika. COMET LiCSAR (Leeds) Türkiye dahil ham Sentinel-1 interferogramlarını ücretsiz verir
 (≈ 100 m, OGL v3) ama bina ölçeğinde hız için LiCSBAS ya da benzeri zaman serisi işlemesi gerekir (ayrı sunucu, günler).
 Seçenekler: üniversite işbirliği (ör. ODTÜ, İTÜ InSAR grupları), ticari InSAR hizmeti ya da kendi işleme hattı.
+
+
+## Copernicus hız sınırı ve kota (2026-12-22)
+
+- Ücretsiz hesap: dakikada 300 istek ve 300 işlem birimi (PU), ayda 10.000 istek ve 10.000 PU.
+- İstemci istekleri aralıklı gönderir (varsayılan dakikada 100 istek ve 200 PU: `CDSE_REQ_PER_MIN`, `CDSE_PU_PER_MIN`).
+- 429 gelirse `Retry-After` kadar, başlık yoksa 5, 10, 20, 40 sn bekleyip tekrar dener. 5 denemede geçmezse tur bırakılır ve bir saat sonra kaldığı yerden devam eder.
+- Aylık sınır (403 INSUFFICIENT…) ayrı ele alınır: o ay başka istek atılmaz. Harcanan PU `x-processingunits-spent` başlığından okunur, `api_quota.pu` sütununda tutulur (bütçe `CDSE_PU_BUDGET`, varsayılan 8.000).
+- Isı adası yarım kaldıysa eksik mahalleler sonraki turda alınır.
+- Sentinel-5P kalite eşiği: NO₂ ≥ 0,75, SO₂ ≥ 0,5. Hızlı (NRTI) ve sonradan işlenen (OFFL) ürünler birlikte kullanılır. Kışın bulut ve kar yüzünden günlerin yarısından fazlası boş gelebilir; kart kapsama oranını gösterir.

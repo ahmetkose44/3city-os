@@ -86,3 +86,6 @@ CDSE_CLIENT_SECRET = os.environ.get("CDSE_CLIENT_SECRET", "").strip()
 CDSE_TOKEN_URL = os.environ.get("CDSE_TOKEN_URL", "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token")
 CDSE_STATS_URL = os.environ.get("CDSE_STATS_URL", "https://sh.dataspace.copernicus.eu/api/v1/statistics")
 CDSE_BUDGET = int(os.environ.get("CDSE_BUDGET", "8000"))                  # ücretsiz hesap ayda 10.000 istek
+CDSE_PU_BUDGET = float(os.environ.get("CDSE_PU_BUDGET", "8000"))          # ve 10.000 işlem birimi (PU)
+CDSE_REQ_PER_MIN = int(os.environ.get("CDSE_REQ_PER_MIN", "100"))         # sınır 300; güvenli pay
+CDSE_PU_PER_MIN = float(os.environ.get("CDSE_PU_PER_MIN", "200"))         # sınır 300

@@ -21,9 +21,11 @@ def status(me: Identity = Ident):
         q = c.execute("""SELECT product, used, budget, last_error FROM api_quota WHERE provider='cdse'
                          AND month = date_trunc('month', now())::date""").fetchall()
         w = c.execute("SELECT max(fetched_at) AS last FROM weather_forecast").fetchone()
+        pu = cdse.pu_used(c)
     return {"weather": {"enabled": config.OPENMETEO_ENABLED, "last": w["last"],
                         "licence": "ticari" if config.OPENMETEO_API_KEY else "ücretsiz (ticari olmayan)"},
             "cdse": {"enabled": cdse.enabled(), "budget": config.CDSE_BUDGET, "used": sum(r["used"] for r in q),
+                     "pu_used": round(pu, 1), "pu_budget": config.CDSE_PU_BUDGET,
                      "errors": {r["product"]: r["last_error"] for r in q if r["last_error"]}}}
 
 
@@ -71,6 +73,9 @@ def air(gas: str = "NO2", me: Identity = Ident):
         rows = c.execute("""SELECT day, zone_id, mean FROM air_s5p WHERE gas=%s AND mean IS NOT NULL
                             AND day > current_date - 45 ORDER BY day""", (gas,)).fetchall()
         zones = c.execute("SELECT id, ST_AsGeoJSON(geom, 4)::json AS geom FROM air_zone").fetchall()
+        cov = c.execute("""SELECT count(*) AS asked, count(mean) AS valued, count(DISTINCT day) FILTER (WHERE mean IS NOT NULL) AS days,
+                                  count(DISTINCT day) AS days_asked
+                           FROM air_s5p WHERE gas=%s AND day > current_date - 30""", (gas,)).fetchone()
     by = defaultdict(list)
     for r in rows:
         by[r["zone_id"]].append(r)
@@ -87,8 +92,11 @@ def air(gas: str = "NO2", me: Identity = Ident):
         series[r["day"]].append(r["mean"])
     return {"gas": gas, "day": last_day, "unit": "µmol/m²",
             "zones": feature_collection(zones),
+            "coverage": {"asked": cov["asked"], "valued": cov["valued"], "days": cov["days"], "days_asked": cov["days_asked"],
+                         "pct": round(100 * cov["valued"] / cov["asked"]) if cov["asked"] else None},
             "series": [{"day": d, "mean": round(sum(v) / len(v) * UMOL, 1), "zones": len(v)} for d, v in sorted(series.items())],
-            "note": "Sentinel-5P TROPOMI troposferik kolon, ≈ 5 km çözünürlük, geçiş ≈ 13:30. Bulutlu günlerde değer yok."}
+            "note": "Sentinel-5P TROPOMI troposferik kolon, ≈ 5 km çözünürlük, geçiş ≈ 13:30. Bulut, kar ve düşük kaliteli ölçümler elenir (NO₂ kalite ≥ 0,75, SO₂ ≥ 0,5); "
+                    "kışın kar örtüsü ve bulut yüzünden boş gün çok olur, ölçüm olan günler güvenilirdir."}
 
 
 @router.get("/api/v1/env/heat")
@@ -107,7 +115,7 @@ def heat(me: Identity = Ident):
         r["mean_c"] = round(r["mean_c"], 1) if r["mean_c"] is not None else None
     ranked = sorted((r for r in rows if r["anomaly"] is not None), key=lambda r: -r["anomaly"])
     lean = lambda r: {k: r[k] for k in ("id", "name", "tenant_id", "mean_c", "anomaly", "lon", "lat")}  # noqa: E731
-    return {"period": period, "city_mean_c": city, "cells": feature_collection([{k: v for k, v in r.items() if k not in ("lon", "lat")} for r in rows]),
+    return {"period": period, "city_mean_c": city, "measured": len(vals), "total": len(rows), "cells": feature_collection([{k: v for k, v in r.items() if k not in ("lon", "lat")} for r in rows]),
             "hottest": [lean(r) for r in ranked[:10]], "coolest": [lean(r) for r in ranked[-5:][::-1]],
             "note": "Landsat 8-9 termal bant (parlaklık sıcaklığı), haziran-ağustos bulutsuz geçişlerin ortalaması. "
                     "Mutlak değer yüzey sıcaklığından birkaç derece sapabilir; mahalleler arası fark güvenilirdir."}

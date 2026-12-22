@@ -6,9 +6,12 @@ derece sapar ama mahalleler arası sıralama (hangisi daha sıcak) için yeterli
 from __future__ import annotations
 
 import json
+import logging
 from datetime import date
 
 from . import cdse
+
+log = logging.getLogger("env")
 
 EVAL = """//VERSION=3
 function setup() { return { input: [{ bands: ["B10", "BQA", "dataMask"], units: ["BRIGHTNESS_TEMPERATURE", "DN", "DN"] }],
@@ -37,10 +40,16 @@ def latest_summer(today: date | None = None) -> int:
     return t.year if t.month >= 9 else t.year - 1
 
 
+def missing(conn, year: int) -> int:
+    period = summer(year)[0]
+    return conn.execute("SELECT count(*) AS n FROM grid_cell g WHERE NOT EXISTS "
+                        "(SELECT 1 FROM heat_lst h WHERE h.cell_id = g.id AND h.period = %s)", (period,)).fetchone()["n"]
+
+
 def run(conn, year: int, force: bool = False) -> dict:
     period, start, end = summer(year)
-    done = {r["cell_id"] for r in conn.execute("SELECT cell_id FROM heat_lst WHERE period=%s AND samples > 0",
-                                               (period,)).fetchall()}
+    # alınmış hücreler (bulutsuz örneği hiç olmayanlar da: tekrar tekrar sorulmaz)
+    done = {r["cell_id"] for r in conn.execute("SELECT cell_id FROM heat_lst WHERE period=%s", (period,)).fetchall()}
     cells = [c for c in conn.execute("SELECT id, ST_AsGeoJSON(geom) AS g FROM grid_cell ORDER BY id").fetchall()
              if force or c["id"] not in done]
     ok = err = 0
@@ -51,7 +60,8 @@ def run(conn, year: int, force: bool = False) -> dict:
                         EVAL, start, end, "P92D", 0.0006)       # ≈ 60 m (termal bant 100 m çekilir)
         try:
             rows = cdse.statistics(req)
-        except cdse.QuotaExceeded:
+            cdse.add_pu(conn, "landsat", cdse.PU_LAST["spent"])
+        except (cdse.QuotaExceeded, cdse.RateLimited):
             raise
         except Exception as e:  # noqa: BLE001
             cdse.note(conn, "landsat", f"{type(e).__name__}: {e}")
@@ -65,6 +75,8 @@ def run(conn, year: int, force: bool = False) -> dict:
                         samples=EXCLUDED.samples, nodata=EXCLUDED.nodata, fetched_at=now()""",
                      (period, c["id"], r["mean"], r["max"], r["samples"], r["nodata"]))
         ok += 1
+        if ok % 20 == 0:
+            log.info("ısı adası %s: %s/%s hücre", period, ok, len(cells))
     if ok:
         cdse.note(conn, "landsat", None)
     return {"period": period, "cells": len(cells), "ok": ok, "err": err}

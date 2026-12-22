@@ -45,7 +45,7 @@ def cdse_jobs(conn) -> dict:
     if due(conn, "SELECT max(day) AS d FROM air_s5p WHERE gas='SO2'", 7):
         out["so2"] = air.run(conn, "SO2", 7)
     y = heat.latest_summer()
-    if not conn.execute("SELECT 1 FROM heat_lst WHERE period=%s LIMIT 1", (f"{y}-yaz",)).fetchone():
+    if heat.missing(conn, y):                    # yarım kalan dönem kaldığı yerden sürer
         out["heat"] = heat.run(conn, y)
     elif 6 <= date.today().month <= 8 and due(conn, f"SELECT max(fetched_at)::date AS d FROM heat_lst WHERE period='{date.today().year}-yaz'", 30):
         out["heat"] = heat.run(conn, date.today().year, force=True)
@@ -69,9 +69,12 @@ def main():
                 if cdse.enabled() and time.time() - last_cdse > 6 * 3600:
                     last_cdse = time.time()
                     try:
-                        log.info("CDSE: %s", cdse_jobs(conn))
+                        log.info("CDSE: %s · bu ay %.1f PU", cdse_jobs(conn), cdse.pu_used(conn))
                     except cdse.QuotaExceeded as e:
                         log.warning("%s", e)
+                    except cdse.RateLimited as e:
+                        last_cdse = time.time() - 5 * 3600     # bir saat sonra kaldığı yerden
+                        log.warning("%s; bir saat sonra devam", e)
                     except Exception as e:  # noqa: BLE001
                         log.warning("CDSE turu başarısız: %s", redact(e))
         except Exception as e:  # noqa: BLE001

@@ -72,6 +72,8 @@ export function AirSatCard({ tenant, focus }: { tenant: string; focus: (c: [numb
       right={<select value={gas} onChange={e => setGas(e.target.value as 'NO2' | 'SO2')}><option value="NO2">NO₂ (trafik, ısınma)</option><option value="SO2">SO₂ (kömür)</option></select>}>
       {st && !st.cdse.enabled && !d?.series?.length ? <SatOff what="Uydu hava kirliliği" /> : !d?.series?.length ? <p className="muted">İlk veriler bekleniyor.</p> : (
         <>
+          {d.coverage?.asked > 0 && <p className="muted"><small>Kapsama (son 30 gün): ölçümlerin %{n0(d.coverage.pct)}'i dolu, {d.coverage.days}/{d.coverage.days_asked} günde en az bir bölgede değer var.
+            {d.coverage.pct < 50 ? ' Boş günler bulut, kar ve kalite elemesinden; kışın olağan.' : ''}</small></p>}
           <LineChart height={140} unit={d.unit} series={[{ name: `${gas} kent ortalaması`, points: d.series.map((s: Any) => ({ t: s.day + 'T12:00:00Z', v: s.mean })) }]} />
           <table className="tbl"><thead><tr><th>Bölge (≈ 10 km)</th><th>{dTR(d.day)}</th><th>30 gün ortancası</th><th>Oran</th></tr></thead><tbody>
             {high.map(z => { const c = z.geometry.coordinates[0]; const lon = (c[0][0] + c[2][0]) / 2, lat = (c[0][1] + c[2][1]) / 2
@@ -80,7 +82,7 @@ export function AirSatCard({ tenant, focus }: { tenant: string; focus: (c: [numb
           </tbody></table>
         </>
       )}
-      {st?.cdse?.enabled && <p className="muted"><small>Copernicus kotası bu ay: {n0(st.cdse.used)} / {n0(st.cdse.budget)} istek{Object.values(st.cdse.errors ?? {}).length ? ` · son hata: ${Object.values(st.cdse.errors)[0]}` : ''}</small></p>}
+      {st?.cdse?.enabled && <p className="muted"><small>Copernicus kotası bu ay: {n0(st.cdse.used)} / {n0(st.cdse.budget)} istek · {n0(st.cdse.pu_used)} / {n0(st.cdse.pu_budget)} işlem birimi (PU){Object.values(st.cdse.errors ?? {}).length ? ` · son hata: ${Object.values(st.cdse.errors)[0]}` : ''}</small></p>}
     </Section>
   )
 }
@@ -92,6 +94,7 @@ export function HeatCard({ tenant, focus }: { tenant: string; focus: (c: [number
     <Section title={`Yaz ısı adası (Landsat)${d?.period ? ' · ' + d.period.replace('-yaz', ' yazı') : ''}`} note={d?.note}>
       {st && !st.cdse.enabled && !d?.period ? <SatOff what="Isı adası haritası" /> : !d?.period ? <p className="muted">Yaz bileşimi hesaplanıyor.</p> : (
         <>
+          {d.total > 0 && d.measured < d.total && <p className="muted"><small>{d.measured}/{d.total} mahallenin değeri var; kalanlar sırayla alınıyor (dakika sınırına göre).</small></p>}
           <p>Kent ortalaması <b>{n1(d.city_mean_c)} °C</b>. Ağaçlandırma, gölgelik ve açık renkli çatı için öncelikli mahalleler:</p>
           <table className="tbl"><thead><tr><th>En sıcak mahalleler</th><th>Ortalama</th><th>Fark</th></tr></thead><tbody>
             {d.hottest.map((r: Any) => <tr key={r.id} onClick={() => focus([r.lon, r.lat])} style={{ cursor: 'pointer' }}><td>{r.name}</td><td>{n1(r.mean_c)} °C</td>

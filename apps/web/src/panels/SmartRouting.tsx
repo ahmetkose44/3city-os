@@ -152,7 +152,7 @@ function Sources({ tenant }: { tenant: string }) {
         {ds.sources.map(s => <div key={s.key} style={{ display: 'contents' }}>
           <span>{s.name}</span>
           <span>{s.state === 'canli' ? <span className="live-tag">CANLI{s.provider ? ` · ${s.provider}` : ''}</span> : s.state === 'temsili' ? <Mock /> : <small>veri yok</small>}</span>
-          <small>{s.state === 'canli' ? ago(s.last) : ''}</small>
+          <small>{s.state === 'canli' ? ago(s.last) : ''}{s.detail ? ` · ${s.detail}` : ''}</small>
         </div>)}
       </div>}
       <div className="compare">

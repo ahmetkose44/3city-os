@@ -1,6 +1,6 @@
 import { usePoll } from './hooks'
 
-export type SourceState = { key: string; name: string; state: 'canli' | 'temsili' | 'yok'; last: string | null; provider: string | null; live_n: number; mock_n: number }
+export type SourceState = { key: string; name: string; state: 'canli' | 'temsili' | 'yok'; last: string | null; provider: string | null; live_n: number; mock_n: number; detail?: string }
 export type DataStatus = { sources: SourceState[]; live: string[]; mock: string[]; summary: string }
 
 export const ago = (iso: string | null) => {

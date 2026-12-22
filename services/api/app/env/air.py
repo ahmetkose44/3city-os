@@ -6,12 +6,18 @@ istasyonlarının arasını doldurmak ve kış kömür dumanı gibi geniş örü
 from __future__ import annotations
 
 import json
+import logging
 from datetime import date, timedelta
 
 from . import cdse
 
+log = logging.getLogger("env")
+
 STEP = 0.1
 GASES = {"NO2": "NO2", "SO2": "SO2"}
+# Kalite eşiği (qa_value × 100): NO₂ için ESA önerisi 75 (bulut, kar ve buzu eler); SO₂ 50.
+# Zaman filtresi yok: hızlı (NRTI) ve sonradan işlenen (OFFL) ürünler birlikte kullanılır, boş gün azalır.
+MIN_QA = {"NO2": 75, "SO2": 50}
 
 EVAL = """//VERSION=3
 function setup() { return { input: [{ bands: ["%(band)s", "dataMask"] }],
@@ -43,11 +49,12 @@ def run(conn, gas: str, days: int) -> dict:
     for z in zones:
         if not cdse.take(conn, "s5p"):
             return {"zones": len(zones), "ok": ok, "err": err, "stopped": "aylık CDSE bütçesi doldu"}
-        req = cdse.body(json.loads(z["g"]), {"type": "sentinel-5p-l2", "dataFilter": {"timeliness": "NRTI"}},
+        req = cdse.body(json.loads(z["g"]), {"type": "sentinel-5p-l2", "dataFilter": {"minQa": MIN_QA[gas]}},
                         EVAL % {"band": GASES[gas]}, f"{start}T00:00:00Z", f"{end}T00:00:00Z", "P1D", 0.02)
         try:
             rows = cdse.statistics(req)
-        except cdse.QuotaExceeded:
+            cdse.add_pu(conn, "s5p", cdse.PU_LAST["spent"])
+        except (cdse.QuotaExceeded, cdse.RateLimited):
             raise
         except Exception as e:  # noqa: BLE001
             cdse.note(conn, "s5p", f"{type(e).__name__}: {e}")
@@ -61,6 +68,8 @@ def run(conn, gas: str, days: int) -> dict:
                                nodata=EXCLUDED.nodata""",
                             [(r["from"], z["id"], gas, r["mean"], r["samples"], r["nodata"]) for r in rows])
         ok += 1
+        if ok % 10 == 0:
+            log.info("%s: %s/%s bölge", gas, ok, len(zones))
     if ok:
         cdse.note(conn, "s5p", None)
     return {"zones": len(zones), "ok": ok, "err": err}

@@ -18,7 +18,16 @@ _tok: dict = {"v": None, "exp": 0.0}
 
 
 class QuotaExceeded(RuntimeError):
-    pass
+    """Aylık istek ya da işlem birimi (PU) kotası bitti: bu ay başka istek atılmaz."""
+
+
+class RateLimited(RuntimeError):
+    """Dakikalık sınır: birkaç denemeden sonra da geçmediyse tur bırakılır, sonraki turda kalınan yerden devam edilir."""
+
+
+# Son 60 saniyede harcanan PU ve istek: dakika sınırının (300 PU, 300 istek) altında kalmak için hız ayarı
+_window: list[tuple[float, float]] = []
+PU_LAST = {"spent": 0.0}
 
 
 def enabled() -> bool:
@@ -48,11 +57,22 @@ def take(conn, product: str, n: int = 1) -> bool:
     total = conn.execute("SELECT coalesce(sum(used), 0) AS u FROM api_quota WHERE provider='cdse' AND month=%s",
                          (month,)).fetchone()
     used = total["u"] if isinstance(total, dict) else total[0]
-    if used + n > config.CDSE_BUDGET:
+    if used + n > config.CDSE_BUDGET or pu_used(conn) >= config.CDSE_PU_BUDGET:
         return False
     conn.execute("UPDATE api_quota SET used = used + %s, last_at = now() WHERE provider='cdse' AND product=%s AND month=%s",
                  (n, product, month))
     return True
+
+
+def add_pu(conn, product: str, pu: float):
+    if pu:
+        conn.execute("UPDATE api_quota SET pu = pu + %s WHERE provider='cdse' AND product=%s AND month=date_trunc('month', now())::date",
+                     (pu, product))
+
+
+def pu_used(conn) -> float:
+    r = conn.execute("SELECT coalesce(sum(pu), 0) AS p FROM api_quota WHERE provider='cdse' AND month=date_trunc('month', now())::date").fetchone()
+    return float(r["p"] if isinstance(r, dict) else r[0])
 
 
 def note(conn, product: str, error: str | None):
@@ -73,15 +93,53 @@ def body(geometry: dict, data: dict, evalscript: str, start: str, end: str, inte
     }
 
 
+def _pace():
+    now = time.time()
+    while _window and now - _window[0][0] > 60:
+        _window.pop(0)
+    pu = sum(p for _, p in _window)
+    if len(_window) >= config.CDSE_REQ_PER_MIN or pu >= config.CDSE_PU_PER_MIN:
+        wait = 60 - (now - _window[0][0]) + 0.5
+        time.sleep(max(0.5, wait))
+        return _pace()
+    if _window:                                  # istekleri aralıklı gönder (ani yığılma 429 doğurur)
+        gap = 60 / config.CDSE_REQ_PER_MIN - (now - _window[-1][0])
+        if gap > 0:
+            time.sleep(gap)
+
+
+def _retry_after(r: httpx.Response, attempt: int) -> float:
+    v = r.headers.get("retry-after")
+    try:
+        sec = float(v)
+        return sec / 1000 if sec > 300 else sec      # Sentinel Hub bazen milisaniye döndürür
+    except (TypeError, ValueError):
+        return min(60, 5 * 2 ** attempt)
+
+
 def statistics(req: dict) -> list[dict]:
-    """Dönen: [{from, to, mean, max, samples, nodata}] (ilk çıktının ilk bandı)."""
-    with httpx.Client(timeout=60) as c:
-        r = c.post(config.CDSE_STATS_URL, json=req, headers={"Authorization": "Bearer " + token()})
+    """Dönen: [{from, to, mean, max, samples, nodata}] (ilk çıktının ilk bandı). Harcanan PU: PU_LAST['spent']."""
+    for attempt in range(5):
+        _pace()
+        with httpx.Client(timeout=90) as c:
+            r = c.post(config.CDSE_STATS_URL, json=req, headers={"Authorization": "Bearer " + token()})
+        pu = float(r.headers.get("x-processingunits-spent") or 0)
+        _window.append((time.time(), pu))
+        PU_LAST["spent"] = pu
+        text = r.text[:300] if r.status_code >= 400 else ""
+        if r.status_code == 403 and "INSUFFICIENT" in text.upper():
+            raise QuotaExceeded("Copernicus aylık kotası bitti (istek ya da işlem birimi)")
         if r.status_code == 429:
-            raise QuotaExceeded("CDSE dakika ya da ay kotası doldu")
+            if "month" in text.lower() or "insufficient" in text.lower():
+                raise QuotaExceeded("Copernicus aylık kotası bitti")
+            time.sleep(_retry_after(r, attempt))
+            continue
+        if r.status_code >= 500 and attempt < 4:
+            time.sleep(min(60, 5 * 2 ** attempt))
+            continue
         r.raise_for_status()
-        j = r.json()
-    return parse(j)
+        return parse(r.json())
+    raise RateLimited("Copernicus dakika sınırı: 5 denemede geçmedi")
 
 
 def parse(j: dict) -> list[dict]:

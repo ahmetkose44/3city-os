@@ -98,6 +98,19 @@ def data_status(me: Identity = Ident):
             state = "canli" if lv["n"] else ("temsili" if mk else "yok")
             out.append({"key": key, "name": name, "state": state, "live_n": lv["n"], "mock_n": mk,
                         "last": lv["last"], "provider": provider if state == "canli" else None})
+        # Copernicus kaynaklarında kapsama ve aylık işlem birimi (PU)
+        from ..env import cdse
+        if cdse.enabled():
+            pu = f"bu ay {cdse.pu_used(c):.0f} / {config.CDSE_PU_BUDGET:.0f} PU"
+            cov = c.execute("""SELECT count(*) AS a, count(mean) AS v FROM air_s5p
+                               WHERE gas='NO2' AND day > current_date - 30""").fetchone()
+            cells = c.execute("SELECT count(*) AS n FROM grid_cell").fetchone()["n"]
+            hp = c.execute("SELECT count(*) AS n FROM heat_lst WHERE period = (SELECT max(period) FROM heat_lst)").fetchone()["n"]
+            for s in out:
+                if s["key"] == "air_s5p":
+                    s["detail"] = (f"NO₂ son 30 gün: %{round(100 * cov['v'] / cov['a'])} ölçüm dolu · " if cov["a"] else "") + pu
+                elif s["key"] == "heat":
+                    s["detail"] = f"{hp}/{cells} mahalle alındı · {pu}"
     live = [s["name"] for s in out if s["state"] == "canli"]
     mock = [s["name"] for s in out if s["state"] == "temsili"]
     return {"sources": out, "live": live, "mock": mock,
