@@ -18,9 +18,8 @@ from typing import Any
 
 import httpx
 
-from . import sources
-
-log = logging.getLogger("nassau")
+log = logging.getLogger("feed")
+USER_AGENT = "3CityOS/0.1 (+https://github.com/ahmetkose44/3city-os)"
 RETRY_S = 15          # after a failure, do not hit the source again sooner than this
 
 
@@ -50,7 +49,7 @@ class Feed:
     def _refresh(self, client: httpx.Client | None, now: float) -> None:
         self._tried_at = now
         own = client is None
-        c = client or httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": sources.USER_AGENT})
+        c = client or httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": USER_AGENT})
         try:
             self._data, self._ok_at, self._error = self.load(c), now, None
         except Exception as e:  # network, HTTP status or an unexpected format: report it, never raise to the page

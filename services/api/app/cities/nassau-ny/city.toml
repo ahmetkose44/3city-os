@@ -87,6 +87,7 @@ quake_auto_send_m = 0                   # never auto-send in the US pack
 quakes = ["usgs"]
 weather = "open-meteo"                  # NWS gridpoint forecasts are an alternative
 weather_alerts = ["nws"]                # api.weather.gov active alerts (keyless, needs a User-Agent)
+nws_zones = ["NYC059", "NYZ177", "NYZ179"]   # county, Northern Nassau, Southern Nassau: some alerts name only one zone
 traffic = "tomtom"
 tomtom_lang = "en-US"
 satellite = ["black-marble"]            # CDSE also works worldwide
@@ -99,12 +100,33 @@ transit_gtfs_rt = [
   # Nassau has no subway; the nearest stations are in Queens (E at Jamaica, F at 179 St)
   { id = "subway-ace", name = "Subway A C E", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-ace", kind = "trip_updates" },
   { id = "subway-bdfm", name = "Subway B D F M", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-bdfm", kind = "trip_updates" },
+  { id = "subway-jz", name = "Subway J Z", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-jz", kind = "trip_updates" },
+  { id = "subway-num", name = "Subway 1-7", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs", kind = "trip_updates" },
 ]
 transit_gtfs_static = [
   { id = "nice", name = "NICE Bus", source = "mobilitydatabase mdb-521" },
   { id = "lirr", name = "LIRR", url = "https://rrgtfsfeeds.s3.amazonaws.com/gtfslirr.zip" },
 ]
 emergency_incidents = "simulated"       # no open 911/CAD feed; needs an agreement with Nassau County PD / OEM
+
+# Public portal (apps/web/portal.html, /api/v1/portal/*)
+[portal]
+rail_feed = "lirr"
+alert_feeds = ["lirr-alerts"]
+default_station = "132"                 # Mineola
+forecast_point = "mineola"
+# Subway stops where Nassau riders change trains, all in Queens
+subway_hubs = [
+  { stop = "G06", name = "Sutphin Blvd-Archer Av (Jamaica)", feeds = ["subway-ace", "subway-jz"] },
+  { stop = "F01", name = "Jamaica-179 St", feeds = ["subway-bdfm", "subway-ace"] },
+  { stop = "701", name = "Flushing-Main St", feeds = ["subway-num"] },
+  { stop = "H11", name = "Far Rockaway-Mott Av", feeds = ["subway-ace"] },
+]
+
+[hazards]
+tide_station = { id = "8516945", name = "Kings Point", lat = 40.8103, lon = -73.7649 }
+state_fips = "36"
+county_fips = "059"
 
 [[weather_points]]
 id = "mineola"
