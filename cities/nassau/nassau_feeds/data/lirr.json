@@ -1,0 +1,1088 @@
+{
+ "feed_version": "GO203_26",
+ "routes": {
+  "1": {
+   "name": "Babylon Branch",
+   "color": "#00985F",
+   "text_color": "#FFFFFF"
+  },
+  "2": {
+   "name": "Hempstead Branch",
+   "color": "#CE8E00",
+   "text_color": "#121212"
+  },
+  "3": {
+   "name": "Oyster Bay Branch",
+   "color": "#00AF3F",
+   "text_color": "#FFFFFF"
+  },
+  "4": {
+   "name": "Ronkonkoma Branch",
+   "color": "#A626AA",
+   "text_color": "#FFFFFF"
+  },
+  "5": {
+   "name": "Montauk Branch",
+   "color": "#00B2A9",
+   "text_color": "#121212"
+  },
+  "6": {
+   "name": "Long Beach Branch",
+   "color": "#FF6319",
+   "text_color": "#FFFFFF"
+  },
+  "7": {
+   "name": "Far Rockaway Branch",
+   "color": "#6E3219",
+   "text_color": "#FFFFFF"
+  },
+  "8": {
+   "name": "West Hempstead Branch",
+   "color": "#00A1DE",
+   "text_color": "#121212"
+  },
+  "9": {
+   "name": "Port Washington Branch",
+   "color": "#C60C30",
+   "text_color": "#FFFFFF"
+  },
+  "10": {
+   "name": "Port Jefferson Branch",
+   "color": "#006EC7",
+   "text_color": "#FFFFFF"
+  },
+  "11": {
+   "name": "Belmont Park",
+   "color": "#60269E",
+   "text_color": "#FFFFFF"
+  },
+  "12": {
+   "name": "City Terminal Zone",
+   "color": "#4D5357",
+   "text_color": "#FFFFFF"
+  },
+  "13": {
+   "name": "Greenport Service",
+   "color": "#A626AA",
+   "text_color": "#FFFFFF"
+  }
+ },
+ "stations": {
+  "1": {
+   "name": "Albertson",
+   "code": "ABT",
+   "lat": 40.77206,
+   "lon": -73.64169,
+   "accessible": true,
+   "in_county": true
+  },
+  "4": {
+   "name": "Amagansett",
+   "code": "AGT",
+   "lat": 40.98004,
+   "lon": -72.13233,
+   "accessible": true,
+   "in_county": false
+  },
+  "8": {
+   "name": "Amityville",
+   "code": "AVL",
+   "lat": 40.68025,
+   "lon": -73.42031,
+   "accessible": true,
+   "in_county": false
+  },
+  "241": {
+   "name": "Atlantic Terminal",
+   "code": "ATL",
+   "lat": 40.6836,
+   "lon": -73.97567,
+   "accessible": true,
+   "in_county": false
+  },
+  "2": {
+   "name": "Auburndale",
+   "code": "ADL",
+   "lat": 40.76144,
+   "lon": -73.78996,
+   "accessible": true,
+   "in_county": false
+  },
+  "27": {
+   "name": "Babylon",
+   "code": "BTA",
+   "lat": 40.70069,
+   "lon": -73.32406,
+   "accessible": true,
+   "in_county": false
+  },
+  "225": {
+   "name": "Baldwin",
+   "code": "BWN",
+   "lat": 40.65673,
+   "lon": -73.60716,
+   "accessible": true,
+   "in_county": true
+  },
+  "26": {
+   "name": "Bay Shore",
+   "code": "BSR",
+   "lat": 40.72443,
+   "lon": -73.25408,
+   "accessible": true,
+   "in_county": false
+  },
+  "25": {
+   "name": "Bayside",
+   "code": "BSD",
+   "lat": 40.76315,
+   "lon": -73.77125,
+   "accessible": true,
+   "in_county": false
+  },
+  "23": {
+   "name": "Bellerose",
+   "code": "BRS",
+   "lat": 40.7222,
+   "lon": -73.71665,
+   "accessible": false,
+   "in_county": true
+  },
+  "16": {
+   "name": "Bellmore",
+   "code": "BMR",
+   "lat": 40.6688,
+   "lon": -73.52886,
+   "accessible": true,
+   "in_county": true
+  },
+  "21": {
+   "name": "Bellport",
+   "code": "BPT",
+   "lat": 40.77374,
+   "lon": -72.94397,
+   "accessible": true,
+   "in_county": false
+  },
+  "24": {
+   "name": "Belmont Park",
+   "code": "BRT",
+   "lat": 40.71369,
+   "lon": -73.7283,
+   "accessible": true,
+   "in_county": true
+  },
+  "20": {
+   "name": "Bethpage",
+   "code": "BPG",
+   "lat": 40.74304,
+   "lon": -73.48344,
+   "accessible": true,
+   "in_county": true
+  },
+  "29": {
+   "name": "Brentwood",
+   "code": "BWD",
+   "lat": 40.78083,
+   "lon": -73.24361,
+   "accessible": true,
+   "in_county": false
+  },
+  "13": {
+   "name": "Bridgehampton",
+   "code": "BHN",
+   "lat": 40.93898,
+   "lon": -72.31005,
+   "accessible": true,
+   "in_county": false
+  },
+  "11": {
+   "name": "Broadway",
+   "code": "BDY",
+   "lat": 40.76165,
+   "lon": -73.80177,
+   "accessible": true,
+   "in_county": false
+  },
+  "39": {
+   "name": "Carle Place",
+   "code": "CPL",
+   "lat": 40.74921,
+   "lon": -73.60365,
+   "accessible": true,
+   "in_county": true
+  },
+  "32": {
+   "name": "Cedarhurst",
+   "code": "CHT",
+   "lat": 40.62217,
+   "lon": -73.72618,
+   "accessible": true,
+   "in_county": true
+  },
+  "33": {
+   "name": "Central Islip",
+   "code": "CI",
+   "lat": 40.79185,
+   "lon": -73.19486,
+   "accessible": true,
+   "in_county": false
+  },
+  "31": {
+   "name": "Centre Avenue",
+   "code": "CAV",
+   "lat": 40.64832,
+   "lon": -73.66397,
+   "accessible": true,
+   "in_county": true
+  },
+  "40": {
+   "name": "Cold Spring Harbor",
+   "code": "CSH",
+   "lat": 40.83564,
+   "lon": -73.45109,
+   "accessible": true,
+   "in_county": false
+  },
+  "38": {
+   "name": "Copiague",
+   "code": "CPG",
+   "lat": 40.68102,
+   "lon": -73.39834,
+   "accessible": true,
+   "in_county": false
+  },
+  "36": {
+   "name": "Country Life Press",
+   "code": "CLP",
+   "lat": 40.72146,
+   "lon": -73.62967,
+   "accessible": true,
+   "in_county": true
+  },
+  "44": {
+   "name": "Deer Park",
+   "code": "DPK",
+   "lat": 40.76948,
+   "lon": -73.29356,
+   "accessible": true,
+   "in_county": false
+  },
+  "42": {
+   "name": "Douglaston",
+   "code": "DGL",
+   "lat": 40.76807,
+   "lon": -73.74941,
+   "accessible": true,
+   "in_county": false
+  },
+  "48": {
+   "name": "East Hampton",
+   "code": "EHN",
+   "lat": 40.96509,
+   "lon": -72.19324,
+   "accessible": true,
+   "in_county": false
+  },
+  "50": {
+   "name": "East New York",
+   "code": "ENY",
+   "lat": 40.67581,
+   "lon": -73.90281,
+   "accessible": false,
+   "in_county": false
+  },
+  "51": {
+   "name": "East Rockaway",
+   "code": "ERY",
+   "lat": 40.64221,
+   "lon": -73.65822,
+   "accessible": true,
+   "in_county": true
+  },
+  "52": {
+   "name": "East Williston",
+   "code": "EWN",
+   "lat": 40.75602,
+   "lon": -73.63941,
+   "accessible": true,
+   "in_county": true
+  },
+  "359": {
+   "name": "Elmont-UBS Arena",
+   "code": "EMT",
+   "lat": 40.72007,
+   "lon": -73.72555,
+   "accessible": true,
+   "in_county": true
+  },
+  "65": {
+   "name": "Far Rockaway",
+   "code": "FRY",
+   "lat": 40.60914,
+   "lon": -73.75054,
+   "accessible": true,
+   "in_county": false
+  },
+  "59": {
+   "name": "Farmingdale",
+   "code": "FMD",
+   "lat": 40.73592,
+   "lon": -73.44124,
+   "accessible": true,
+   "in_county": true
+  },
+  "63": {
+   "name": "Floral Park",
+   "code": "FPK",
+   "lat": 40.72464,
+   "lon": -73.7064,
+   "accessible": true,
+   "in_county": true
+  },
+  "56": {
+   "name": "Flushing Main Street",
+   "code": "FLS",
+   "lat": 40.75789,
+   "lon": -73.83135,
+   "accessible": true,
+   "in_county": false
+  },
+  "55": {
+   "name": "Forest Hills",
+   "code": "FHL",
+   "lat": 40.71958,
+   "lon": -73.84481,
+   "accessible": true,
+   "in_county": false
+  },
+  "64": {
+   "name": "Freeport",
+   "code": "FPT",
+   "lat": 40.65746,
+   "lon": -73.58232,
+   "accessible": true,
+   "in_county": true
+  },
+  "68": {
+   "name": "Garden City",
+   "code": "GCY",
+   "lat": 40.7231,
+   "lon": -73.64036,
+   "accessible": true,
+   "in_county": true
+  },
+  "66": {
+   "name": "Gibson",
+   "code": "GBN",
+   "lat": 40.64925,
+   "lon": -73.70183,
+   "accessible": true,
+   "in_county": true
+  },
+  "67": {
+   "name": "Glen Cove",
+   "code": "GCV",
+   "lat": 40.86583,
+   "lon": -73.61617,
+   "accessible": true,
+   "in_county": true
+  },
+  "71": {
+   "name": "Glen Head",
+   "code": "GHD",
+   "lat": 40.83223,
+   "lon": -73.62612,
+   "accessible": true,
+   "in_county": true
+  },
+  "76": {
+   "name": "Glen Street",
+   "code": "GST",
+   "lat": 40.85798,
+   "lon": -73.62122,
+   "accessible": true,
+   "in_county": true
+  },
+  "349": {
+   "name": "Grand Central",
+   "code": "GCT",
+   "lat": 40.75516,
+   "lon": -73.97545,
+   "accessible": true,
+   "in_county": false
+  },
+  "72": {
+   "name": "Great Neck",
+   "code": "GNK",
+   "lat": 40.78722,
+   "lon": -73.7261,
+   "accessible": true,
+   "in_county": true
+  },
+  "74": {
+   "name": "Great River",
+   "code": "GRV",
+   "lat": 40.74044,
+   "lon": -73.1702,
+   "accessible": true,
+   "in_county": false
+  },
+  "78": {
+   "name": "Greenlawn",
+   "code": "GWN",
+   "lat": 40.86867,
+   "lon": -73.36285,
+   "accessible": true,
+   "in_county": false
+  },
+  "73": {
+   "name": "Greenport",
+   "code": "GPT",
+   "lat": 41.09971,
+   "lon": -72.3631,
+   "accessible": true,
+   "in_county": false
+  },
+  "77": {
+   "name": "Greenvale",
+   "code": "GVL",
+   "lat": 40.81572,
+   "lon": -73.62687,
+   "accessible": true,
+   "in_county": true
+  },
+  "83": {
+   "name": "Hampton Bays",
+   "code": "HBY",
+   "lat": 40.87661,
+   "lon": -72.52395,
+   "accessible": true,
+   "in_county": false
+  },
+  "84": {
+   "name": "Hempstead",
+   "code": "HEM",
+   "lat": 40.7133,
+   "lon": -73.62503,
+   "accessible": true,
+   "in_county": true
+  },
+  "85": {
+   "name": "Hempstead Gardens",
+   "code": "HGN",
+   "lat": 40.69491,
+   "lon": -73.64621,
+   "accessible": true,
+   "in_county": true
+  },
+  "94": {
+   "name": "Hewlett",
+   "code": "HWT",
+   "lat": 40.63676,
+   "lon": -73.70514,
+   "accessible": true,
+   "in_county": true
+  },
+  "92": {
+   "name": "Hicksville",
+   "code": "HVL",
+   "lat": 40.76717,
+   "lon": -73.52853,
+   "accessible": true,
+   "in_county": true
+  },
+  "86": {
+   "name": "Hillside Facility",
+   "code": "HIL",
+   "lat": 40.70774,
+   "lon": -73.77696,
+   "accessible": true,
+   "in_county": false
+  },
+  "89": {
+   "name": "Hollis",
+   "code": "HOL",
+   "lat": 40.71018,
+   "lon": -73.76675,
+   "accessible": false,
+   "in_county": false
+  },
+  "90": {
+   "name": "Hunterspoint Avenue",
+   "code": "HPA",
+   "lat": 40.74239,
+   "lon": -73.94679,
+   "accessible": false,
+   "in_county": false
+  },
+  "91": {
+   "name": "Huntington",
+   "code": "HUN",
+   "lat": 40.85301,
+   "lon": -73.40953,
+   "accessible": true,
+   "in_county": false
+  },
+  "101": {
+   "name": "Inwood",
+   "code": "IWD",
+   "lat": 40.61229,
+   "lon": -73.74418,
+   "accessible": true,
+   "in_county": true
+  },
+  "99": {
+   "name": "Island Park",
+   "code": "IPK",
+   "lat": 40.6013,
+   "lon": -73.65474,
+   "accessible": true,
+   "in_county": true
+  },
+  "100": {
+   "name": "Islip",
+   "code": "ISP",
+   "lat": 40.73583,
+   "lon": -73.20932,
+   "accessible": true,
+   "in_county": false
+  },
+  "102": {
+   "name": "Jamaica",
+   "code": "JAM",
+   "lat": 40.69961,
+   "lon": -73.80853,
+   "accessible": true,
+   "in_county": false
+  },
+  "107": {
+   "name": "Kew Gardens",
+   "code": "KGN",
+   "lat": 40.70965,
+   "lon": -73.83089,
+   "accessible": true,
+   "in_county": false
+  },
+  "111": {
+   "name": "Kings Park",
+   "code": "KPK",
+   "lat": 40.88367,
+   "lon": -73.25625,
+   "accessible": true,
+   "in_county": false
+  },
+  "124": {
+   "name": "Lakeview",
+   "code": "LVW",
+   "lat": 40.68586,
+   "lon": -73.65214,
+   "accessible": true,
+   "in_county": true
+  },
+  "122": {
+   "name": "Laurelton",
+   "code": "LTN",
+   "lat": 40.66848,
+   "lon": -73.75175,
+   "accessible": true,
+   "in_county": false
+  },
+  "114": {
+   "name": "Lawrence",
+   "code": "LCE",
+   "lat": 40.61573,
+   "lon": -73.7359,
+   "accessible": true,
+   "in_county": true
+  },
+  "117": {
+   "name": "Lindenhurst",
+   "code": "LHT",
+   "lat": 40.68827,
+   "lon": -73.36921,
+   "accessible": true,
+   "in_county": false
+  },
+  "120": {
+   "name": "Little Neck",
+   "code": "LNK",
+   "lat": 40.77504,
+   "lon": -73.74065,
+   "accessible": true,
+   "in_county": false
+  },
+  "119": {
+   "name": "Locust Manor",
+   "code": "LMR",
+   "lat": 40.67514,
+   "lon": -73.76504,
+   "accessible": true,
+   "in_county": false
+  },
+  "123": {
+   "name": "Locust Valley",
+   "code": "LVL",
+   "lat": 40.87447,
+   "lon": -73.5983,
+   "accessible": true,
+   "in_county": true
+  },
+  "113": {
+   "name": "Long Beach",
+   "code": "LBH",
+   "lat": 40.59018,
+   "lon": -73.66482,
+   "accessible": true,
+   "in_county": true
+  },
+  "118": {
+   "name": "Long Island City",
+   "code": "LIC",
+   "lat": 40.74134,
+   "lon": -73.95764,
+   "accessible": true,
+   "in_county": false
+  },
+  "125": {
+   "name": "Lynbrook",
+   "code": "LYN",
+   "lat": 40.65606,
+   "lon": -73.67607,
+   "accessible": true,
+   "in_county": true
+  },
+  "142": {
+   "name": "Malverne",
+   "code": "MVN",
+   "lat": 40.67548,
+   "lon": -73.66886,
+   "accessible": true,
+   "in_county": true
+  },
+  "131": {
+   "name": "Manhasset",
+   "code": "MHT",
+   "lat": 40.79672,
+   "lon": -73.6999,
+   "accessible": true,
+   "in_county": true
+  },
+  "136": {
+   "name": "Massapequa",
+   "code": "MQA",
+   "lat": 40.67693,
+   "lon": -73.46906,
+   "accessible": true,
+   "in_county": true
+  },
+  "135": {
+   "name": "Massapequa Park",
+   "code": "MPK",
+   "lat": 40.67786,
+   "lon": -73.45474,
+   "accessible": true,
+   "in_county": true
+  },
+  "140": {
+   "name": "Mastic-Shirley",
+   "code": "MSY",
+   "lat": 40.79899,
+   "lon": -72.86442,
+   "accessible": true,
+   "in_county": false
+  },
+  "126": {
+   "name": "Mattituck",
+   "code": "MAK",
+   "lat": 40.99179,
+   "lon": -72.53606,
+   "accessible": true,
+   "in_county": false
+  },
+  "129": {
+   "name": "Medford",
+   "code": "MFD",
+   "lat": 40.8174,
+   "lon": -72.99891,
+   "accessible": true,
+   "in_county": false
+  },
+  "127": {
+   "name": "Merillon Avenue",
+   "code": "MAV",
+   "lat": 40.73517,
+   "lon": -73.66252,
+   "accessible": true,
+   "in_county": true
+  },
+  "226": {
+   "name": "Merrick",
+   "code": "MRK",
+   "lat": 40.6638,
+   "lon": -73.55062,
+   "accessible": true,
+   "in_county": true
+  },
+  "199": {
+   "name": "Mets-Willets Point",
+   "code": "SSM",
+   "lat": 40.7524,
+   "lon": -73.8437,
+   "accessible": false,
+   "in_county": false
+  },
+  "132": {
+   "name": "Mineola",
+   "code": "MIN",
+   "lat": 40.74035,
+   "lon": -73.64086,
+   "accessible": true,
+   "in_county": true
+  },
+  "141": {
+   "name": "Montauk",
+   "code": "MTK",
+   "lat": 41.04711,
+   "lon": -71.95388,
+   "accessible": true,
+   "in_county": false
+  },
+  "130": {
+   "name": "Murray Hill",
+   "code": "MHL",
+   "lat": 40.76271,
+   "lon": -73.81454,
+   "accessible": true,
+   "in_county": false
+  },
+  "149": {
+   "name": "Nassau Boulevard",
+   "code": "NBD",
+   "lat": 40.72296,
+   "lon": -73.6627,
+   "accessible": true,
+   "in_county": true
+  },
+  "152": {
+   "name": "New Hyde Park",
+   "code": "NHP",
+   "lat": 40.73076,
+   "lon": -73.68096,
+   "accessible": true,
+   "in_county": true
+  },
+  "153": {
+   "name": "Northport",
+   "code": "NPT",
+   "lat": 40.88065,
+   "lon": -73.32849,
+   "accessible": true,
+   "in_county": false
+  },
+  "148": {
+   "name": "Nostrand Avenue",
+   "code": "NAV",
+   "lat": 40.67839,
+   "lon": -73.94822,
+   "accessible": true,
+   "in_county": false
+  },
+  "157": {
+   "name": "Oakdale",
+   "code": "ODL",
+   "lat": 40.74343,
+   "lon": -73.13244,
+   "accessible": true,
+   "in_county": false
+  },
+  "155": {
+   "name": "Oceanside",
+   "code": "ODE",
+   "lat": 40.63472,
+   "lon": -73.65467,
+   "accessible": true,
+   "in_county": true
+  },
+  "154": {
+   "name": "Oyster Bay",
+   "code": "OBY",
+   "lat": 40.87534,
+   "lon": -73.53403,
+   "accessible": true,
+   "in_county": true
+  },
+  "163": {
+   "name": "Patchogue",
+   "code": "PGE",
+   "lat": 40.76188,
+   "lon": -73.01574,
+   "accessible": true,
+   "in_county": false
+  },
+  "237": {
+   "name": "Penn Station",
+   "code": "NYK",
+   "lat": 40.75059,
+   "lon": -73.99358,
+   "accessible": true,
+   "in_county": false
+  },
+  "165": {
+   "name": "Pinelawn",
+   "code": "PLN",
+   "lat": 40.74536,
+   "lon": -73.3996,
+   "accessible": true,
+   "in_county": false
+  },
+  "162": {
+   "name": "Plandome",
+   "code": "PDM",
+   "lat": 40.8107,
+   "lon": -73.69521,
+   "accessible": true,
+   "in_county": true
+  },
+  "164": {
+   "name": "Port Jefferson",
+   "code": "PJN",
+   "lat": 40.93455,
+   "lon": -73.0525,
+   "accessible": true,
+   "in_county": false
+  },
+  "171": {
+   "name": "Port Washington",
+   "code": "PWS",
+   "lat": 40.82904,
+   "lon": -73.6874,
+   "accessible": true,
+   "in_county": true
+  },
+  "175": {
+   "name": "Queens Village",
+   "code": "QVG",
+   "lat": 40.71746,
+   "lon": -73.73646,
+   "accessible": true,
+   "in_county": false
+  },
+  "176": {
+   "name": "Riverhead",
+   "code": "RHD",
+   "lat": 40.91984,
+   "lon": -72.66691,
+   "accessible": true,
+   "in_county": false
+  },
+  "183": {
+   "name": "Rockville Centre",
+   "code": "RVC",
+   "lat": 40.65832,
+   "lon": -73.64655,
+   "accessible": true,
+   "in_county": true
+  },
+  "179": {
+   "name": "Ronkonkoma",
+   "code": "RON",
+   "lat": 40.80809,
+   "lon": -73.10594,
+   "accessible": true,
+   "in_county": false
+  },
+  "180": {
+   "name": "Rosedale",
+   "code": "ROS",
+   "lat": 40.66595,
+   "lon": -73.73555,
+   "accessible": true,
+   "in_county": false
+  },
+  "182": {
+   "name": "Roslyn",
+   "code": "RSN",
+   "lat": 40.79048,
+   "lon": -73.64326,
+   "accessible": true,
+   "in_county": true
+  },
+  "204": {
+   "name": "Sayville",
+   "code": "SVL",
+   "lat": 40.74035,
+   "lon": -73.08646,
+   "accessible": true,
+   "in_county": false
+  },
+  "185": {
+   "name": "Sea Cliff",
+   "code": "SCF",
+   "lat": 40.85237,
+   "lon": -73.62542,
+   "accessible": true,
+   "in_county": true
+  },
+  "187": {
+   "name": "Seaford",
+   "code": "SFD",
+   "lat": 40.67572,
+   "lon": -73.48657,
+   "accessible": true,
+   "in_county": true
+  },
+  "202": {
+   "name": "Smithtown",
+   "code": "STN",
+   "lat": 40.85655,
+   "lon": -73.19803,
+   "accessible": true,
+   "in_county": false
+  },
+  "191": {
+   "name": "Southampton",
+   "code": "SHN",
+   "lat": 40.89472,
+   "lon": -72.39012,
+   "accessible": true,
+   "in_county": false
+  },
+  "190": {
+   "name": "Southold",
+   "code": "SHD",
+   "lat": 41.06632,
+   "lon": -72.42788,
+   "accessible": true,
+   "in_county": false
+  },
+  "198": {
+   "name": "Speonk",
+   "code": "SPK",
+   "lat": 40.82132,
+   "lon": -72.70526,
+   "accessible": true,
+   "in_county": false
+  },
+  "184": {
+   "name": "St. Albans",
+   "code": "SAB",
+   "lat": 40.69118,
+   "lon": -73.76551,
+   "accessible": true,
+   "in_county": false
+  },
+  "193": {
+   "name": "St. James",
+   "code": "SJM",
+   "lat": 40.88217,
+   "lon": -73.15951,
+   "accessible": true,
+   "in_county": false
+  },
+  "195": {
+   "name": "Stewart Manor",
+   "code": "SMR",
+   "lat": 40.72303,
+   "lon": -73.68102,
+   "accessible": true,
+   "in_county": true
+  },
+  "14": {
+   "name": "Stony Brook",
+   "code": "BK",
+   "lat": 40.92032,
+   "lon": -73.12855,
+   "accessible": true,
+   "in_county": false
+  },
+  "205": {
+   "name": "Syosset",
+   "code": "SYT",
+   "lat": 40.82486,
+   "lon": -73.50045,
+   "accessible": true,
+   "in_county": true
+  },
+  "211": {
+   "name": "Valley Stream",
+   "code": "VSM",
+   "lat": 40.66152,
+   "lon": -73.70476,
+   "accessible": true,
+   "in_county": true
+  },
+  "215": {
+   "name": "Wantagh",
+   "code": "WGH",
+   "lat": 40.67299,
+   "lon": -73.50896,
+   "accessible": true,
+   "in_county": true
+  },
+  "216": {
+   "name": "West Hempstead",
+   "code": "WHD",
+   "lat": 40.70196,
+   "lon": -73.64164,
+   "accessible": true,
+   "in_county": true
+  },
+  "213": {
+   "name": "Westbury",
+   "code": "WBY",
+   "lat": 40.75345,
+   "lon": -73.58587,
+   "accessible": true,
+   "in_county": true
+  },
+  "233": {
+   "name": "Westhampton",
+   "code": "WHN",
+   "lat": 40.83031,
+   "lon": -72.65032,
+   "accessible": true,
+   "in_county": false
+  },
+  "219": {
+   "name": "Westwood",
+   "code": "WWD",
+   "lat": 40.66837,
+   "lon": -73.68121,
+   "accessible": true,
+   "in_county": true
+  },
+  "217": {
+   "name": "Woodmere",
+   "code": "WMR",
+   "lat": 40.63134,
+   "lon": -73.71372,
+   "accessible": true,
+   "in_county": true
+  },
+  "214": {
+   "name": "Woodside",
+   "code": "WDD",
+   "lat": 40.74585,
+   "lon": -73.90298,
+   "accessible": true,
+   "in_county": false
+  },
+  "220": {
+   "name": "Wyandanch",
+   "code": "WYD",
+   "lat": 40.7548,
+   "lon": -73.35807,
+   "accessible": true,
+   "in_county": false
+  },
+  "223": {
+   "name": "Yaphank-BNL",
+   "code": "YPK",
+   "lat": 40.84927,
+   "lon": -72.86447,
+   "accessible": true,
+   "in_county": false
+  }
+ }
+}
