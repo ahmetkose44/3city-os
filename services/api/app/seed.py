@@ -336,11 +336,11 @@ def seed_subscribers(cur):
 def seed_poi(cur):
     """Gerçek kurum noktaları: Overture Places (OSM dahil), 1.305 nokta, 8 kategori."""
     points = load_json("poi.geojson")["features"]
-    cur.execute("SELECT count(*), count(*) FILTER (WHERE official) FROM poi")
-    n, official = cur.fetchone()
-    if n and (official or not any(f["properties"].get("o") for f in points)):
+    cur.execute("SELECT count(*) FROM poi")
+    n = cur.fetchone()[0]
+    if n and (n == len(points) or not any(f["properties"].get("o") for f in points)):
         return
-    cur.execute("DELETE FROM poi")      # resmi okul listesi sonradan geldiyse eski veritabanı da yenilenir
+    cur.execute("DELETE FROM poi")      # nokta listesi değiştiyse (ör. resmi okul adları) eski veritabanı da yenilenir
     print("Kurum noktaları (okul, sağlık, ibadethane...)...")
     for f in points:
         x, y = f["geometry"]["coordinates"]
@@ -348,12 +348,38 @@ def seed_poi(cur):
                        (SELECT id FROM neighborhood n WHERE ST_Contains(n.geom, g) LIMIT 1)
                        FROM (SELECT ST_SetSRID(ST_MakePoint(%s,%s),4326) AS g) q""",
                     (f["properties"]["c"], f["properties"].get("n"), bool(f["properties"].get("o")), x, y))
-    # Okul binasının adı: içindeki nokta, yoksa 150 m içindeki resmi okul, yoksa 40 m içindeki başka kayıt; hiçbiri yoksa adsız kalır
-    cur.execute("""UPDATE building b SET name = (
-                     SELECT p.name FROM poi p WHERE p.category = 'okul' AND p.geom && ST_Expand(b.geom, 0.002)
-                       AND ST_DWithin(p.geom::geography, b.geom::geography, CASE WHEN p.official THEN 150 ELSE 40 END)
-                     ORDER BY ST_Contains(b.geom, p.geom) DESC, p.official DESC, p.geom <-> b.geom LIMIT 1)
-                   WHERE b.class = 'school' AND EXISTS (SELECT 1 FROM poi WHERE official)""")
+    if has_geo("school_grounds.geojson"):
+        name_schools(cur)
+
+
+def name_schools(cur):
+    """Okul binasının adı resmi listeden gelir. Aynı okul arazisindeki bütün binalar o okulun adını alır; arazide birkaç okul
+    varsa en yakını. Arazisi bilinmeyen binaya 60 m içindeki resmi okul ad verir. İçinde yalnız okul sanılmış bir işletme
+    (ör. alışveriş merkezindeki tekvando salonu) bulunan bina okul sayılmaz. Hiçbiri yoksa adsız kalır, ekranda "School" yazar."""
+    cur.execute("CREATE TEMP TABLE ground (id serial, name text, geom geometry) ON COMMIT DROP")
+    cur.execute("CREATE TEMP TABLE ground_school (ground int, name text, geom geometry) ON COMMIT DROP")
+    cur.execute("CREATE TEMP TABLE not_school (geom geometry) ON COMMIT DROP")
+    for f in load_json("school_grounds.geojson")["features"]:
+        p, g = f["properties"], json.dumps(f["geometry"])
+        if "x" in p:
+            cur.execute("INSERT INTO not_school VALUES (ST_SetSRID(ST_GeomFromGeoJSON(%s),4326))", (g,))
+            continue
+        cur.execute("INSERT INTO ground (name, geom) VALUES (%s, ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(%s),4326))) RETURNING id", (p.get("n"), g))
+        gid = cur.fetchone()[0]
+        for x in p["s"]:
+            cur.execute("INSERT INTO ground_school VALUES (%s,%s,ST_SetSRID(ST_MakePoint(%s,%s),4326))", (gid, x["n"], x["x"], x["y"]))
+    cur.execute("CREATE INDEX ON ground USING gist (geom)")
+    cur.execute("""UPDATE building b SET class = 'commercial', name = NULL WHERE class = 'school'
+                     AND EXISTS (SELECT 1 FROM not_school x WHERE ST_Contains(b.geom, x.geom))
+                     AND NOT EXISTS (SELECT 1 FROM ground g WHERE ST_Intersects(g.geom, b.geom))
+                     AND NOT EXISTS (SELECT 1 FROM poi p WHERE p.category = 'okul' AND ST_Contains(b.geom, p.geom))""")
+    cur.execute("""UPDATE building b SET name = CASE WHEN EXISTS (SELECT 1 FROM ground g WHERE ST_Intersects(g.geom, ST_PointOnSurface(b.geom)))
+                     THEN (SELECT coalesce(s.name, g.name) FROM ground g LEFT JOIN ground_school s ON s.ground = g.id
+                           WHERE ST_Intersects(g.geom, ST_PointOnSurface(b.geom)) AND coalesce(s.name, g.name) IS NOT NULL
+                           ORDER BY s.geom <-> b.geom LIMIT 1)
+                     ELSE (SELECT p.name FROM poi p WHERE p.official AND p.geom && ST_Expand(b.geom, 0.001)
+                             AND ST_DWithin(p.geom::geography, b.geom::geography, 60) ORDER BY p.geom <-> b.geom LIMIT 1) END
+                   WHERE b.class = 'school'""")
 
 
 AGE_BANDS = ["0-14", "15-24", "25-44", "45-64", "65-79", "80+"]
