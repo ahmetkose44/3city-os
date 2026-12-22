@@ -83,6 +83,6 @@ def find(c, q: str, limit: int = 8) -> list[dict]:
         f"SELECT name AS label, {xy.format('ST_PointOnSurface(geom)')} FROM neighborhood WHERE lower(name) LIKE %s ORDER BY length(name) LIMIT 3",
         (text[1:],)).fetchall()]
     pois = [{**r, "kind": "poi", "zoom": 17} for r in c.execute(
-        f"SELECT name AS label, category AS sub, {xy.format('geom')} FROM poi WHERE lower(name) LIKE %s ORDER BY length(name) LIMIT 3",
-        (text,)).fetchall()]
+        f"SELECT name AS label, category AS sub, {xy.format('geom')} FROM poi WHERE lower(name) LIKE ALL(%s) ORDER BY length(name) LIMIT 3",
+        ([f"%{x}%" for x in text.strip("%").split()],)).fetchall()]      # kelime kelime: "Syosset High School" → "Syosset Senior High School"
     return [*places, *out[:max(limit - len(places) - len(pois), 3)], *pois]

@@ -21,6 +21,7 @@ const EARTH = 20037508.342789244
 
 const WALLS = ['#e9e5da', '#f3f1ea', '#d9d4c7', '#c9cdd0', '#b9c3c9', '#a9b4a6', '#d8c7a8', '#9b5b47', '#8c4f3f', '#c7b9a4', '#e6dfcf', '#8f9aa3']
 const OFFICE = ['#c9c4ba', '#b7b1a6', '#a7664f', '#d6d2c8', '#9aa1a6', '#bfa78c']
+const SCHOOL = 2, STAND = 10     // karo sınıf kodları: okul (tuğla), tribün (penceresiz)
 const ROOFS = ['#6f6a65', '#5f6064', '#827a72', '#8c7a69', '#6b737b', '#8a847d', '#66594f', '#9c9084']
 const FLAT_ROOFS = ['#b9b7b1', '#a3a29d', '#cfcdc6', '#8f8f8c']
 const rand = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
@@ -141,11 +142,11 @@ export class Scene3D implements CustomLayerInterface {
       this.buildings.push({ h: height / 100, measured: !!measured, roof: kind, cls, x: sx / k, y: sy / k })
       const office = [2, 4, 5, 6, 9].includes(cls) || size > 38
       const pick = (a: string[]) => a[Math.floor(seed * a.length)]
-      const wc = col.set(pick(office ? OFFICE : WALLS)).toArray() as number[]
+      const wc = col.set(cls === STAND ? '#8f979e' : cls === SCHOOL ? '#a3705a' : pick(office ? OFFICE : WALLS)).toArray() as number[]
       const rc = col.set(kind || !office ? pick(ROOFS) : pick(FLAT_ROOFS)).toArray() as number[]
       const quad = (a: number[], b: number[], za: number, zb: number, color: number[], attr: (v: number[], top: boolean) => number[]) => {
         const v = [[a[0], a[1], bottom], [b[0], b[1], bottom], [b[0], b[1], zb], [a[0], a[1], za]]
-        for (const i of [0, 1, 2, 0, 2, 3]) { wall.p.push(...v[i]); wall.c.push(...color); wall.w.push(...attr(v[i], i > 1)); wall.k.push(seed, office ? 1 : 0); wall.id.push(id) }
+        for (const i of [0, 1, 2, 0, 2, 3]) { wall.p.push(...v[i]); wall.c.push(...color); wall.w.push(...attr(v[i], i > 1)); wall.k.push(seed, cls === STAND ? 2 : office ? 1 : 0); wall.id.push(id) }
       }
       for (const part of parts) {
         // Dış kenarlar: yalnız bir yüzeye ait olanlar. Duvar bunlardan iner, saçak bunlardan dışa taşar.

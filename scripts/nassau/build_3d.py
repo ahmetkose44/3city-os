@@ -181,7 +181,7 @@ def robust(phi, z):
 CAP = 0.8
 
 
-def fit(rect, pts):
+def fit(rect, pts, widest=14, slope=0.15):
     """Best single roof for a rectangle: (kind, ridge along x?, eave, rise, error, ridge offset). pts: x, y, height above ground.
     The ridge offset (-1..1, share of the half width) covers roofs with one long and one short slope."""
     x0, y0, x1, y1 = rect
@@ -189,19 +189,19 @@ def fit(rect, pts):
     u, v, z = pts[:, 0] - cx, pts[:, 1] - cy, pts[:, 2]
     med = float(np.median(z))
     best = (FLAT, True, med, 0.0, float(np.minimum(np.abs(z - med), CAP).mean()), 0.0)
-    if min(a, b) < 1.2 or min(a, b) > 14:
+    if min(a, b) < 1.2 or min(a, b) > widest:
         return best
     limit = best[4] * 0.93
     for ax, t, run in ((True, v, b), (False, u, a)):
         for off in (0.0, -0.3, 0.3):
             c = off * run
             e, r, err = robust(np.clip(np.where(t > c, (run - t) / (run - c), (run + t) / (run + c)), 0, 1), z)
-            if 0.15 < r / run < 1.4 and e > 1.8 and err < min(best[4], limit) - (0.02 if off else 0):
+            if slope < r / run < 1.4 and e > 1.8 and err < min(best[4], limit) - (0.02 if off else 0):
                 best = (GABLE, ax, e, r, err, off)
     short, along = min(a, b), a >= b
     au, av = np.abs(u), np.abs(v)
     e, r, err = robust(np.clip(np.minimum(1 - (av if along else au) / short, ((a - au) if along else (b - av)) / short), 0, 1), z)
-    if 0.15 < r / short < 1.4 and e > 1.8 and err < min(best[4], limit) - 0.02:
+    if slope < r / short < 1.4 and e > 1.8 and err < min(best[4], limit) - 0.02:
         best = (HIP, along, e, r, err, 0.0)
     return best
 
@@ -264,7 +264,10 @@ def faces(rect, model, clip=None):
         rings = [f]
         if clip is not None:
             g = Polygon(f).buffer(0).intersection(clip)
-            rings = [list(q.exterior.coords)[:-1] for q in (g.geoms if hasattr(g, "geoms") else [g]) if q.geom_type == "Polygon" and q.area > 0.3]
+            rings = []
+            for q in polys(g):
+                if q.area > 0.3:         # an outline with courtyards is cut into triangles: a face has no holes
+                    rings += [list(t.exterior.coords)[:-1] for t in (shapely.constrained_delaunay_triangles(q).geoms if q.interiors else [q])]
         for q in rings:
             keep = [p for i, p in enumerate(q) if math.dist(p, q[i - 1]) > 0.02]
             if len(keep) >= 3:
@@ -274,41 +277,73 @@ def faces(rect, model, clip=None):
     return out
 
 
-def blocks(poly, pts, base):
-    """Raised volumes on a large flat roof (upper floors, stair towers, plant rooms) as boxes."""
+def levels(poly, pts):
+    """Large building: (parts, courtyards). Reads wings of different height, courtyards and pitched halls from the lidar on a
+    1 m grid; the outline alone shows none of them."""
     x0, y0, x1, y1 = poly.bounds
     n = (int(x1 - x0) + 1, int(y1 - y0) + 1)
     if n[0] * n[1] > 4e6:
-        return []
+        return None
     ix, iy = (pts[:, 0] - x0).astype(int), (pts[:, 1] - y0).astype(int)
-    top = np.full(n, np.nan)
-    order = np.argsort(pts[:, 2])
-    top[ix[order], iy[order]] = pts[order, 2]
-    seen = ~np.isnan(top)
-    idx = ndimage.distance_transform_edt(~seen, return_distances=False, return_indices=True)
-    top = ndimage.median_filter(top[tuple(idx)], 3)
-    lab, k = ndimage.label(ndimage.binary_opening(top > base + 1.5, np.ones((3, 3))))
-    out = []
-    for i in range(1, min(k, 40) + 1):
-        cx, cy = np.nonzero(lab == i)
-        if len(cx) < 16:
+    top, low = np.full(n, -1e3), np.full(n, 1e3)
+    np.maximum.at(top, (ix, iy), pts[:, 2])
+    np.minimum.at(low, (ix, iy), pts[:, 2])
+    gx, gy = np.meshgrid(np.arange(n[0]) + x0 + 0.5, np.arange(n[1]) + y0 + 0.5, indexing="ij")
+    inside = shapely.contains_xy(poly, gx, gy)
+    hit = top > -1e3
+    empty = inside & ~ndimage.binary_closing(hit, np.ones((3, 3)))
+    # Foliage: returns from many heights in the same square metre. Roofs return one height.
+    rough = ndimage.uniform_filter((hit & (top - low > 1.5)).astype("f4"), 3) > 0.5
+    lab, k = ndimage.label(ndimage.binary_opening(empty | (rough & inside), np.ones((3, 3))))
+    yard = np.zeros(n, bool)
+    for i in range(1, k + 1):
+        c = lab == i
+        if c.sum() >= 30 and empty[c].mean() > 0.2:
+            yard |= c
+    solid = inside & ~yard
+    good = hit & ~rough & solid
+    if good.sum() < 50:
+        return None
+    z = top[tuple(ndimage.distance_transform_edt(~good, return_distances=False, return_indices=True))]
+    z = ndimage.median_filter(z, 5)
+    step = ndimage.maximum_filter(z, 3) - ndimage.minimum_filter(z, 3)
+    lab, k = ndimage.label(solid & (step < 0.6))
+    size = np.bincount(lab.ravel(), minlength=k + 1)
+    lab[size[lab] < 25] = 0
+    if not lab.any():
+        return None
+    lab = lab[tuple(ndimage.distance_transform_edt(lab == 0, return_distances=False, return_indices=True))]
+    lab[~solid] = 0
+
+    def outline(mask, tol):
+        return shapely.union_all(shapely.box(gx[mask] - 0.5, gy[mask] - 0.5, gx[mask] + 0.5, gy[mask] + 0.5)).simplify(tol)
+    holes = [g for g in polys(outline(yard, 1.0)) if g.area > 25] if yard.any() else []
+    body = poly.difference(shapely.union_all(holes)) if holes else poly
+    keep = good[ix, iy]
+    parts = []
+    for i in np.unique(lab[lab > 0]):
+        m = lab == i
+        g = outline(m, 1.0).buffer(0.6, join_style="mitre").intersection(body)
+        q = pts[keep & m[ix, iy]]
+        if len(q) < 10:
             continue
-        hgt = float(np.median(top[cx, cy]))
-        # Trees over the roof edge are rough, built volumes are level
-        if np.median(np.abs(top[cx, cy] - hgt)) > 0.6:
-            continue
-        r = (x0 + cx.min(), y0 + cy.min(), x0 + cx.max() + 1, y0 + cy.max() + 1)
-        shape_ = shapely.union_all([box(x0 + p, y0 + q, x0 + p + 1, y0 + q + 1) for p, q in zip(cx, cy)])
-        g = box(*r) if shape_.area > 0.7 * box(*r).area else shape_.simplify(1.2)
-        g = g.intersection(poly)
-        if g.area < 10:
-            continue
-        out += faces(g.bounds, (FLAT, True, hgt, 0, 0, 0), g)
-    return out
+        mo = (FLAT, True, float(np.median(q[:, 2])), 0.0, 0.0, 0.0)
+        for piece in polys(g):
+            if piece.area < 12:
+                continue
+            if q[:, 2].std() > 0.45 and piece.area > 0.8 * box(*piece.bounds).area:
+                pitched = fit(piece.bounds, q, 32, 0.04)
+                mo = pitched if pitched[0] != FLAT else mo
+            parts.append(faces(piece.bounds, mo, piece))
+    return (parts, holes) if parts else None
+
+
+def polys(g):
+    return [p for p in (g.geoms if hasattr(g, "geoms") else [g]) if p.geom_type == "Polygon"]
 
 
 def roof(poly, pts):
-    """(kind, height, measured, parts) for one outline in local metres; pts are heights above ground in and around it."""
+    """(kind, height, parts, fit error, courtyards) for one outline in local metres; pts are heights above ground in and around it."""
     ang = axes(poly)
     ca, sa = math.cos(-ang), math.sin(-ang)
     o = np.asarray(poly.exterior.coords)[0]
@@ -323,8 +358,12 @@ def roof(poly, pts):
     if len(q) < max(6, 0.15 * P.area):
         return None
     parts, kinds, errs = [], [], []
-    med = float(np.median(q[:, 2]))
     big = P.area > 600
+    lv = levels(P, q) if big else None
+    holes = []
+    if lv:
+        parts, holes = lv
+        kinds, errs = [(P.area, FLAT)], [(1, 0)]
     rs = None if big else rects(P)
     if rs:
         for i, (r, own) in enumerate(rs):
@@ -342,8 +381,6 @@ def roof(poly, pts):
         errs = [(1, 0)]
         # Irregular or large outline: one roof over its bounding rectangle, cut to the outline
         mo = fit(P.bounds, q)
-        if big and mo[0] != FLAT and mo[4] > 0.35:
-            mo = (FLAT, True, med, 0.0, 0.0, 0.0)
         if mo[0] == FLAT:
             hist, edge = np.histogram(q[:, 2], bins=np.arange(1.5, q[:, 2].max() + 1, 0.5))
             k = int(hist.argmax())
@@ -351,16 +388,14 @@ def roof(poly, pts):
             mo = (FLAT, True, float(np.median(q[sel, 2])), 0.0, 0.0, 0.0)
         kinds = [(P.area, mo[0])]
         parts = [faces(P.bounds, mo, P)]
-        if big and mo[0] == FLAT:
-            parts += [[f] for f in blocks(P, q, mo[2])]
     back = lambda x, y: (o[0] + x * ca + y * sa, o[1] - x * sa + y * ca)
     out = [[[(*back(x, y), z) for x, y, z in f] for f in part] for part in parts if part]
     top = max((z for part in out for f in part for *_, z in f), default=0)
-    return (max(kinds)[1], top, out, sum(n * e for n, e in errs) / sum(n for n, _ in errs)) if out else None
+    return (max(kinds)[1], top, out, sum(n * e for n, e in errs) / sum(n for n, _ in errs), [Polygon([back(*v) for v in g.exterior.coords]) for g in holes]) if out else None
 
 
 # ---- trees -----------------------------------------------------------------
-def trees(p, h, houses, area):
+def trees(p, h, houses, yards, area):
     """Tree tops from the canopy height model: x, y, height, crown radius."""
     res = 0.5
     m = (h > 2.5) & (h < 38)
@@ -375,6 +410,8 @@ def trees(p, h, houses, area):
     for g in houses:
         g = g.buffer(0.8)
         dr.polygon([((a - x0) / res, (b - y0) / res) for a, b in g.exterior.coords], fill=1)
+    for g in yards:
+        dr.polygon([((a - x0) / res, (b - y0) / res) for a, b in g.buffer(-0.8).exterior.coords], fill=0)
     chm[np.asarray(mask).T] = 0
     # Wires and poles are thin: keep cells whose surroundings are canopy too (2014 flight was leaf-off, so be generous)
     cover = ndimage.uniform_filter((chm > 2.5).astype("f4"), 7)
@@ -400,6 +437,12 @@ def trees(p, h, houses, area):
 
 
 # ---- main ------------------------------------------------------------------
+# Stands are not in the building data. Corners were read from the State aerial photo, heights from the lidar:
+# (place, name, [(lon, lat, height above ground), ...])
+STANDS = [("Syosset", "Syosset High School stadium", [(-73.485648, 40.831779, 5.2), (-73.485486, 40.831127, 5.2), (-73.485359, 40.83115, 1.0), (-73.485511, 40.831794, 1.0)])]
+STAND = 10                                         # class code, shown without windows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("place")
@@ -452,7 +495,7 @@ def main():
         lon, lat = TO_LL.transform(np.asarray(x) + E0, np.asarray(y) + N0)
         return (np.asarray(lon) + 180) / 360 * n, (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * n
 
-    stats, err, diff = Counter(), [], []
+    stats, err, diff, open_ = Counter(), [], [], []
     jobs = []
     for _, poly in todo:
         c = poly.centroid
@@ -463,8 +506,9 @@ def main():
     for (b, poly), r in zip(todo, roofs):
         c = poly.centroid
         if r:
-            kind, top, parts, e = r
+            kind, top, parts, e, yards = r
             err.append(e)
+            open_.extend(yards)
             diff.append(top - b[0])
             stats["flat gable hip".split()[kind]] += 1
         else:   # not in the 2014 flight (built later) or hidden by trees: outline with the recorded height
@@ -484,7 +528,16 @@ def main():
         tiles[tx, ty]["b"].append([b[1] // 2, round(base * 100), round(top * 100), int(bool(r)), kind, enc])
     print(dict(stats), "median height change vs. old estimate", round(float(np.median(diff)), 2), "m; roof fit error", round(float(np.mean(err)), 2), "m")
 
-    ts = trees(q[:, :2], h, [g for _, g in todo], area)
+    stands = [c for place, _, c in STANDS if place == a.place]
+    for c in stands:            # corners run counter-clockwise, as every roof face does
+        lon, lat = np.mean([v[:2] for v in c], axis=0)
+        w = lambda lon, lat: ((lon + 180) / 360 * n, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+        cx, cy = w(lon, lat)
+        tx, ty, base = int(cx), int(cy), dem.at(cx, cy)
+        face = [k for x, y, z in c for X, Y in [w(x, y)] for k in (round((X - tx) * 65536), round((Y - ty) * 65536), round((base + z) * 100))]
+        tiles[tx, ty]["b"].append([STAND, round(base * 100), round(max(v[2] for v in c) * 100), 1, FLAT, [[face]]])
+
+    ts = trees(q[:, :2], h, [g for _, g in todo] + [Polygon(np.c_[utm(*np.array(c)[:, :2].T)]) for c in stands], [y for y in open_ if y.buffer(-0.8).geom_type == "Polygon" and y.buffer(-0.8).area > 4], area)
     for x, y, hgt, rad in ts:
         wx, wy = world(x, y)
         tx, ty = int(wx), int(wy)
@@ -502,7 +555,7 @@ def main():
     index = json.load(open(ip)) if os.path.exists(ip) else {"z": Z, "places": {}, "lidar": "USGS 3DEP NY_LongIsland_Z18_2014"}
     index["places"][a.place] = {"n": num, "d": nb["properties"]["d"], "center": [round(ll.centroid.x, 5), round(ll.centroid.y, 5)],
                                 "bbox": [round(v, 5) for v in ll.bounds], "tiles": sorted([x, y] for x, y in tiles),
-                                "buildings": len(todo), "measured": len(todo) - stats["not measured"], "trees": len(ts)}
+                                "buildings": len(todo) + len(stands), "measured": len(todo) + len(stands) - stats["not measured"], "trees": len(ts)}
     json.dump(index, open(ip, "w"), indent=1)
 
 
