@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import audit
+from ..city import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN
 from ..domain import emergency, quake
 from .common import Ident, Identity, feature_collection, tenant_tx
 from .. import config
@@ -78,8 +79,8 @@ class IncidentIn(BaseModel):
     title: str = Field(min_length=3, max_length=120)
     description: str | None = None
     severity: int = Field(ge=1, le=4)
-    lon: float = Field(ge=37.5, le=39.5)
-    lat: float = Field(ge=37.6, le=39.2)
+    lon: float = Field(ge=LON_MIN, le=LON_MAX)
+    lat: float = Field(ge=LAT_MIN, le=LAT_MAX)
 
 
 @router.post("/incidents", status_code=201)

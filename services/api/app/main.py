@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import config
 from .redact import install_log_redaction
 from .routers import (actions, alerts, audit_log, citizen, city, citypack, complaints, decision, emergency, ext, field, geo, intake, live, media, meta,
-                      grid, env, mgmt, mobility, ngsi, ntl, performance, sensors, social, stream, traffic, water)
+                      grid, env, mgmt, mobility, ngsi, ntl, performance, portal, sensors, social, stream, traffic, water)
 
 install_log_redaction()   # httpx adres günlükleri ve hata metinleri anahtar sızdırmasın
 
@@ -18,7 +18,7 @@ app = FastAPI(title="3City OS API", version="0.1.0",
               description=f"Akıllı şehir platformu · şehir paketi: {config.CITY}")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-for r in (meta, citypack, geo, live, water, mobility, city, emergency, stream, complaints, intake, field, social, media, decision, mgmt, ext, traffic, grid, ntl, env, performance, citizen, sensors,
+for r in (meta, citypack, portal, geo, live, water, mobility, city, emergency, stream, complaints, intake, field, social, media, decision, mgmt, ext, traffic, grid, ntl, env, performance, citizen, sensors,
           actions, alerts, audit_log, ngsi):
     app.include_router(r.router)
 app.include_router(citizen.admin)

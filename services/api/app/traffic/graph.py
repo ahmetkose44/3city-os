@@ -6,9 +6,10 @@ from __future__ import annotations
 import json
 import threading
 
+from .. import city
 from .model import ROAD_CLASS, Edge, Graph
 
-BBOX = (38.22, 38.30, 38.42, 38.40)          # kent merkezi ve çevre yolları (lon_min, lat_min, lon_max, lat_max)
+BBOX = city.area("traffic")          # kent merkezi ve çevre yolları (lon_min, lat_min, lon_max, lat_max)
 MAJOR = {"trunk", "primary", "secondary", "tertiary"}
 CLASS_TR = {"trunk": "çevre yolu", "primary": "ana cadde", "secondary": "cadde", "tertiary": "bağlantı yolu",
             "unclassified": "yol", "residential": "mahalle sokağı", "living_street": "yaya öncelikli sokak"}

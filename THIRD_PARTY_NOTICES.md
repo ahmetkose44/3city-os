@@ -22,6 +22,8 @@
 | OpenSky Network | Canlı uçaklar, Malatya Havalimanı gelişleri | Ücretsiz erişim araştırma ve kâr amacı gütmeyen kullanım için; belediye kurulumunda OpenSky ile sözleşme ya da ticari ADS-B sağlayıcısı gerekir |
 | NASA FIRMS | Aktif yangın noktaları | Açık veri, ücretsiz MAP_KEY, atıf |
 | NASA EONET | Doğal olaylar | Açık veri, atıf |
+| MTA (LIRR, metro) | Portal: seferler, duyurular, durak ve hat bilgisi | Ücretsiz; "MTA lisanslı" denemez, logo ve haritalar ayrı lisans ister, veri kendi sunucumuzdan verilir |
+| NWS, NOAA CO-OPS, USGS Water Data, OpenFEMA | Portal: hava, gelgit, su seviyesi, afet ilanları | Kamu malı (ABD hükümeti), atıf; OpenFEMA feragat metni gösterilir |
 
 ## Noto Sans harita etiket yazı tipi
 

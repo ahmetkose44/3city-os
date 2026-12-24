@@ -1,6 +1,7 @@
 // Malatya Belediyem: vatandaş süper uygulaması. Talep aç ve takip et, sonucu puanla, e-belediye başvurusu,
 // randevu, mahalle karnesi, uyarılar ve yakındaki toplanma alanı / durak / kurumlar tek uygulamada.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { bcp47, tz, city } from '../i18n'
 
 type Any = any // eslint-disable-line @typescript-eslint/no-explicit-any
 const q = new URLSearchParams(location.search)
@@ -17,7 +18,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) =>
-  new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', ...o })
+  new Date(iso).toLocaleString(bcp47(), { timeZone: tz(), ...o })
 const lv = (s: number | null) => (s == null ? '' : s >= 75 ? '' : s >= 55 ? 'warn' : 'crit')
 const CAT_ICON: Record<string, string> = { su_ariza: '💧', kanalizasyon: '🕳', yol_kaldirim: '🚧', temizlik: '🗑', aydinlatma: '💡', gurultu: '🔊', zabita: '🛑', park: '🌳', ulasim: '🚌', diger: '📝' }
 const POI_TR: Record<string, string> = { saglik: 'Sağlık', emniyet: 'Emniyet', belediye: 'Belediye', okul: 'Okul', park: 'Park', ibadet: 'İbadethane' }
@@ -75,7 +76,7 @@ function Login({ onIn }: { onIn: (t: string) => void }) {
   }
   return (
     <div className="saha">
-      <header className="saha-top"><div><b>Malatya Belediyem</b><small>Büyükşehir, Battalgazi ve Yeşilyurt tek uygulamada</small></div></header>
+      <header className="saha-top"><div><b>{city()?.brand?.name ?? 'Malatya Belediyem'}</b><small>Büyükşehir, Battalgazi ve Yeşilyurt tek uygulamada</small></div></header>
       <div className="saha-card">
         <b>Giriş</b>
         <input className="saha-in" inputMode="tel" placeholder="Cep telefonu (5XX XXX XX XX)" value={phone} onChange={e => setPhone(e.target.value)} />
@@ -140,7 +141,7 @@ function NewRequest({ toast, done }: { toast: (m: string) => void; done: () => v
     const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d')!
     g.fillStyle = '#4b5563'; g.fillRect(0, 0, 800, 600); g.fillStyle = '#1f2937'; g.fillRect(0, 380, 800, 220)
     g.fillStyle = '#fbbf24'; g.fillRect(380, 120, 30, 260); g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 540, 800, 60)
-    g.fillStyle = '#fff'; g.font = '24px sans-serif'; g.fillText(`${new Date().toLocaleString('tr-TR')} · demo fotoğraf`, 20, 580)
+    g.fillStyle = '#fff'; g.font = '24px sans-serif'; g.fillText(`${new Date().toLocaleString(bcp47())} · demo`, 20, 580)
     setPhoto(c.toDataURL('image/jpeg', 0.7))
   }
   const send = async () => {
@@ -237,7 +238,7 @@ function Services({ toast }: { toast: (m: string) => void }) {
         <button className="saha-btn" onClick={apply}>Başvur</button>
       </>}
       {sel.kind === 'appointment' && <>
-        <div className="vt-days">{days.map(d => { const k = d.toLocaleDateString('sv-SE'); return <button key={k} className={day === k ? 'on' : ''} onClick={() => setDay(k)}>{d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' })}</button> })}</div>
+        <div className="vt-days">{days.map(d => { const k = d.toLocaleDateString('sv-SE'); return <button key={k} className={day === k ? 'on' : ''} onClick={() => setDay(k)}>{d.toLocaleDateString(bcp47(), { weekday: 'short', day: 'numeric', month: 'short' })}</button> })}</div>
         {slots && <div className="vt-slots">{slots.slots.map((s: Any) => <button key={s.slot_at} disabled={!s.free} className={slot === s.slot_at ? 'on' : ''} onClick={() => setSlot(s.slot_at)}>{s.slot_at.slice(11, 16)}</button>)}</div>}
         <button className="saha-btn" disabled={!slot} onClick={book}>Randevu al</button>
       </>}
@@ -258,11 +259,11 @@ function Services({ toast }: { toast: (m: string) => void }) {
 function Near() {
   const [d, setD] = useState<Any>(null)
   useEffect(() => {
-    call<Any>('GET', '/me').then(m => where(m.lon ? m : { lon: 38.3095, lat: 38.3552 })).then(l => l && call<Any>('GET', `/nearby?lon=${l.lon}&lat=${l.lat}`).then(setD))
+    call<Any>('GET', '/me').then(m => where(m.lon ? m : { lon: city()?.center[0] ?? 38.3095, lat: city()?.center[1] ?? 38.3552 })).then(l => l && call<Any>('GET', `/nearby?lon=${l.lon}&lat=${l.lat}`).then(setD))
   }, [])
   if (!d) return <p className="saha-note">Konum alınıyor…</p>
   const dir = (p: Any) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking`
-  const dist = (m: number) => (m < 1000 ? `${m} m` : `${(m / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km`)
+  const dist = (m: number) => (m < 1000 ? `${m} m` : `${(m / 1000).toLocaleString(bcp47(), { maximumFractionDigits: 1 })} km`)
   return (<>
     <header className="saha-top"><div><b>Yakınımda</b><small>Deprem anında gideceğiniz yer ve günlük ihtiyaçlar</small></div></header>
     <div className="saha-card vt-alert" style={{ borderLeftColor: 'var(--good)' }}>

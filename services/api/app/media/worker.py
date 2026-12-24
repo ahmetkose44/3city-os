@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 from psycopg.rows import dict_row
 
-from .. import config
+from .. import config, demo
 from . import nlp, sources
 
 INTERVAL = int(os.environ.get("MEDIA_INTERVAL_S", "600"))
@@ -32,6 +32,8 @@ MOCK_POSTS = [  # (yayın, yazar, metin) TEMSİLİ, gerçek kişi ve kurumlara a
     ("Sosyal medya (temsili)", "@esnaf44", "Yeşilyurt belediye ekipleri yol çukurunu bir günde kapattı, hızlı çözüm için teşekkür."),
     ("Yerel haber (temsili)", None, "Battalgazi Belediyesi tarihi çarşı alanında restorasyon çalışmalarına başladı."),
 ]
+
+demo.apply("media.worker", globals())
 
 
 def enrich(p: dict) -> dict | None:

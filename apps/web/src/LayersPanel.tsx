@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Layers } from './MapView'
-import { tr } from './i18n'
+import { city, tr } from './i18n'
 
 // Seçimler tarayıcıda saklanır; sayfa yenilenince aynı katmanlar açık gelir.
 export function useStored<T>(key: string, initial: T): [T, (v: T | ((prev: T) => T)) => void] {
@@ -24,8 +24,8 @@ export function useStored<T>(key: string, initial: T): [T, (v: T | ((prev: T) =>
 const GROUPS: [string, [keyof Layers, string][]][] = [
   ['Temel harita', [['buildings', 'Binalar (3D)'], ['roads', 'Yollar'], ['water', 'Su yüzeyleri'], ['labels', 'Etiketler'], ['daynight', 'Gece-gündüz çizgisi']]],
   ['Şehir verisi', [['assets', 'Sensör ve tesisler'], ['poi', 'Kurumlar ve ibadethaneler'], ['complaints', 'İhbar ve şikâyetler'], ['teams', 'Saha ekipleri'], ['grid', 'Grid hücreleri ve görevliler'], ['sensors', 'Mikro hava sensörleri ve akıllı direkler'], ['coverage', 'İtfaiye 8 dk kapsama']]],
-  ['Canlı akışlar', [['incidents', 'Olaylar'], ['airsat', 'Uydudan hava kirliliği (Sentinel-5P)'], ['heat', 'Yaz ısı adası (Landsat)'], ['quakes', 'Depremler'], ['aircraft', 'Canlı uçaklar (OpenSky)'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)']]],
-  ['Ulaşım', [['traffic', 'Trafik yükü ve kavşak kameraları'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları']]],
+  ['Canlı akışlar', [['incidents', 'Olaylar'], ['airsat', 'Uydudan hava kirliliği (Sentinel-5P)'], ['heat', 'Yaz ısı adası (Landsat)'], ['quakes', 'Depremler'], ['airports', 'Havaalanları'], ['aircraft', 'Canlı uçaklar'], ['fires', 'Yangın noktaları (NASA FIRMS)'], ['eonet', 'Doğal olaylar (NASA EONET)']]],
+  ['Ulaşım', [['traffic', 'Trafik yükü ve kavşak kameraları'], ['roadevents', 'Kaza, kapanma ve yol çalışması'], ['vehicles', 'Canlı araçlar'], ['transit', 'Toplu taşıma hatları']]],
   ['Altyapı', [['infra', 'Altyapı şebekeleri'], ['ntl', 'Gece ışığı ve olası elektrik kesintisi (NASA)'], ['works', 'Yol çalışmaları ve kazılar']]],
 ]
 
@@ -49,7 +49,8 @@ export function LayersButton({ layers, setLayers, trafficLive, children }: {
         ☰ {tr('Katmanlar')} <small>{on}</small>
       </button>
       {open && <div className="layers-pop card">
-        {GROUPS.map(([g, items]) => {
+        {GROUPS.map(([g, all_]) => {
+          const items = all_.filter(([k]) => (k !== 'airports' || city()?.ui?.airports) && (k !== 'roadevents' || city()?.ui?.road_events))
           const all = items.every(([k]) => layers[k])
           return <section key={g}>
             <h4>{tr(g)}<button className="link" onClick={() => setLayers({ ...layers, ...Object.fromEntries(items.map(([k]) => [k, !all])) })}>{tr(all ? 'hepsini kapat' : 'hepsini aç')}</button></h4>

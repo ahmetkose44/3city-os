@@ -2,7 +2,7 @@
 // AYKOME kazı izni çakışma kontrolü.
 import type { Any } from '../api'
 import { usePoll } from '../hooks'
-import { n0 } from '../format'
+import { day, n0 } from '../format'
 import { NETWORKS, NTL_COLORS } from '../MapView'
 import { Kpi, Pill, Section } from '../ui'
 
@@ -88,5 +88,5 @@ function NightLights({ d, focus }: { d: Any; focus: (c: [number, number]) => voi
     </Section>
   )
 }
-const fmtD = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`
-const fmt = (d: string) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : '')
+const fmtD = (d: string) => day(d, true)
+const fmt = (d: string) => day(d)

@@ -25,15 +25,19 @@ def _i(d: dict, no: int) -> int | None:
 
 
 def _text(b: bytes | None, lang: str = "en") -> str | None:
-    """TranslatedString: istenen dil, yoksa ilk çeviri."""
+    """TranslatedString: tam istenen dil, yoksa aynı dilin başka biçimi, yoksa ilk çeviri.
+
+    MTA aynı metni hem "en" (düz) hem "en-html" olarak gönderir; düz metin seçilmeli.
+    """
     if not b:
         return None
-    best = None
+    best, rank = None, 3
     for t in _msg(b).get(1, []):
         m = _msg(t)
-        txt, lg = _s(m, 1), _s(m, 2)
-        if best is None or (lg or "").startswith(lang):
-            best = txt
+        txt, lg = _s(m, 1), (_s(m, 2) or "").lower()
+        r = 0 if lg == lang else 1 if lg.startswith(lang) else 2
+        if r < rank:
+            best, rank = txt, r
     return best
 
 
@@ -41,7 +45,8 @@ def _trip(b: bytes | None) -> dict:
     if not b:
         return {}
     m = _msg(b)
-    return {"trip_id": _s(m, 1), "start_date": _s(m, 3), "route_id": _s(m, 5), "direction_id": _i(m, 6)}
+    return {"trip_id": _s(m, 1), "start_date": _s(m, 3), "route_id": _s(m, 5), "direction_id": _i(m, 6),
+            "cancelled": _i(m, 4) == 3}
 
 
 def _stop_event(b: bytes | None) -> tuple[int | None, int | None]:
@@ -65,18 +70,21 @@ def parse(buf: bytes, lang: str = "en") -> dict:
             tu = _msg(e[3][0])
             trip = _trip(tu.get(1, [None])[0])
             delay = _i(tu, 5)
-            nxt, n = None, 0
+            nxt, n, times = None, 0, []
             for sb in tu.get(2, []):
                 su = _msg(sb)
                 n += 1
                 d_arr, t_arr = _stop_event(su.get(2, [None])[0])
                 d_dep, t_dep = _stop_event(su.get(3, [None])[0])
+                if _i(su, 5) != 1:                       # 1 = SKIPPED
+                    times.append({"stop_id": _s(su, 4), "arr": t_arr, "dep": t_dep, "delay": d_dep if d_dep is not None else d_arr})
                 if nxt is None:
                     nxt = {"stop_id": _s(su, 4), "time": t_arr or t_dep, "delay": d_arr if d_arr is not None else d_dep}
             if delay is None and nxt:
                 delay = nxt["delay"]
             out["trips"].append({"id": eid, **trip, "delay_s": delay, "next_stop": nxt and nxt["stop_id"],
-                                 "next_time": nxt and nxt["time"], "stops": n, "timestamp": _i(tu, 4)})
+                                 "next_time": nxt and nxt["time"], "stops": n, "timestamp": _i(tu, 4),
+                                 "stop_times": times})
         if e.get(4):
             vp = _msg(e[4][0])
             pos = _msg(vp[2][0]) if vp.get(2) else {}

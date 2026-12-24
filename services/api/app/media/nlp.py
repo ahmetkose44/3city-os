@@ -6,6 +6,8 @@ Bu ilk sürüm kural tabanlıdır ve kaba sonuç verir. Üretimde Türkçe BERT 
 import os
 import re
 
+from .. import config, demo
+
 TR_LOWER = str.maketrans({"I": "ı", "İ": "i"})
 
 
@@ -20,15 +22,6 @@ WATCH = {
     "yesilyurt": ["yeşilyurt belediye", "yeşilyurt'ta", "yeşilyurt ilçe", "yeşilyurt"],
 }
 CITY = ["malatya"]
-# Belediye başkanları (Ahmet Bey'in bildirdiği, 2026-12). Değişirse .env: MEDIA_MAYOR_NAMES="kiracı:ad soyad,..."
-MAYORS = {"malatya-bb": ["sami er"], "yesilyurt": ["ilhan geçit"], "battalgazi": ["bayram taşkın"]}
-for item in filter(None, os.environ.get("MEDIA_MAYOR_NAMES", "").split(",")):
-    tenant, _, name = item.partition(":")
-    if name and tenant.strip() in MAYORS:
-        MAYORS[tenant.strip()].append(name.strip())
-MAYORS = {t: [norm(n) for n in names] for t, names in MAYORS.items()}
-MAYOR_PHRASES = ["belediye başkanı", "büyükşehir belediye başkanı"] + [n for ns in MAYORS.values() for n in ns]
-
 TOPICS = {
     "su": ["su kesintisi", "susuz", "maski", "içme suyu", "boru patla", "şebeke", "kanalizasyon"],
     "trafik": ["trafik", "kavşak", "sinyalizasyon", "kaza", "otopark", "sıkışık"],
@@ -44,6 +37,16 @@ POS = ["teşekkür", "güzel", "başarılı", "harika", "tebrik", "hizmet verdi"
        "takdir", "örnek", "hızlı", "yeni", "tamamlandı", "sevindir"]
 NEG = ["rezalet", "şikayet", "şikâyet", "mağdur", "kesinti", "bozuk", "çöp", "kötü", "ilgisiz", "yetersiz", "tepki",
        "sorun", "çile", "gecikme", "pahalı", "isyan", "kaza", "yandı", "koku", "çukur", "susuz", "perişan", "yok"]
+# Belediye başkanları (Ahmet Bey'in bildirdiği, 2026-12). Değişirse .env: MEDIA_MAYOR_NAMES="kiracı:ad soyad,..."
+MAYORS = {"malatya-bb": ["sami er"], "yesilyurt": ["ilhan geçit"], "battalgazi": ["bayram taşkın"]}
+OFFICE_PHRASES = ["belediye başkanı", "büyükşehir belediye başkanı"]
+demo.apply("media.nlp", globals())
+for item in filter(None, os.environ.get("MEDIA_MAYOR_NAMES", "").split(",")):
+    tenant, _, name = item.partition(":")
+    if name and tenant.strip() in MAYORS:
+        MAYORS[tenant.strip()].append(name.strip())
+MAYORS = {t: [norm(n) for n in names] for t, names in MAYORS.items()}
+MAYOR_PHRASES = OFFICE_PHRASES + [n for ns in MAYORS.values() for n in ns]
 
 
 def match(text: str) -> tuple[list[str], list[str]]:
@@ -61,9 +64,9 @@ def match(text: str) -> tuple[list[str], list[str]]:
             if tenant not in tenants:
                 tenants.append(tenant)
     if any(c in t for c in CITY):
-        kws.append("malatya")
-        if "malatya-bb" not in tenants:
-            tenants.append("malatya-bb")
+        kws.append(CITY[0])
+        if config.METRO not in tenants:
+            tenants.append(config.METRO)
     return sorted(set(kws)), tenants
 
 

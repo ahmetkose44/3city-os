@@ -1,9 +1,11 @@
+import { quantity } from '../units'
 import { useEffect, useState } from 'react'
 import { api, type Any } from '../api'
 import { Bars, LineChart } from '../charts'
 import { n0, n1, tl } from '../format'
 import { usePoll } from '../hooks'
 import { Mock, Pill, Section } from '../ui'
+import { TideCards } from './LiveUS'
 
 export default function Water({ tenant, focus, notify }: { tenant: string; focus: (c: [number, number]) => void; notify: (m: string) => void }) {
   const { data } = usePoll<Any>('/api/v1/water/dmas', tenant, 60000)
@@ -44,14 +46,16 @@ export default function Water({ tenant, focus, notify }: { tenant: string; focus
         <Bars rows={dmas.map(d => ({ label: d.code + ' ' + d.name.split(' ').slice(1).join(' '), value: d.nrw_pct, color: d.nrw_pct > 25 ? 'var(--serious)' : 'var(--s1)', status: d.nrw_pct > 25 ? 'warn' : undefined, note: d.nrw_pct > 25 ? 'kaçak şüphesi' : undefined }))} unit="%" />
       </Section>
 
+      <TideCards focus={focus} />
+
       <Section title="DMA'lar">
         <table className="tbl">
-          <thead><tr><th>DMA</th><th>Giriş m³/gün</th><th>MNF m³/sa</th><th>Kaçak m³/sa</th><th>Basınç bar</th><th /></tr></thead>
+          <thead><tr><th>DMA</th><th>Giriş m³/gün</th><th>MNF m³/sa</th><th>Kaçak m³/sa</th><th>Basınç {quantity(1, 'bar')[1]}</th><th /></tr></thead>
           <tbody>
             {dmas.map(d => (
               <tr key={d.id} className={d.id === cur.id ? 'sel' : ''} onClick={() => { setSel(d.id); focus([d.lon, d.lat]) }}>
                 <td><b>{d.code}</b> {d.new_network_ebrd && <span className="tag">yeni şebeke</span>}<small>{d.neighborhoods.join(', ')}</small></td>
-                <td>{n0(d.inflow_m3_day)}</td><td>{n1(d.mnf_m3_h)}</td><td>{n1(d.leak_m3_h)}</td><td>{n1(d.pressure_avg_bar)}</td>
+                <td>{n0(d.inflow_m3_day)}</td><td>{n1(d.mnf_m3_h)}</td><td>{n1(d.leak_m3_h)}</td><td>{n1(quantity(d.pressure_avg_bar, 'bar', 1)[0])}</td>
                 <td>{d.leak_alert ? <Pill level="warn">%{n1(d.nrw_pct)}</Pill> : <Pill level="ok">%{n1(d.nrw_pct)}</Pill>}</td>
               </tr>
             ))}

@@ -1,12 +1,13 @@
 // Akıllı sensörler: mikro hava sensör ağı (sıcak nokta → denetim), akıllı aydınlatma direkleri, bağlantılı araç (V2X).
 import { useEffect, useState } from 'react'
+import { bcp47, tz } from '../i18n'
 import { api, type Any } from '../api'
 import { LineChart } from '../charts'
 import { n0 } from '../format'
 import { AIR_COLORS } from '../MapView'
 import { Kpi, Mock, Pill, Section, Tabs } from '../ui'
 
-const fmt = (iso: string) => new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
+const fmt = (iso: string) => new Date(iso).toLocaleString(bcp47(), { timeZone: tz(), hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
 const HS: Record<string, [string, string]> = { open: ['crit', 'Açık'], dispatched: ['warn', 'Denetim gönderildi'], closed: ['ok', 'Kapandı'] }
 
 export default function Sensors({ air, poles, reload, focus, notify }: {
@@ -36,7 +37,7 @@ function Air({ d, reload, focus, notify }: { d: Any; reload: () => void; focus: 
     <Section title="Şehir PM2.5 (son 24 saat)" right={<Mock />}>
       <LineChart series={[{ name: 'Medyan', points: d.hourly.map((p: Any) => ({ t: p.h, v: p.med })) }, { name: 'En yüksek sensör', points: d.hourly.map((p: Any) => ({ t: p.h, v: p.max })), dashed: true }]} unit="µg/m³" height={150} thresholds={[{ v: 55, label: 'Sağlıksız' }]} />
     </Section>
-    <Section title="Sıcak noktalar ve denetim" note={`Kural: sensör, ${(d.rules.radius_m / 1000).toLocaleString('tr-TR')} km içindeki sensörlerin medyanının ${d.rules.ratio} katını ve ${d.rules.min} µg/m³'ü aşarsa yerel kaynak vardır. ${d.rules.auto} µg/m³ üstünde denetim kendiliğinden gider. Pekin'de bu yöntem kaynağı sokak düzeyinde bulur.`}>
+    <Section title="Sıcak noktalar ve denetim" note={`Kural: sensör, ${(d.rules.radius_m / 1000).toLocaleString(bcp47())} km içindeki sensörlerin medyanının ${d.rules.ratio} katını ve ${d.rules.min} µg/m³'ü aşarsa yerel kaynak vardır. ${d.rules.auto} µg/m³ üstünde denetim kendiliğinden gider. Pekin'de bu yöntem kaynağı sokak düzeyinde bulur.`}>
       {d.hotspots.length === 0 ? <p className="muted">Son 24 saatte sıcak nokta yok.</p> :
         <table className="tbl"><thead><tr><th>Sensör</th><th>PM2.5</th><th>Çevresi</th><th>Olası kaynak</th><th>Durum</th><th></th></tr></thead><tbody>
           {d.hotspots.map((h: Any) => <tr key={h.id} onClick={() => focus([h.lon, h.lat])} style={{ cursor: 'pointer' }}>
@@ -63,7 +64,7 @@ function Poles({ d, reload, focus, notify }: { d: Any; reload: () => void; focus
   return (<>
     <div className="kpis">
       <Kpi label="Akıllı direk" value={n0(feats.length)} sub={`${d.on} yanıyor · ${d.fault} arızalı`} level={d.fault ? 'warn' : 'ok'} />
-      <Kpi label="Bugünkü enerji" value={`${d.kwh_today.toLocaleString('tr-TR')} kWh`} sub={`eski armatürle ${d.kwh_old_today.toLocaleString('tr-TR')} kWh · %${d.saving_pct} tasarruf`} level="ok" />
+      <Kpi label="Bugünkü enerji" value={`${d.kwh_today.toLocaleString(bcp47())} kWh`} sub={`eski armatürle ${d.kwh_old_today.toLocaleString(bcp47())} kWh · %${d.saving_pct} tasarruf`} level="ok" />
       <Kpi label="Açık olay" value={n0(open.length)} sub={`${open.filter((e: Any) => e.kind === 'sos').length} acil çağrı`} level={open.some((e: Any) => e.kind === 'sos') ? 'crit' : 'ok'} />
     </div>
     <Section title="Direk olayları" right={<Mock />} note="Acil çağrı butonuna basılınca kamera görüntüsü ve iki yönlü ses operatöre açılır; operatör olay kaydı açıp zabıta ve 112'yi bilgilendirir.">

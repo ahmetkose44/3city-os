@@ -17,7 +17,7 @@ from .. import city, config
 INTERVAL = float(os.environ.get("FLEET_INTERVAL_S", "3"))
 TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 SPEED = {"tram": 24, "bus": 20, "zabita": 22, "itfaiye": 45, "hizmet": 14, "tuzlama": 28}   # km/sa ortalama
-KX, KY = math.cos(math.radians(38.35)) * 111.32, 110.57
+KX, KY = math.cos(math.radians(city.CITY["center"][1])) * 111.32, 110.57
 
 
 def seglen(a, b):
@@ -55,8 +55,34 @@ def load(conn):
         """SELECT ST_AsGeoJSON(ST_GeometryN(ST_Multi(ST_LineMerge(ST_Collect(geom))), 1))::json AS c FROM road
            WHERE class IN ('primary','secondary','tertiary') AND name IS NOT NULL GROUP BY name
            HAVING ST_Length(ST_Collect(geom)::geography) > 1500""").fetchall()]
-    vehicles = conn.execute("SELECT id, kind, tenant_id, line_id, fuel_pct, salt_t FROM vehicle").fetchall()
+    vehicles = conn.execute("SELECT id, kind, tenant_id, line_id, fuel_pct, salt_t FROM vehicle WHERE is_mock").fetchall()
     return lines, stops, roads, vehicles
+
+
+LIVE_RAIL = bool(city.PACK.get("portal", {}).get("rail_feed"))
+RAIL_INTERVAL_S = 30
+
+
+def sync_trains(conn):
+    """Canlı tren konumları (GTFS-Realtime, ör. LIRR): gerçek kayıt, is_mock = false. Akış yoksa trenler haritadan kalkar."""
+    from ..transit import board
+    x0, y0, x1, y1 = city.LON_MIN, city.LAT_MIN, city.LON_MAX, city.LAT_MAX
+    lines = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM transit_line WHERE mode = 'tram'").fetchall()}
+    seen = []
+    for t in board.rail()["trains"]:
+        if not (x0 <= t["lon"] <= x1 and y0 <= t["lat"] <= y1):
+            continue
+        vid = f"RT-{t['id']}"
+        seen.append(vid)
+        conn.execute("""INSERT INTO vehicle (id, tenant_id, kind, name, line_id, status, delay_min, next_stop, is_mock, geom)
+                        VALUES (%s,%s,'tram',%s,%s,'seferde',%s,%s,false, ST_SetSRID(ST_MakePoint(%s,%s),4326))
+                        ON CONFLICT (id) DO UPDATE SET line_id=EXCLUDED.line_id, delay_min=EXCLUDED.delay_min, next_stop=EXCLUDED.next_stop,
+                          name=EXCLUDED.name, geom=EXCLUDED.geom, updated_at=now(),
+                          heading=CASE WHEN ST_Equals(vehicle.geom, EXCLUDED.geom) THEN vehicle.heading
+                                       ELSE coalesce(degrees(ST_Azimuth(vehicle.geom, EXCLUDED.geom)), 0) END""",
+                     (vid, config.METRO, f"{t['branch'] or 'Train'} → {t['destination'] or '?'}", lines.get(f"LIRR {t['branch']}"),
+                      t["delay_min"], t["destination"], t["lon"], t["lat"]))
+    conn.execute("DELETE FROM vehicle WHERE kind = 'tram' AND NOT is_mock AND NOT (id = ANY(%s))", (seen,))
 
 
 def main():
@@ -82,12 +108,20 @@ def main():
                                            "crit": v["kind"] == "tuzlama" and rnd.random() < 0.3}  # gündüz de köprü/rampa nöbeti
                         state[v["id"]]["d"] = rnd.uniform(0, state[v["id"]]["path"].km)
                 print(f"Araç akışı: {len(vehicles)} araç, {len(roads)} yol güzergâhı", flush=True)
-                last = time.time()
+                last, last_rail = time.time(), 0.0
                 while True:
                     now = time.time()
                     dt_h = (now - last) / 3600
                     last = now
                     hour = datetime.now(TR).hour
+                    if LIVE_RAIL and now - last_rail > RAIL_INTERVAL_S:
+                        last_rail = now
+                        try:
+                            sync_trains(conn)
+                        except psycopg.OperationalError:
+                            raise
+                        except Exception as e:  # tren akışı hatası araç akışını durdurmasın
+                            print("Canlı tren akışı hatası:", type(e).__name__, e, flush=True)
                     rows = []
                     for v in vehicles:
                         s = state[v["id"]]

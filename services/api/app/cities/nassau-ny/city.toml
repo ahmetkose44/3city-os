@@ -1,5 +1,4 @@
-# Nassau County, New York city pack (SKELETON). Select with CITY=nassau-ny.
-# Only the bbox, tenants, admin-unit import and the source list are filled in. No live keys.
+# Nassau County, New York city pack. Select with CITY=nassau-ny.
 # Anything not backed by a real feed is labelled "Simulated" in the UI.
 
 [city]
@@ -7,21 +6,52 @@ id = "nassau-ny"
 name = "Nassau County"
 country = "US"
 locale = "en"
-locales = ["en", "tr"]
+locales = ["en", "es"]
 timezone = "America/New_York"
 currency = "USD"
 currency_symbol = "$"
 units = "imperial"
 bbox = [-73.77, 40.54, -73.42, 40.92]   # minlon, minlat, maxlon, maxlat
-center = [-73.60, 40.73]
-zoom = 10.5
+center = [-73.6370, 40.7270]
+zoom = 13.4
+limits = [-74.1, 40.4, -73.2, 41.1]      # accepted coordinates
 utm_epsg = 32618                         # UTM 18N
 geo_dir = "data/cities/nassau-ny/geo"
-demo_seed = ""                           # no synthetic Malatya-style demo data; panels show "no data" until feeds are connected
+demo_seed = "nassau"                     # simulated crews, sensors and records: app/demo/nassau.py
 label_real = "LIVE"
 label_mock = "Simulated"
 
 metro = "nassau-county"
+
+[brand]
+name = "NassAI"
+parts = [["Nass", "#EF4A66"], ["AI", "#5C93F5"]]    # U.S. flag colors (#B31942, #0A3161) lightened for the dark header
+subtitle = "Cognitive City OS"
+notice = "Demonstration. Not an official Nassau County website."
+
+# Words that replace the shared dictionaries (key: the Turkish source text)
+[terms.en]
+"Trambüs" = "LIRR train"
+"Otobüs" = "NICE bus"
+"Zabıta" = "Code enforcement"
+[terms.es]
+"Trambüs" = "Tren del LIRR"
+"Otobüs" = "Autobús NICE"
+"Zabıta" = "Control de códigos"
+
+[ui]
+# Left menu, most important first: overview, emergency and field response, daily conditions, services, planning, administration.
+# A section missing here goes to the end.
+menu_order = ["command", "emergency", "alerts", "complaints", "field", "traffic", "transit", "weather", "airports",
+              "water", "infra", "ops", "sensors", "grid", "decision", "social", "performance", "citizen", "media",
+              "mgmt", "tenders", "approvals"]
+address_search = true           # "Go to address" box (addresses.json.gz)
+street_labels = true            # street names on the map
+airports = true                 # "Airports" section and layer (airports.geojson, live aircraft, FAA status)
+road_events = true              # crashes, closures and roadwork on the Traffic page (511NY and TomTom)
+section_layers = true           # each section shows only its own map layers
+split_weather_traffic = true    # "Weather" and "Traffic" as two menu entries instead of one
+
 [[tenants]]
 id = "nassau-county"
 name = "Nassau County"
@@ -61,20 +91,37 @@ district_code = "lbc"
 [admin]
 # Grid cells = incorporated villages plus unincorporated hamlets/CDPs, each inside its town (or one of the 2 cities).
 unit = "village"
-unit_label = { en = "Village / hamlet", tr = "Köy / yerleşim (village)" }
+unit_label = { en = "Village / hamlet", es = "Villa / localidad" }
 officer_role = "village-official"
-officer_label = { en = "Village official", tr = "Village yetkilisi" }
+officer_label = { en = "Village official", es = "Representante de la villa" }
 grid_mode = "mahalle"
 overture = { country = "US", region = "US-NY", county = "Nassau County", subtypes = ["locality", "localadmin", "county"], parents = ["Hempstead", "North Hempstead", "Oyster Bay", "Glen Cove", "Long Beach"] }
 
+# Named places without a legal or Census boundary: each belongs to the unit that contains its point (Overture divisions)
+[admin.includes]
+"Glen Cove" = ["Glen Cove Landing"]
+"Salisbury" = ["Westbury South"]
+"Bethpage" = ["Swedetown Village"]
+"Syosset" = ["Locust Grove"]
+"Glenwood Landing" = ["South Glenwood Landing"]
+"Old Westbury" = ["Wheatley"]
+"Garden City Park" = ["Hillside Manor"]
+"South Valley Stream" = ["Green Acres", "North Woodmere"]
+"North Valley Stream" = ["Alden Manor"]
+"Uniondale" = ["East Garden City"]
+"West Hempstead" = ["Hempstead Gardens"]
+"East Atlantic Beach" = ["Atlantic Beach Estates"]
+
 [areas]
+traffic = [-73.70, 40.68, -73.55, 40.78]             # junction cameras and routing: Mineola, Garden City, Hempstead, Westbury
+traffic_incidents = [-73.77, 40.54, -73.42, 40.92]
 quakes_usgs = [-75.0, 39.8, -71.8, 41.6]
-air_traffic = [-74.0, 40.45, -73.2, 41.0]
+air_traffic = [-74.0, 40.45, -73.05, 41.0]            # LaGuardia in the west to Long Island MacArthur in the east
 fires = [-74.2, 40.3, -72.9, 41.2]
 
 [hotline]
-number = "311"
-name = "Nassau 311 / non-emergency"
+number = ""                             # 311 was only proposed for Nassau as of Feb 2026 (News 12)
+name = "County call center"
 
 [alerts]
 standard = "CAP-1.2"
@@ -84,10 +131,14 @@ authority = "Nassau County OEM"
 quake_auto_send_m = 0                   # never auto-send in the US pack
 
 [sources]
+road_events = ["511ny"]               # crashes, closures, roadwork; needs NY511_USER and NY511_PASSWORD (free, approved by NYSDOT)
 quakes = ["usgs"]
 weather = "open-meteo"                  # NWS gridpoint forecasts are an alternative
 weather_alerts = ["nws"]                # api.weather.gov active alerts (keyless, needs a User-Agent)
+nws_zones = ["NYC059", "NYZ177", "NYZ179"]   # county, Northern Nassau, Southern Nassau: some alerts name only one zone
 traffic = "tomtom"
+aircraft = "adsb.lol"                   # live ADS-B, Open Database License (OpenSky is for non-commercial use only)
+airport_status = "faa"                  # nasstatus.faa.gov: ground stops, delay programs, closures
 tomtom_lang = "en-US"
 satellite = ["black-marble"]            # CDSE also works worldwide
 hydro = ["usgs-water", "noaa-tides"]    # USGS Water Services gauges, NOAA CO-OPS Kings Point (8516945)
@@ -99,12 +150,33 @@ transit_gtfs_rt = [
   # Nassau has no subway; the nearest stations are in Queens (E at Jamaica, F at 179 St)
   { id = "subway-ace", name = "Subway A C E", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-ace", kind = "trip_updates" },
   { id = "subway-bdfm", name = "Subway B D F M", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-bdfm", kind = "trip_updates" },
+  { id = "subway-jz", name = "Subway J Z", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs-jz", kind = "trip_updates" },
+  { id = "subway-num", name = "Subway 1-7", url = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs", kind = "trip_updates" },
 ]
 transit_gtfs_static = [
   { id = "nice", name = "NICE Bus", source = "mobilitydatabase mdb-521" },
   { id = "lirr", name = "LIRR", url = "https://rrgtfsfeeds.s3.amazonaws.com/gtfslirr.zip" },
 ]
 emergency_incidents = "simulated"       # no open 911/CAD feed; needs an agreement with Nassau County PD / OEM
+
+# Public portal (apps/web/portal.html, /api/v1/portal/*)
+[portal]
+rail_feed = "lirr"
+alert_feeds = ["lirr-alerts"]
+default_station = "132"                 # Mineola
+forecast_point = "mineola"
+# Subway stops where Nassau riders change trains, all in Queens
+subway_hubs = [
+  { stop = "G06", name = "Sutphin Blvd-Archer Av (Jamaica)", feeds = ["subway-ace", "subway-jz"] },
+  { stop = "F01", name = "Jamaica-179 St", feeds = ["subway-bdfm", "subway-ace"] },
+  { stop = "701", name = "Flushing-Main St", feeds = ["subway-num"] },
+  { stop = "H11", name = "Far Rockaway-Mott Av", feeds = ["subway-ace"] },
+]
+
+[hazards]
+tide_station = { id = "8516945", name = "Kings Point", lat = 40.8103, lon = -73.7649 }
+state_fips = "36"
+county_fips = "059"
 
 [[weather_points]]
 id = "mineola"

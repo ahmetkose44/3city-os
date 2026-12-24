@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from psycopg.rows import dict_row
 
 from .. import city
-from .graph import node_key
+from .graph import BBOX, node_key
 from .model import ROAD_CLASS, demand_hour, tod_profile
 
 TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
@@ -34,7 +34,7 @@ WITH ends AS (
   SELECT ST_SnapToGrid(p, 0.00001) AS p, count(*) AS deg FROM ends GROUP BY 1 HAVING count(*) >= 3
 )
 SELECT ST_X(n.p) AS x, ST_Y(n.p) AS y FROM nodes n
-WHERE n.p && ST_MakeEnvelope(38.22, 38.30, 38.42, 38.40, 4326)
+WHERE n.p && ST_MakeEnvelope(%(x0)s, %(y0)s, %(x1)s, %(y1)s, 4326)
 ORDER BY n.p <-> ST_SetSRID(ST_MakePoint(%(x)s, %(y)s), 4326), n.deg DESC LIMIT 8
 """
 
@@ -50,7 +50,7 @@ def seed_cameras(cur):
                 "WHERE type='TrafficFlowObserved' ORDER BY id")
     used = []
     for j in cur.fetchall():
-        cur.execute(SNAP_SQL, {"x": j["x"] if isinstance(j, dict) else j[2], "y": j["y"] if isinstance(j, dict) else j[3]})
+        cur.execute(SNAP_SQL, {"x": j["x"] if isinstance(j, dict) else j[2], "y": j["y"] if isinstance(j, dict) else j[3], **dict(zip(("x0", "y0", "x1", "y1"), BBOX, strict=True))})
         cands = [((r["x"], r["y"]) if isinstance(r, dict) else tuple(r)) for r in cur.fetchall()]
         # iki kamera aynı kavşağa (ya da 150 m yakınına) düşmesin
         free = [p for p in cands if all(abs(p[0] - u[0]) + abs(p[1] - u[1]) > 0.0015 for u in used)]

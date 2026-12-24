@@ -18,10 +18,11 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import audit, city
+from ..city import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN
 from .common import Ident, Identity, tenant_tx
 from .complaints import CATEGORIES, STATUS_TR, ComplaintIn, create
 from .performance import neighborhood_scores
-from .. import config
+from .. import config, demo
 
 router = APIRouter(prefix="/api/v1/citizen", tags=["citizen"])
 admin = APIRouter(prefix="/api/v1/citizen-admin", tags=["citizen"])
@@ -30,6 +31,7 @@ PEPPER = os.environ.get("CITIZEN_PEPPER", "3city-dev-pepper")
 OTP_DEV = os.environ.get("CITIZEN_OTP_DEV", "1") == "1"
 TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 PHONE = re.compile(r"^5\d{9}$")
+demo.apply("routers.citizen", globals())
 APP_STATUS_TR = {"received": "Alındı", "review": "İnceleniyor", "approved": "Onaylandı", "rejected": "Reddedildi",
                  "completed": "Tamamlandı"}
 SLOT_MIN = 30
@@ -187,8 +189,8 @@ def home(cid: int = Citizen):
 class RequestIn(BaseModel):
     category: str
     description: str = Field(min_length=5, max_length=1000)
-    lon: float | None = Field(default=None, ge=37.5, le=39.5)
-    lat: float | None = Field(default=None, ge=37.6, le=39.2)
+    lon: float | None = Field(default=None, ge=LON_MIN, le=LON_MAX)
+    lat: float | None = Field(default=None, ge=LAT_MIN, le=LAT_MAX)
     photo: str | None = Field(default=None, max_length=5_000_000)
 
 
@@ -214,7 +216,7 @@ def new_request(body: RequestIn, cid: int = Citizen):
             ph = _store_photo(c, r["id"], None, datetime.now(timezone.utc), lon or 0, lat or 0, body.photo)
             c.execute("UPDATE complaint_photo SET uploaded_by=%s WHERE id=%s", (f"vatandas:{cid}", ph["photo_id"]))
         c.execute("INSERT INTO citizen_notice (complaint_id, kind, text) VALUES (%s,'received',%s)",
-                  (r["id"], f"{r['id']} numaralı talebiniz alındı."))
+                  (r["id"], city.say(f"{r['id']} numaralı talebiniz alındı.", f"Your request {r['id']} was received.")))
     return {"id": r["id"], "unit": r["unit"], "sla_h": CATEGORIES[body.category][2]}
 
 
@@ -398,7 +400,7 @@ def cancel(aid: int, cid: int = Citizen):
 # ---------- yakınımda ----------
 
 @router.get("/nearby")
-def nearby(lon: float = Query(ge=37.5, le=39.5), lat: float = Query(ge=37.6, le=39.2), cid: int = Citizen):
+def nearby(lon: float = Query(ge=LON_MIN, le=LON_MAX), lat: float = Query(ge=LAT_MIN, le=LAT_MAX), cid: int = Citizen):
     pt = "ST_SetSRID(ST_MakePoint(%(x)s,%(y)s),4326)"
     q = {"x": lon, "y": lat}
     with tenant_tx(config.METRO) as c:

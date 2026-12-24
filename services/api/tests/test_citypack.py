@@ -1,9 +1,12 @@
 """Şehir paketi: iki paketin yüklenmesi, Malatya değerlerinin aynı kalması, GTFS-RT / NWS / IPAWS bağdaştırıcıları."""
+import json
+import re
 import struct
+from pathlib import Path
 
 import pytest
 
-from app import city
+from app import addresses, city
 from app.notify import cap, ipaws
 from app.integrations import nws
 from app.traffic.tomtom.wire import enc
@@ -17,7 +20,8 @@ def test_both_packs_load_and_validate():
     assert [t["id"] for t in m["tenants"]] == ["malatya-bb", "battalgazi", "yesilyurt"]
     assert n["city"]["metro"] == "nassau-county" and n["city"]["timezone"] == "America/New_York"
     assert len([t for t in n["tenants"] if t["kind"] == "district"]) == 5      # 3 town + 2 city
-    assert n["hotline"]["number"] == "311" and n["alerts"]["gateway"] == "ipaws"
+    # 311 Nassau'da yürürlükte değil (Şubat 2026'da yalnızca öneriydi); numara gösterilmez
+    assert n["hotline"]["number"] == "" and n["alerts"]["gateway"] == "ipaws"
 
 
 def test_malatya_defaults_unchanged():
@@ -85,3 +89,39 @@ def test_ipaws_profile_and_locale():
     p = ipaws.profile(x, "Coastal flood warning, Long Beach")
     assert "<code>IPAWSv1.0</code>" in p and "<valueName>SAME</valueName><value>036059</value>" in p
     assert p.index("<parameter>") < p.index("<area>") and ipaws.submit(p)["status"] == "not_configured"
+
+
+def test_nassau_brand_and_sections():
+    n, m = city.load("nassau-ny"), city.load("malatya")
+    assert n["brand"]["parts"] == [["Nass", "#EF4A66"], ["AI", "#5C93F5"]]
+    assert n["brand"]["subtitle"] == "Cognitive City OS" and "Not an official" in n["brand"]["notice"]
+    assert n["ui"]["split_weather_traffic"] is True
+    assert "brand" not in m and "ui" not in m      # Malatya kendi adını ve tek "Hava ve trafik" bölümünü korur
+
+
+def test_nassau_places_without_boundary_belong_to_a_unit():
+    geo = Path(__file__).resolve().parents[3] / "data/cities/nassau-ny/geo"
+    units = {f["properties"]["n"] for f in json.loads((geo / "neighborhoods.geojson").read_text())["features"]}
+    left = {u["name"] for u in json.loads((geo / "admin_units_report.json").read_text())["units_without_polygon"]}
+    inc = city.load("nassau-ny")["admin"]["includes"]
+    assert set(inc) <= units and {x for v in inc.values() for x in v} == left
+
+
+def test_nassau_languages_are_english_and_spanish():
+    web = Path(__file__).resolve().parents[3] / "apps/web/src/i18n"
+    en, es = (json.loads((web / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "es"))
+    slots = lambda s: set(re.findall(r"\{\w+\}", s))  # noqa: E731
+    assert not set(en) - set(es)
+    assert [k for k in en if slots(en[k]) != slots(es[k])] == []
+    n, m = city.load("nassau-ny"), city.load("malatya")
+    assert n["city"]["locales"] == ["en", "es"] and m["city"]["locales"] == ["tr", "en"]
+    assert set(n["terms"]["en"]) == set(n["terms"]["es"])
+
+
+def test_address_query():
+    assert addresses.parse("100 Main Street, Mineola, New York 11501") == ("100", ["main", "street", "mineola", "11501"])
+    assert addresses.parse("Old Country Rd") == (None, ["old", "country", "rd"])
+    assert addresses.parse("38-12 Oak Ave NY")[0] == "38-12"
+    text = addresses.search_text("South Franklin Street", "Hempstead", "11550")
+    for q in ("s franklin st", "south frank", "franklin street hempstead", "FRANKLIN 11550"):
+        assert all(f" {w}" in text for w in addresses.parse(q)[1]), q

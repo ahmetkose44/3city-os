@@ -5,6 +5,7 @@ Yer hareketi ve kırılganlık katsayıları temsilidir; karar için kullanılam
 """
 import math
 
+from .. import demo
 from .geo import point_line_km
 
 # Kaynak faylar (yaklaşık izler, lon/lat). Konumlar MTA diri fay haritasıyla doğrulanmalı.
@@ -13,6 +14,8 @@ FAULTS = {
     "erkenek": {"name": "DAFZ Erkenek segmenti", "line": [[37.95, 37.95], [38.20, 38.05], [38.40, 38.10]]},
     "malatya": {"name": "Malatya Fayı", "line": [[38.10, 38.10], [38.18, 38.30], [38.22, 38.55]]},
 }
+
+demo.apply("domain.quake", globals())
 
 # Bina sınıfı kırılganlık eğrileri: (ağır hasar medyan PGA [g], beta). TEMSİLİ.
 FRAGILITY = {"A": (1.2, 0.6), "B": (0.8, 0.62), "C": (0.45, 0.65), "D": (0.25, 0.7)}

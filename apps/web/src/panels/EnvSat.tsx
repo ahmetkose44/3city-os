@@ -1,16 +1,18 @@
 // Ücretsiz çevre kaynakları: hava tahmini ve ekip uyarıları (Open-Meteo), uydudan hava kirliliği (Sentinel-5P),
 // yaz ısı adası (Landsat). Uydu kartları CDSE hesabı yoksa nasıl açılacağını söyler.
 import { useState } from 'react'
+import { bcp47, tz } from '../i18n'
 import type { Any } from '../api'
 import { LineChart } from '../charts'
-import { n0, n1 } from '../format'
+import { latLon, n0, n1 } from '../format'
 import { usePoll } from '../hooks'
+import { degreeDiff, degrees, imperial } from '../units'
 import { Pill, Section } from '../ui'
 
 const deg = (v: number) => n0(Math.round(v) || 0)   // -0 yerine 0
 const LV: Record<string, 'warn' | 'crit'> = { watch: 'warn', alert: 'crit' }
-const hhTR = (ts: string) => new Date(ts).toLocaleString('tr-TR', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' })
-const dTR = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' })
+const hhTR = (ts: string) => new Date(ts).toLocaleString(bcp47(), { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz() })
+const dTR = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(bcp47(), { weekday: 'short', day: 'numeric', month: 'short' })
 
 // Aynı uyarı birden çok noktada çıkarsa tek satır: en kötü değer, etkilenen yerler, en erken başlangıç
 function group(ws: Any[]) {
@@ -45,11 +47,11 @@ export function WeatherCard({ tenant }: { tenant: string }) {
             `${g.label} ${n1(g.value)} ${g.unit} (${g.points.join(', ')})`).join(' · ')}</small></p>}
           {p && <>
             <table className="tbl" style={{ marginTop: 8 }}><thead><tr><th>Gün</th><th>En düşük / yüksek</th><th>Kar</th><th>Yağış</th><th>Rüzgâr hamlesi</th></tr></thead><tbody>
-              {p.days.map((d: Any) => <tr key={d.date}><td>{dTR(d.date)}</td><td>{deg(d.tmin)}° / {deg(d.tmax)}°</td><td>{d.snow_cm ? `${n1(d.snow_cm)} cm` : '—'}</td>
+              {p.days.map((d: Any) => <tr key={d.date}><td>{dTR(d.date)}</td><td>{deg(degrees(d.tmin))}° / {deg(degrees(d.tmax))}°</td><td>{d.snow_cm ? `${n1(d.snow_cm)} cm` : '—'}</td>
                 <td>{d.precip_mm ? `${n1(d.precip_mm)} mm` : '—'}</td><td>{n0(d.gust_kmh)} km/sa</td></tr>)}
             </tbody></table>
-            <LineChart height={140} unit="°C" thresholds={[{ v: 0, label: 'Don' }]}
-              series={[{ name: 'Sıcaklık', points: p.hours.map((h: Any) => ({ t: h.ts, v: h.temp_c })) }]} />
+            <LineChart height={140} unit={imperial() ? '°F' : '°C'} thresholds={[{ v: degrees(0), label: 'Don' }]}
+              series={[{ name: 'Sıcaklık', points: p.hours.map((h: Any) => ({ t: h.ts, v: degrees(h.temp_c) })) }]} />
           </>}
         </>
       )}
@@ -77,7 +79,7 @@ export function AirSatCard({ tenant, focus }: { tenant: string; focus: (c: [numb
           <LineChart height={140} unit={d.unit} series={[{ name: `${gas} kent ortalaması`, points: d.series.map((s: Any) => ({ t: s.day + 'T12:00:00Z', v: s.mean })) }]} />
           <table className="tbl"><thead><tr><th>Bölge (≈ 10 km)</th><th>{dTR(d.day)}</th><th>30 gün ortancası</th><th>Oran</th></tr></thead><tbody>
             {high.map(z => { const c = z.geometry.coordinates[0]; const lon = (c[0][0] + c[2][0]) / 2, lat = (c[0][1] + c[2][1]) / 2
-              return <tr key={z.id} onClick={() => focus([lon, lat])} style={{ cursor: 'pointer' }}><td>{n1(lat)}° K, {n1(lon)}° D</td><td>{n1(z.properties.value)}</td>
+              return <tr key={z.id} onClick={() => focus([lon, lat])} style={{ cursor: 'pointer' }}><td>{latLon(lat, lon)}</td><td>{n1(z.properties.value)}</td>
                 <td>{n1(z.properties.baseline)}</td><td><Pill level={z.properties.ratio >= 1.5 ? 'crit' : z.properties.ratio >= 1.2 ? 'warn' : 'ok'}>×{n1(z.properties.ratio)}</Pill></td></tr> })}
           </tbody></table>
         </>
@@ -91,14 +93,14 @@ export function HeatCard({ tenant, focus }: { tenant: string; focus: (c: [number
   const d = usePoll<Any>('/api/v1/env/heat', tenant, 3600000).data
   const st = usePoll<Any>('/api/v1/env/status', tenant, 600000).data
   return (
-    <Section title={`Yaz ısı adası (Landsat)${d?.period ? ' · ' + d.period.replace('-yaz', ' yazı') : ''}`} note={d?.note}>
+    <Section title={`Yaz ısı adası (Landsat)${d?.period ? ` · ${d.period.slice(0, 4)} yazı` : ''}`} note={d?.note}>
       {st && !st.cdse.enabled && !d?.period ? <SatOff what="Isı adası haritası" /> : !d?.period ? <p className="muted">Yaz bileşimi hesaplanıyor.</p> : (
         <>
           {d.total > 0 && d.measured < d.total && <p className="muted"><small>{d.measured}/{d.total} mahallenin değeri var; kalanlar sırayla alınıyor (dakika sınırına göre).</small></p>}
           <p>Kent ortalaması <b>{n1(d.city_mean_c)} °C</b>. Ağaçlandırma, gölgelik ve açık renkli çatı için öncelikli mahalleler:</p>
           <table className="tbl"><thead><tr><th>En sıcak mahalleler</th><th>Ortalama</th><th>Fark</th></tr></thead><tbody>
             {d.hottest.map((r: Any) => <tr key={r.id} onClick={() => focus([r.lon, r.lat])} style={{ cursor: 'pointer' }}><td>{r.name}</td><td>{n1(r.mean_c)} °C</td>
-              <td><Pill level={r.anomaly >= 3 ? 'crit' : 'warn'}>+{n1(r.anomaly)}</Pill></td></tr>)}
+              <td><Pill level={r.anomaly >= 3 ? 'crit' : 'warn'}>+{n1(degreeDiff(r.anomaly))}</Pill></td></tr>)}
           </tbody></table>
           <p className="muted"><small>En serin: {d.coolest.map((r: Any) => `${r.name} (${n1(r.anomaly)})`).join(', ')}</small></p>
         </>

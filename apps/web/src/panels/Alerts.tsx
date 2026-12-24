@@ -4,6 +4,7 @@ import { api, type Any, type FC } from '../api'
 import { Bars, SERIES } from '../charts'
 import { dt, n0 } from '../format'
 import { usePoll } from '../hooks'
+import { metro, tr } from '../i18n'
 import { Mock, Pill, Section } from '../ui'
 
 const CH: [string, string][] = [['sms', 'SMS'], ['push', 'Belediye uygulaması'], ['email', 'E-posta']]
@@ -12,7 +13,8 @@ const ST: Record<string, [string, string]> = { queued: ['warn', 'Kuyrukta'], sen
 
 export default function Alerts({ tenant, neighborhoods, notify }: { tenant: string; neighborhoods: FC | null; notify: (m: string) => void }) {
   const list = usePoll<Any>('/api/v1/alerts', tenant, 8000)
-  const tpls: Any[] = list.data?.templates ?? []
+  // Şablon metni vatandaşa gider: forma ekrandaki dilde yazılır
+  const tpls: Any[] = (list.data?.templates ?? []).map((t: Any) => ({ ...t, headline: tr(t.headline), body: tr(t.body) }))
   const [form, setForm] = useState<Any>({ event: 'water_outage', severity: 'Minor', headline: '', body: '', channels: ['sms', 'push', 'email'] })
   const [nbs, setNbs] = useState<string[]>([])
   const [filter, setFilter] = useState('')
@@ -24,13 +26,13 @@ export default function Alerts({ tenant, neighborhoods, notify }: { tenant: stri
     return () => clearTimeout(t)
   }, [nbs, form.channels, tenant])
 
-  const mine = (neighborhoods?.features ?? []).filter(f => tenant === 'malatya-bb' || f.properties.tenant_id === tenant)
+  const mine = (neighborhoods?.features ?? []).filter(f => tenant === metro() || f.properties.tenant_id === tenant)
     .sort((a, b) => a.properties.name.localeCompare(b.properties.name, 'tr'))
   const shown = mine.filter(f => f.properties.name.toLocaleLowerCase('tr').includes(filter.toLocaleLowerCase('tr')))
   const toggle = (id: string) => setNbs(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]))
   const submit = async () => {
     try {
-      const names = nbs.length ? mine.filter(f => nbs.includes(f.properties.id)).map(f => f.properties.name).join(', ') : 'Tüm hizmet alanı'
+      const names = nbs.length ? mine.filter(f => nbs.includes(f.properties.id)).map(f => f.properties.name).join(', ') : tr('Tüm hizmet alanı')
       const r = await api.post<Any>('/api/v1/actions', { action: 'mass_alert', target: names.slice(0, 190), params: { ...form, neighborhoods: nbs }, reason: `${form.headline} (${aud?.people ?? 0} kişi)` })
       notify(r.message + ' Onay ve denetim ekranından ikinci kişi onaylayınca gönderilir.')
     } catch (e) { notify((e as Error).message) }
@@ -81,7 +83,7 @@ export default function Alerts({ tenant, neighborhoods, notify }: { tenant: stri
 
 async function openCap(id: string) {
   const s = JSON.parse(localStorage.getItem('3city.session') ?? '{}')
-  const r = await fetch(`/api/v1/alerts/${id}/cap`, { headers: { 'X-Tenant': s.tenant ?? 'malatya-bb' } })
+  const r = await fetch(`/api/v1/alerts/${id}/cap`, { headers: { 'X-Tenant': s.tenant ?? metro() } })
   const w = window.open('', '_blank')
   if (w) { w.document.body.innerText = await r.text(); w.document.title = 'CAP 1.2' }
 }

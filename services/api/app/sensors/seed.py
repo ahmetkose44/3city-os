@@ -1,6 +1,8 @@
 """TEMSİLİ mikro hava sensörleri (60) ve akıllı direkler (80). Konumlar gerçek: yoğun yapılaşmış grid hücreleri ve ana yollar."""
 import hashlib
 
+from .. import city
+
 AIR_N = 60
 POLE_N = 80
 
@@ -36,8 +38,8 @@ def seed_sensors(cur):
             pid = f"AD-{no:03d}"
             f = lambda k, p: _h(pid + k) < p  # noqa: E731
             cur.execute("""INSERT INTO smart_pole (id, tenant_id, road_name, has_camera, has_air, has_noise, has_5g, has_ev, has_sos, led_w, geom)
-                           VALUES (%s,'malatya-bb',%s,%s,%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s,%s),4326))""",
-                        (pid, road, f("cam", .6), f("air", .4), f("noise", .4), f("5g", .25), f("ev", .15), f("sos", .5),
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s,%s),4326))""",
+                        (pid, city.METRO, road, f("cam", .6), f("air", .4), f("noise", .4), f("5g", .25), f("ev", .15), f("sos", .5),
                          [90, 120, 150][int(_h(pid + "w") * 3)], x, y))
 
 

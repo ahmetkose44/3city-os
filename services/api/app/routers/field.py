@@ -15,7 +15,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
-from .. import audit
+from .. import audit, city
+from ..city import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN
 from .common import Ident, Identity, tenant_tx
 
 router = APIRouter(prefix="/api/v1/field", tags=["field"])
@@ -24,8 +25,9 @@ PHOTO_MAX_DISTANCE_M = int(os.environ.get("FIELD_PHOTO_MAX_DISTANCE_M", "300"))
 PHOTO_MAX_BYTES = 3 * 1024 * 1024
 DATA_URL = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,(.+)$", re.S)
 NOTICE = {
-    "en_route": "{id} numaralı talebiniz için ekibimiz yola çıktı.",
-    "resolved": "{id} numaralı talebiniz çözüldü. Teşekkür ederiz. Memnun kalmadıysanız ALO 153'ü arayabilirsiniz.",
+    "en_route": city.say("{id} numaralı talebiniz için ekibimiz yola çıktı.", "Our crew is on the way for your request {id}."),
+    "resolved": city.say("{id} numaralı talebiniz çözüldü. Teşekkür ederiz. Memnun kalmadıysanız ALO 153'ü arayabilirsiniz.",
+                         "Your request {id} was resolved. Thank you. If you are not satisfied, contact the call center."),
 }
 
 
@@ -69,8 +71,8 @@ class ActionIn(BaseModel):
     client_action_id: uuid.UUID
     action: str = Field(pattern="^(accept|en_route|arrived|photo|close)$")
     client_ts: datetime | None = None
-    lon: float | None = Field(default=None, ge=37.5, le=39.5)
-    lat: float | None = Field(default=None, ge=37.6, le=39.2)
+    lon: float | None = Field(default=None, ge=LON_MIN, le=LON_MAX)
+    lat: float | None = Field(default=None, ge=LAT_MIN, le=LAT_MAX)
     photo: str | None = Field(default=None, max_length=5_000_000)   # data:image/jpeg;base64,...
     note: str | None = Field(default=None, max_length=500)
 

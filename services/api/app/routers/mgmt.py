@@ -10,11 +10,12 @@ import json
 import logging
 import os
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .. import audit
+from .. import audit, city, demo
 from .city import TR, arrivals_at, ops
 from .common import Ident, Identity, tenant_tx
 
@@ -183,6 +184,7 @@ def fleet_fuel(me: Identity = Ident):
 # ---------- başkanlık karar destek asistanı ----------
 class AskIn(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
+    lang: Literal["tr", "en", "es"] | None = None      # ekrandaki dil; boşsa paketin dili
 
 
 def city_snapshot(me: Identity) -> dict:
@@ -222,6 +224,8 @@ SYSTEM = ("Sen 3City OS'ta Malatya belediye başkanına destek veren karar asist
           "madde, sonra öneri ve gerekçe. Veri TEMSİLİ olan yerleri belirt. Hiçbir işlemi kendin yapamazsın; öneri "
           "sunarsın, uygulama kararı ve onayı insandadır.")
 
+demo.apply("routers.mgmt", globals())
+
 
 def rule_brief(snap: dict) -> str:
     s, k = snap["sikayet"], snap["kis"]
@@ -245,7 +249,11 @@ def rule_brief(snap: dict) -> str:
     return "\n".join("• " + x for x in lines) + "\n\n(Kural tabanlı özet. Canlı yapay zekâ için ANTHROPIC_API_KEY tanımlanmalı.)"
 
 
-def ask_claude(question: str, snap: dict) -> str | None:
+ANSWER_IN = {"tr": "Yanıtı Türkçe yaz.", "en": "Write the answer in English.",
+             "es": "Write the whole answer in Spanish, in the natural style used in the United States. Keep official names as they are."}
+
+
+def ask_claude(question: str, snap: dict, lang: str) -> str | None:
     """Claude API (resmî anthropic SDK). Anahtar yoksa None döner ve kural tabanlı özet kullanılır."""
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return None
@@ -255,7 +263,7 @@ def ask_claude(question: str, snap: dict) -> str | None:
         msg = client.beta.messages.create(
             model=os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5"),
             max_tokens=4000,
-            system=SYSTEM,
+            system=f"{SYSTEM}\n\n{ANSWER_IN[lang]}",
             messages=[{"role": "user", "content": f"Şehir özeti (JSON):\n{json.dumps(snap, ensure_ascii=False, default=str)}"
                                                   f"\n\nSoru: {question}"}],
             thinking={"type": "adaptive"},
@@ -281,7 +289,7 @@ def assistant_info(me: Identity = Ident):
 @router.post("/assistant")
 def assistant(body: AskIn, me: Identity = Ident):
     snap = city_snapshot(me)
-    answer = ask_claude(body.question, snap)
+    answer = ask_claude(body.question, snap, body.lang or city.LOCALE)
     live = answer is not None
     with tenant_tx(me.tenant) as c:
         audit.append(c, me.user, me.tenant, "assistant.ask", {"question": body.question[:300], "live": live})

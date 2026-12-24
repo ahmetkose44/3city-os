@@ -1,4 +1,5 @@
 import { authMode, logout, token } from '../auth'
+import { bcp47, metro } from '../i18n'
 // 3City Saha: ekip telefonu uygulaması. İşler telefona düşer; "yola çıktım", "vardım", fotoğraf ve "çözüldü".
 // Çevrimdışı: her eylem telefonda kuyruğa yazılır (benzersiz kimlik ve gerçek zamanıyla), bağlantı gelince sırayla
 // gönderilir; sunucu aynı eylemi iki kez işlemez. İş listesi son hâliyle telefonda saklanır.
@@ -50,7 +51,7 @@ function demoPhoto(job: Any, loc: { lon: number; lat: number }): string {
   g.fillStyle = '#3c4a5c'; g.beginPath(); g.moveTo(0, 720); g.lineTo(320, 380); g.lineTo(520, 560); g.lineTo(700, 430); g.lineTo(960, 720); g.fill()
   g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 610, 960, 110); g.fillStyle = '#fff'; g.font = '28px sans-serif'
   g.fillText(`${job.id} · ${CAT[job.category] ?? job.category}`, 24, 652)
-  g.fillText(`${new Date().toLocaleString('tr-TR')} · ${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}`, 24, 694)
+  g.fillText(`${new Date().toLocaleString(bcp47())} · ${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}`, 24, 694)
   return c.toDataURL('image/jpeg', 0.75)
 }
 
@@ -79,7 +80,7 @@ export default function Saha() {
         .catch(() => { const t = load<Team | null>('team', null); if (t) setTeam(t) })  // çevrimdışı: son ekip
       return
     }
-    const h = { 'X-Tenant': 'malatya-bb', 'X-Role': 'kom' }
+    const h = { 'X-Tenant': metro(), 'X-Role': 'kom' }
     Promise.all(['/api/v1/complaints/teams', '/api/v1/grid/officers'].map(u => fetch(u, { headers: h }).then(r => r.json()).catch(() => ({ features: [] })))).then(([a, b]) => {
       const L: Team[] = [...a.features, ...b.features.map((f: Any) => ({ ...f, properties: { ...f.properties, unit: 'grid' } }))].map((f: Any) => f.properties)
       setTeams(L)

@@ -63,6 +63,10 @@ _SOURCES = [
     ("air_micro", "Mikro hava sensörleri",
      "SELECT count(*) AS n, max(ts) AS last FROM air_reading WHERE NOT is_mock AND ts > now() - interval '2 hours'",
      "SELECT count(*) AS n FROM air_sensor WHERE is_mock", None),
+    ("transit", "Toplu taşıma araçları",
+     "SELECT count(*) FILTER (WHERE NOT is_mock) AS n, max(updated_at) FILTER (WHERE NOT is_mock) AS last FROM vehicle "
+     "WHERE kind IN ('tram', 'bus') AND updated_at > now() - interval '10 minutes'",
+     "SELECT count(*) AS n FROM vehicle WHERE is_mock AND kind IN ('tram', 'bus')", "GTFS-Realtime"),
     ("teams", "Saha ekipleri",
      "SELECT count(*) FILTER (WHERE NOT is_mock) AS n, NULL::timestamptz AS last FROM field_team WHERE unit NOT IN ('grid', 'muhtar')",
      "SELECT count(*) AS n FROM field_team WHERE is_mock AND unit NOT IN ('grid', 'muhtar')", None),

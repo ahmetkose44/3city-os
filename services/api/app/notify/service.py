@@ -34,7 +34,7 @@ def create_alert(conn, tenant: str, actor: str, params: dict, action_id=None) ->
         raise ValueError("Geçersiz uyarı parametreleri")
     names = conn.execute("SELECT string_agg(name, ', ' ORDER BY name) AS n FROM neighborhood WHERE id = ANY(%s)",
                          (nbs,)).fetchone()
-    names = (names["n"] if isinstance(names, dict) else names[0]) or ("Tüm hizmet alanı" if city.LOCALE == "tr" else "Entire service area")
+    names = (names["n"] if isinstance(names, dict) else names[0]) or city.say("Tüm hizmet alanı", "Entire service area")
     hull = conn.execute("""
         SELECT ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_ConvexHull(ST_Collect(geom)), 0.002)) AS g FROM neighborhood
         WHERE (cardinality(%(nb)s::text[]) = 0 AND (is_metro(%(t)s) OR tenant_id = %(t)s)) OR id = ANY(%(nb)s)""",

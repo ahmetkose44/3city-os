@@ -63,7 +63,7 @@ def kpis(me: Identity = Ident):
                             (me.tenant,)).fetchone()["n"]
         pop = c.execute("SELECT coalesce(sum(population),0) AS p FROM neighborhood "
                         "WHERE is_metro(%s) OR tenant_id=%s", (me.tenant, me.tenant)).fetchone()["p"]
-        bld = c.execute("SELECT count(*) AS n FROM building WHERE is_metro(%s) OR tenant_id=%s",
+        bld = c.execute("SELECT count(*) AS n FROM building WHERE (SELECT is_metro(%s)) OR tenant_id=%s",
                         (me.tenant, me.tenant)).fetchone()["n"]
         quakes = c.execute("SELECT count(*) AS n, max(magnitude) AS mmax, min(source) AS src FROM earthquake_event "
                            "WHERE ts > now() - interval '24 hours'").fetchone()

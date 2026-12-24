@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Any, type FC } from '../api'
 import SmartRouting from './SmartRouting'
+import { ForecastCard } from './LiveUS'
 import { AirSatCard, HeatCard, WeatherCard } from './EnvSat'
 import { Bars, LineChart } from '../charts'
 import { n0, n1, tl } from '../format'
@@ -10,7 +11,8 @@ import { Mock, Pill, Section } from '../ui'
 const LOS_LEVEL: Record<string, string> = { A: 'ok', B: 'ok', C: 'ok', D: 'warn', E: 'crit', F: 'crit' }
 const BAND_COLOR: Record<string, string> = { ok: 'var(--good)', warn: 'var(--warning)', crit: 'var(--critical)' }
 
-export default function Mobility({ tenant, notify, onPlan, focus }: { tenant: string; notify: (m: string) => void; onPlan: (fc: FC | null) => void; focus: (c: [number, number]) => void }) {
+/** part verilirse yalnız hava ya da yalnız trafik bölümü çizilir. */
+export default function Mobility({ part, tenant, notify, onPlan, focus }: { part?: 'weather' | 'traffic'; tenant: string; notify: (m: string) => void; onPlan: (fc: FC | null) => void; focus: (c: [number, number]) => void }) {
   const air = usePoll<Any>('/api/v1/mobility/air', tenant, 30000).data
   const jn = usePoll<Any>('/api/v1/mobility/junctions', tenant, 30000)
   const [sel, setSel] = useState<string | null>(null)
@@ -34,22 +36,24 @@ export default function Mobility({ tenant, notify, onPlan, focus }: { tenant: st
   const j = jn.data
   return (
     <>
-      <WeatherCard tenant={tenant} />
-      <SmartRouting tenant={tenant} notify={notify} onPlan={onPlan} />
-      <AirSatCard tenant={tenant} focus={focus} />
+      {part !== 'traffic' && <><ForecastCard />
+      <WeatherCard tenant={tenant} /></>}
+      {part !== 'weather' && <SmartRouting tenant={tenant} notify={notify} onPlan={onPlan} />}
+      {part !== 'traffic' && <><AirSatCard tenant={tenant} focus={focus} />
       <HeatCard tenant={tenant} focus={focus} />
       <Section title="Hava kalitesi istasyonları, anlık PM10" right={<Mock />} note={air?.source}>
         <Bars rows={stations.filter(s => s.values.pm10 != null).map(s => ({ label: s.name.replace('Hava istasyonu ', ''), value: s.values.pm10, color: BAND_COLOR[s.status.level], status: s.status.level, note: s.status.label }))}
           unit="µg/m³" format={n0} />
       </Section>
-      {cur && (
+      </>}
+      {cur && part !== 'traffic' && (
         <Section title={`${cur.name}: 48 saat`} right={
           <select value={cur.id} onChange={e => setSel(e.target.value)}>{stations.map(s => <option key={s.id} value={s.id}>{s.name.replace('Hava istasyonu ', '')}</option>)}</select>
         }>
           <LineChart series={ts} unit="µg/m³" thresholds={[{ v: 50, label: 'PM10 HKİ İyi' }]} />
         </Section>
       )}
-      {j && (
+      {j && part !== 'weather' && (
         <>
           <Section title="Uyarlanabilir sinyal planı" right={j.adaptive_on ? <Pill level="ok">Açık</Pill> : <Pill level="warn">Kapalı</Pill>} note={j.model}>
             <div className="compare">

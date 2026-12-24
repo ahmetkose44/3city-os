@@ -24,7 +24,7 @@ from .fuse import poll_interval_s, rel_from_tile
 log = logging.getLogger("tomtom")
 TR = city.tz()  # şehrin saat dilimi (şehir paketi; adı geçmişten kalma)
 CITY_BBOX = G.BBOX                       # kent merkezi ve çevre yolları
-INC_BBOX = (38.05, 38.20, 38.60, 38.50)  # olaylar için biraz daha geniş (kent girişleri)
+INC_BBOX = city.area("traffic_incidents")  # olaylar için biraz daha geniş (kent girişleri)
 
 
 def _night() -> bool:

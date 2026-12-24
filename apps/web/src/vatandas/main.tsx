@@ -4,5 +4,10 @@ import '../styles.css'
 import '../saha/saha.css'
 import './vatandas.css'
 import Vatandas from './Vatandas'
+import { applyBrand } from '../brand'
+import { loadCity } from '../i18n'
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Vatandas /></StrictMode>)
+loadCity().then(() => {
+  applyBrand('Vatandaş uygulaması')
+  createRoot(document.getElementById('root')!).render(<StrictMode><Vatandas /></StrictMode>)
+})

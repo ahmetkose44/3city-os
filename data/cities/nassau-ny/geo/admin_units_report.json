@@ -1,7 +1,7 @@
 {
  "districts": 5,
  "districts_missing": [],
- "units": 65,
+ "units": 133,
  "units_by_class": {
   "city": 2,
   "hamlet": 8,
@@ -25,58 +25,8 @@
    "parent": "Hempstead"
   },
   {
-   "name": "Baldwin",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Barnum Island",
-   "class": "village",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Bay Park",
-   "class": "village",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Bellerose Terrace",
-   "class": "village",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Bellmore",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "East Atlantic Beach",
-   "class": "village",
-   "parent": "Hempstead"
-  },
-  {
    "name": "East Garden City",
    "class": null,
-   "parent": "Hempstead"
-  },
-  {
-   "name": "East Meadow",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Elmont",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Franklin Square",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Garden City South",
-   "class": "village",
    "parent": "Hempstead"
   },
   {
@@ -85,73 +35,8 @@
    "parent": "Hempstead"
   },
   {
-   "name": "Harbor Isle",
-   "class": "village",
-   "parent": "Hempstead"
-  },
-  {
    "name": "Hempstead Gardens",
    "class": "hamlet",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Hewlett",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Inwood",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Lakeview",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Levittown",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Lido Beach",
-   "class": "village",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Malverne Park Oaks",
-   "class": "hamlet",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Merrick",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "North Bellmore",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "North Lynbrook",
-   "class": "hamlet",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "North Merrick",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "North Valley Stream",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "North Wantagh",
-   "class": "town",
    "parent": "Hempstead"
   },
   {
@@ -160,143 +45,13 @@
    "parent": "Hempstead"
   },
   {
-   "name": "Oceanside",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Point Lookout",
-   "class": "village",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Roosevelt",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Salisbury",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Seaford",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "South Hempstead",
-   "class": "village",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "South Valley Stream",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Uniondale",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Wantagh",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "West Hempstead",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
    "name": "Westbury South",
    "class": "hamlet",
    "parent": "Hempstead"
   },
   {
-   "name": "Woodmere",
-   "class": "town",
-   "parent": "Hempstead"
-  },
-  {
-   "name": "Albertson",
-   "class": "town",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Carle Place",
-   "class": "town",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Garden City Park",
-   "class": "town",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Great Neck Gardens",
-   "class": "village",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Greenvale",
-   "class": "village",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Harbor Hills",
-   "class": "hamlet",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Herricks",
-   "class": "village",
-   "parent": "North Hempstead"
-  },
-  {
    "name": "Hillside Manor",
    "class": "hamlet",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Manhasset",
-   "class": "town",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Manhasset Hills",
-   "class": "village",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "New Cassel",
-   "class": "town",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "North New Hyde Park",
-   "class": "town",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Port Washington",
-   "class": "town",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Roslyn Heights",
-   "class": "town",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Saddle Rock Estates",
-   "class": "hamlet",
-   "parent": "North Hempstead"
-  },
-  {
-   "name": "Searingtown",
-   "class": "town",
    "parent": "North Hempstead"
   },
   {
@@ -305,49 +60,9 @@
    "parent": "North Hempstead"
   },
   {
-   "name": "University Gardens",
-   "class": "village",
-   "parent": "North Hempstead"
-  },
-  {
    "name": "Wheatley",
    "class": "hamlet",
    "parent": "Old Westbury"
-  },
-  {
-   "name": "Bethpage",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "East Massapequa",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "East Norwich",
-   "class": "village",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Glen Head",
-   "class": "village",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Glenwood Landing",
-   "class": "village",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Hicksville",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Jericho",
-   "class": "town",
-   "parent": "Oyster Bay"
   },
   {
    "name": "Locust Grove",
@@ -355,53 +70,8 @@
    "parent": "Oyster Bay"
   },
   {
-   "name": "Locust Valley",
-   "class": "village",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Massapequa",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "North Massapequa",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Old Bethpage",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Plainedge",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Plainview",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "South Farmingdale",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
    "name": "Swedetown Village",
    "class": "hamlet",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Syosset",
-   "class": "town",
-   "parent": "Oyster Bay"
-  },
-  {
-   "name": "Woodbury",
-   "class": "town",
    "parent": "Oyster Bay"
   }
  ],

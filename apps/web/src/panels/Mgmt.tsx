@@ -1,9 +1,11 @@
 // Yönetim 360°: bütçe ve harcama denetimi, ihale ve yüklenici, imar ve yapı denetimi, vatandaş memnuniyeti,
 // araç filosu ve yakıt, başkanlık karar destek asistanı; dijital ikiz, deprem ve yapay zekâ trafik ekranlarına geçiş.
-import { useEffect, useState } from 'react'
+import { createElement, useEffect, useState } from 'react'
 import { api, type Any } from '../api'
 import { Spark } from '../charts'
 import { usePoll } from '../hooks'
+import { locale, tr } from '../i18n'
+import { imperial } from '../units'
 import { n0, n1 } from '../format'
 import { Kpi, Mock, Pill, Section, Tabs } from '../ui'
 
@@ -29,6 +31,9 @@ export default function Mgmt({ tenant, go, focus, onZoning, initial = 'assistant
   )
 }
 
+/** Yapay zekânın yanıtı zaten seçili dildedir: sözlükten geçmeden yazılır (jsx yerine createElement). */
+const asIs = (text: string) => createElement('div', { className: 'answer', style: { marginTop: 10 } }, text)
+
 function Assistant({ tenant, go }: { tenant: string; go: (v: string) => void }) {
   const info = usePoll<Any>('/api/v1/mgmt/assistant', tenant, 0).data
   const [q, setQ] = useState('')
@@ -36,18 +41,18 @@ function Assistant({ tenant, go }: { tenant: string; go: (v: string) => void }) 
   const [ans, setAns] = useState<Any>(null)
   const ask = async (question: string) => {
     setQ(question); setBusy(true); setAns(null)
-    try { setAns(await api.post('/api/v1/mgmt/assistant', { question })) } catch (e) { setAns({ answer: `Hata: ${(e as Error).message}` }) } finally { setBusy(false) }
+    try { setAns(await api.post('/api/v1/mgmt/assistant', { question, lang: locale() })) } catch (e) { setAns({ answer: `Hata: ${(e as Error).message}` }) } finally { setBusy(false) }
   }
   return (
     <>
       <Section title="Başkanlık karar destek asistanı" right={info && <Pill level={info.live ? 'ok' : 'warn'}>{info.live ? `Canlı · ${info.model}` : 'Kural tabanlı'}</Pill>}
         note="Asistan tüm modüllerin güncel özetini okur (olaylar, şikâyetler, depolar, kış, yol çalışmaları, memnuniyet, bütçe, ihaleler, gelişler) ve öneri sunar. Veri değiştirmez, işlem yapmaz; her soru denetim kaydına yazılır.">
-        <div className="qgrid">{(info?.suggested ?? []).map((s: string) => <button key={s} onClick={() => ask(s)} disabled={busy}>{s}</button>)}</div>
+        <div className="qgrid">{(info?.suggested ?? []).map((s: string) => <button key={s} onClick={() => ask(tr(s))} disabled={busy}>{s}</button>)}</div>
         <form onSubmit={e => { e.preventDefault(); if (q.trim()) ask(q.trim()) }} style={{ display: 'flex', gap: 6, marginTop: 8 }}>
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Sorunuzu yazın…" style={{ flex: 1 }} />
           <button className="primary" disabled={busy || !q.trim()}>{busy ? 'Düşünüyor…' : 'Sor'}</button>
         </form>
-        {ans && <div className="answer" style={{ marginTop: 10 }}>{ans.answer}</div>}
+        {ans && (ans.live ? asIs(ans.answer) : <div className="answer" style={{ marginTop: 10 }}>{ans.answer}</div>)}
       </Section>
       <Section title="Diğer 360° modüller">
         <ul className="incidents">
@@ -177,8 +182,8 @@ function Fleet({ tenant }: { tenant: string }) {
         <Kpi label="Uyarı" value={n0(d.alerts.filter((a: Any) => a.level !== 'info').length)} sub="inceleme bekliyor" level="warn" />
       </div>
       <Section title="Araç tipine göre" right={<Mock />} note={d.source}>
-        <table className="tbl"><thead><tr><th>Tip</th><th>Adet</th><th>L/100 km</th><th>Günlük yakıt</th><th>Düşük yakıt</th></tr></thead><tbody>
-          {d.types.map((t: Any) => <tr key={t.kind}><td>{t.name}<small>bugün ort. {n1(t.km_today_avg)} km</small></td><td>{t.count}</td><td>{t.l_per_100km}</td><td>{n0(t.fuel_l_day)} L</td><td className={t.low_fuel ? 'lv-warn' : ''}>{t.low_fuel}</td></tr>)}
+        <table className="tbl"><thead><tr><th>Tip</th><th>Adet</th><th>{imperial() ? 'mpg' : 'L/100 km'}</th><th>Günlük yakıt</th><th>Düşük yakıt</th></tr></thead><tbody>
+          {d.types.map((t: Any) => <tr key={t.kind}><td>{t.name}<small>bugün ort. {n1(t.km_today_avg)} km</small></td><td>{t.count}</td><td>{imperial() && t.l_per_100km ? n1(235.215 / t.l_per_100km) : t.l_per_100km}</td><td>{n0(t.fuel_l_day)} L</td><td className={t.low_fuel ? 'lv-warn' : ''}>{t.low_fuel}</td></tr>)}
         </tbody></table>
       </Section>
       <Section title="Usulsüzlük ve israf uyarıları" note={d.advice}>

@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 from psycopg.rows import dict_row
 
-from .. import city, config
+from .. import city, config, demo
 from ..integrations import afad, external
 from ..grid import feed as grid_feed
 from ..sensors import feed as sensor_feed
@@ -32,6 +32,10 @@ D_MIN, D_MEAN = min(DEMAND), sum(DEMAND) / len(DEMAND)
 # Trafik deseni
 TRAFFIC = [.15, .1, .08, .08, .12, .3, .65, 1.0, .95, .75, .7, .72, .78, .75, .74, .8, .92, 1.0, .98, .8,
            .6, .45, .33, .22]
+
+MOCK_QUAKES = [("Pütürge (Malatya)", 38.87, 38.20), ("Doğanşehir (Malatya)", 37.88, 38.09),
+               ("Kale (Malatya)", 38.75, 38.40), ("Yeşilyurt (Malatya)", 38.22, 38.28)]
+demo.apply("feeds.mock_feed", globals())
 
 
 def noise(seed: float, t: float) -> float:
@@ -137,10 +141,8 @@ def seed_mock_quakes(conn):
         if cur.fetchone()[0]:
             return
         rnd = random.Random(44)
-        places = [("Pütürge (Malatya)", 38.87, 38.20), ("Doğanşehir (Malatya)", 37.88, 38.09),
-                  ("Kale (Malatya)", 38.75, 38.40), ("Yeşilyurt (Malatya)", 38.22, 38.28)]
         now = datetime.now(timezone.utc)
-        for i, (loc, x, y) in enumerate(places):
+        for i, (loc, x, y) in enumerate(MOCK_QUAKES):
             cur.execute("INSERT INTO earthquake_event VALUES (%s,%s,%s,%s,%s,'mock', ST_SetSRID(ST_MakePoint(%s,%s),4326))",
                         (f"mock-{i}", now - timedelta(minutes=40 + 200 * i), round(1.8 + rnd.random() * 1.5, 1),
                          round(5 + rnd.random() * 6, 1), loc, x, y))

@@ -51,6 +51,8 @@ docker compose up -d --build
 docker compose --profile transit up -d transit-feed      # GTFS-Realtime akışları varsa
 ```
 
+`CITY` ve `CITY_GEO` mutlaka `.env` dosyasında dursun: komutu bunlar olmadan yeniden çalıştırmak servisleri aynı veritabanı üzerinde Malatya ayarıyla açar.
+
 Her şehir kendi veritabanıyla çalışır (ayrı kurulum ya da ayrı `docker compose -p <ad>` projesi).
 
 Yeni bir veritabanında seed şunları yapar: göçleri uygular, paketteki belediyeleri yazar, sınırları yükler ve her
@@ -62,21 +64,40 @@ gösterim verisi (sensör, ekip, olay) üretilmez. Ekranlar gerçek kaynak bağl
 - Üst yönetim yetkisi veritabanında `is_metro()` ile verilir (tenant.kind = 'metropolitan'). Kodda kiracı kimliği yazmayın; `config.METRO` kullanın.
 - Saat dilimi `city.tz()`, metre hesapları `city.CITY["utm_epsg"]`, sorgu alanları `city.area("...")`.
 - Kaynak seçimi `city.has("quakes", "usgs")` gibi. Yeni bağdaştırıcı ekleyince pakette bir anahtar açın.
-- Arayüz metinleri `tr("Türkçe metin")` ile yazılır; İngilizcesi `apps/web/src/i18n.ts` sözlüğüne eklenir. Çeviri yoksa Türkçe görünür.
+- Arayüz ve API metinleri Türkçe yazılır; ekrana çizilirken `apps/web/src/i18n/en.json` sözlüğünden çevrilir (`src/jsx/jsx-runtime.ts`). Değişen parçalar anahtarda `{0}`, `{1}` olur. Eksikleri `node scripts/i18n/extract.cjs` listeler. Şehre özgü sözcükler (ör. Trambüs → LIRR train) paketin `[terms]` bölümündedir.
+- Marka: pakette `[brand]` varsa logo, ad ve alt başlık oradan gelir; yoksa 3City OS. `[ui] split_weather_traffic` hava ve trafiği iki bölüme ayırır.
+- Ölçüler kaynakta metriktir; pakette `units = "imperial"` ise ekrana yazılırken mil, fit, °F ve psi olur (`apps/web/src/units.ts`).
 - Gerçek olmayan her değer arayüzde TEMSİLİ (İngilizcede SIMULATED) etiketi taşır.
+
+### Dil ve harita ayarları
+
+- Diller: Türkçe metin anahtardır; karşılıkları `apps/web/src/i18n/en.json` ve `es.json` içindedir.
+- Yeni metin ekleyince `node scripts/i18n/extract.cjs` ve `python scripts/i18n/extract_api.py` çalıştırın. Eksik çeviride hata verirler, CI de bunları çalıştırır.
+- `city.toml` `[ui]`: `section_layers` (bölüm yalnız kendi katmanını gösterir), `airports` (havaalanı bölümü).
+- `[sources]`: `aircraft = "adsb.lol"`, `airport_status`.
+- Nassau veri üretimi: `scripts/nassau/build_airports.py` (FAA) ve `build_schools.py` (NCES).
+
+## ABD canlı kaynakları
+
+`/api/v1/portal/*` uçları (LIRR, metro, MTA duyuruları, NWS, NOAA, USGS, FEMA) Ulaşım, Su, Hava ve Acil panellerindeki kartları besler
+(`apps/web/src/panels/LiveUS.tsx`). Durağan dosyaları (`county.geojson`, `rail.json`, `rail_lines.geojson`, `gauges.json`)
+`scripts/nassau/build_reference.py`, hat ve durakları (`transit.json`) `scripts/nassau/build_transit.py` üretir.
+MTA koşulları: veri ziyaretçiye bizim sunucumuzdan gider, güncel değilse kart bunu yazar.
 
 ## Nassau County durumu (2026-12-22)
 
 | Konu | Durum |
 |---|---|
 | Belediyeler | Nassau County (metro), Hempstead, North Hempstead, Oyster Bay (town), Glen Cove, Long Beach (city) |
-| Yönetim birimleri | Overture'dan 65 poligon (36 village, 2 city, 19 CDP, 8 hamlet); 79 birim poligonsuz, TIGER ile tamamlanacak |
-| Toplu taşıma | MTA GTFS-RT LIRR, LIRR uyarıları, A C E ve B D F M hatları (anahtarsız, Mac'te doğrulandı). NICE otobüs statik GTFS (mdb-521), gerçek zamanlısı doğrulanmadı. MTA verisi ücretsiz, logo ve haritalar lisans ister |
+| Yönetim birimleri | 133 yerleşim. Resmî sınırı olmayan 13 semt `[admin.includes]` ile içinde bulunduğu birime bağlıdır. Overture ve Census TIGER (`scripts/nassau/add_cdps.py`) |
+| Toplu taşıma | MTA GTFS-RT LIRR, LIRR uyarıları, A C E ve B D F M hatları (anahtarsız, Mac'te doğrulandı). NICE hat ve durakları gerçek (GTFS mdb-521), araç konumları Simulated. MTA verisi ücretsiz, logo ve haritalar lisans ister |
 | Hava | Open-Meteo tahmini, NWS etkin uyarıları |
 | Deprem | USGS |
 | Halka uyarı | CAP 1.2, IPAWS profili hazır; gönderim için FEMA COG kimliği, sertifika ve anlaşma (MOA) gerekir |
-| Su ve kıyı | USGS su seviyeleri, NOAA Kings Point gelgit istasyonu (paket listesinde; bağdaştırıcı yazılacak) |
-| Afet | OpenFEMA afet ilanları (paket listesinde; bağdaştırıcı yazılacak) |
+| Su ve kıyı | USGS su seviyeleri ve NOAA Kings Point gelgiti: `integrations/us_hazards.py`, Su panelinde canlı |
+| Afet | OpenFEMA afet ilanları: `integrations/us_hazards.py`, Acil panelinde |
+| Marka | NassAI, alt başlık Cognitive City OS; bayrak renklerinin koyu zemin için açılmış tonları #EF4A66 ve #5C93F5 |
+| Gösterim verisi | `app/demo/nassau.py`; hepsi SIMULATED etiketli |
 | 911 / acil olaylar | Açık veri yok; ilçe polisi ve OEM ile anlaşma gerekir. O zamana kadar Simulated |
-| Bina, yol | Henüz üretilmedi (Overture `process.py` ile) |
-| Arayüz dili | İngilizce varsayılan; menü, katmanlar, başlıklar ve göstergeler çevrili, panel içi metinlerin bir kısmı Türkçe |
+| Bina, yol | 405.076 bina, yollar, sular ve kurumlar Overture'dan (`scripts/overture/city_layers.py`) |
+| Arayüz dili | İngilizce varsayılan; bütün paneller çevrili |

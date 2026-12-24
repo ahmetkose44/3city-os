@@ -1,13 +1,14 @@
 // Grid yönetimi (Pekin modeli). Varsayılan: her mahalle bir hücre, sorumlusu mahalle muhtarı (belediye sitesinden).
 // Eski kip (GRID_MODE=kare): 500 m hücreler ve TEMSİLİ grid görevlileri; görevli dolaşır, bildirir, teyit eder.
 import { useEffect, useState } from 'react'
+import { bcp47, tenantName } from '../i18n'
 import { api, type Any, type FC } from '../api'
 import { n0 } from '../format'
 import { GRID_COLORS } from '../MapView'
 import { Kpi, Mock, Pill, Section } from '../ui'
 
 const STATE: Record<string, [string, string]> = { ok: ['ok', 'Düzenli'], watch: ['warn', 'İzlenmeli'], alert: ['crit', 'Uyarı'] }
-const since = (h: number | null) => (h == null ? 'kayıt yok' : h < 1 ? `${Math.round(h * 60)} dk önce` : `${h.toLocaleString('tr-TR')} sa önce`)
+const since = (h: number | null) => (h == null ? 'kayıt yok' : h < 1 ? `${Math.round(h * 60)} dk önce` : `${h.toLocaleString(bcp47())} sa önce`)
 
 export default function Grid({ tenant, cells, officers, focus }: {
   tenant: string; cells: FC | null; officers: FC | null; focus: (c: [number, number] | [number, number, number]) => void
@@ -119,7 +120,7 @@ function center(g: Any): [number, number, number] {
   return [(x0 + x1) / 2, (y0 + y1) / 2, Math.min(16, Math.max(10, Math.log2(360 / span) - 1.2))]
 }
 
-const tr = (s: string) => s.toLocaleLowerCase('tr-TR')
+const tr = (s: string) => s.toLocaleLowerCase(bcp47())
 
 // Mahalle kipi: hücre = mahalle, sorumlu = muhtar. Muhtar adına devriye ya da bildirim üretilmez.
 function Mahalle({ s, cell, offs, q, setQ, pick, close, loopMax }: {
@@ -165,7 +166,7 @@ function Mahalle({ s, cell, offs, q, setQ, pick, close, loopMax }: {
         <div style={{ maxHeight: 340, overflow: 'auto' }}>
           <table className="tbl"><thead><tr><th>Mahalle</th><th>Muhtar</th><th>Telefon</th></tr></thead><tbody>
             {list.map(o => <tr key={o.id} onClick={() => pick(o.id.replace(/^MHT-/, 'M-'))} style={{ cursor: 'pointer' }}>
-              <td>{o.name.replace(/ Muhtarı .*$/, '')}<small className="muted"> {o.tenant_id === 'battalgazi' ? 'Battalgazi' : 'Yeşilyurt'}</small></td>
+              <td>{o.name.replace(/ Muhtarı .*$/, '')}<small className="muted"> {tenantName(o.tenant_id)}</small></td>
               <td>{o.person_name}</td>
               <td>{o.phone ? <a href={`tel:${o.phone.replace(/\s/g, '')}`} onClick={e => e.stopPropagation()}>{o.phone}</a> : <small className="muted">yok</small>}</td></tr>)}
           </tbody></table>
