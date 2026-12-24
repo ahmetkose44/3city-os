@@ -52,6 +52,14 @@ road_events = true              # crashes, closures and roadwork on the Traffic 
 section_layers = true           # each section shows only its own map layers
 split_weather_traffic = true    # "Weather" and "Traffic" as two menu entries instead of one
 
+# Realistic 3D view. Places come from geo/3d/index.json (scripts/nassau/build_3d.py); trial area: Syosset.
+# imagery: New York State aerial photos, loaded by the browser straight from the State's public service, never stored here.
+[ui.real3d]
+view = [-73.5006, 40.8126, 16.5]        # opening view: around Syosset station
+imagery = "https://orthos.its.ny.gov/arcgis/rest/services/wms/Latest/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size={size},{size}&format=jpg&transparent=false&f=image"
+lean = [-0.12, -0.2]                    # roofs lean this far (east, north) per metre of height in these photos, measured in Syosset
+credit = "Aerial photos: NYS ITS Geospatial Services · Roofs and trees: USGS 3DEP lidar"
+
 [[tenants]]
 id = "nassau-county"
 name = "Nassau County"

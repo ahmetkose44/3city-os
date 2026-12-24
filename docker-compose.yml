@@ -52,6 +52,9 @@ services:
       NY511_USER: ${NY511_USER:-}
       NY511_PASSWORD: ${NY511_PASSWORD:-}
       NY511_EVENTS_URL: ${NY511_EVENTS_URL:-}
+      # Google Photorealistic 3D Tiles (bkz. docs/3b-sehir.md). Boşsa kapalı; ayda en çok GOOGLE_3D_MONTHLY_CAP açılış.
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      GOOGLE_3D_MONTHLY_CAP: ${GOOGLE_3D_MONTHLY_CAP:-900}
       # NASA Black Marble gece ışığı ve elektrik kesintisi (bkz. docs/nasa-gece-isigi.md). Boşsa katman kapalı.
       EARTHDATA_TOKEN: ${EARTHDATA_TOKEN:-}
       # Ücretsiz çevre kaynakları (bkz. docs/cevre-kaynaklari.md): hava tahmini anahtarsız; uydu için CDSE hesabı

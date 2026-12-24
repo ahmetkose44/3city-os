@@ -7,8 +7,10 @@ import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from 'maplibre-g
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef, useState } from 'react'
 import AddressSearch, { type Place } from './AddressSearch'
-import type { Any, FC } from './api'
+import { api, type Any, type FC } from './api'
 import { bcp47, city, tr, translateHtml } from './i18n'
+import type { Picked } from './real3d/scene'
+import { Real3D, realCfg, type RealIndex, type RealMode } from './real3d/control'
 
 export type BuildingMode = 'height' | 'risk' | 'use'
 export type ChoroMode = 'none' | 'density' | 'risk' | 'quake' | 'social' | 'score'
@@ -140,6 +142,12 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
   const [rotating, setRotating] = useState(false)
   const hoverPopup = useRef<maplibregl.Popup | null>(null)
   const pin = useRef<maplibregl.Marker | null>(null)
+  // Gerçekçi 3B görünüm (yalnız 3B paketi olan şehirde)
+  const real = useRef<Real3D | null>(null)
+  const [realIndex, setRealIndex] = useState<RealIndex | null>(null)
+  const [realMode, setRealMode] = useState<RealMode>('off')
+  const [credit, setCredit] = useState('')
+  const [realError, setRealError] = useState<string | null>(null)
   const onSelectRef = useRef(onSelect)
   onSelectRef.current = onSelect
 
@@ -148,6 +156,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       container: el.current!,
       ...start(),
       maxPitch: 80,
+      ...(realCfg() ? { canvasContextAttributes: { antialias: true } } : {}),
       attributionControl: { compact: true, customAttribution: tr('Overture Maps · © OpenStreetMap katkıcıları (ODbL) · Arazi: AWS Terrain Tiles') },
       style: {
         version: 8,
@@ -171,7 +180,7 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       },
     })
     map.current = m
-    ;Object.assign(window, { __3cmap: m, __3ctip: (f: MapGeoJSONFeature) => translateHtml(tooltipHtml(f)), __3cselect: (kind: string, props: Any) => onSelectRef.current({ kind, props, lngLat: [0, 0] }) }) // test ve hata ayıklama için
+    ;Object.assign(window, { __3cmap: m, __3creal: () => real.current, __3ctip: (f: MapGeoJSONFeature) => translateHtml(tooltipHtml(f)), __3cselect: (kind: string, props: Any) => onSelectRef.current({ kind, props, lngLat: [0, 0] }) }) // test ve hata ayıklama için
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
     m.addControl(new maplibregl.ScaleControl({ unit: city()?.units === 'imperial' ? 'imperial' : 'metric' }), 'bottom-left')
     m.on('load', () => {
@@ -337,9 +346,11 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       const interactive = ['road-events', 'air-sensors', 'poles', 'grid-officers', 'cameras', 'traffic-plan', 'traffic-plan-corridor', 'traffic', 'aircraft', 'airports', 'fires', 'eonet', 'vehicles', 'incidents', 'teams', 'complaints', 'works', 'zoning', 'assets', 'quakes', 'poi', 'transit-stops', 'infra-points', 'transit-lines', 'infra-lines', 'buildings-3d', 'grid-cells', 'ntl-cells', 'heat', 'airsat', 'nb-fill']
       m.on('mousemove', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
-        m.getCanvas().style.cursor = f ? 'pointer' : ''
+        const b = !f || f.layer.id === 'nb-fill' || f.layer.id === 'buildings-3d' ? real.current?.pick(e.point) : null
+        m.getCanvas().style.cursor = f || b ? 'pointer' : ''
         if (hoveredNb !== undefined) m.setFeatureState({ source: 'neighborhoods', id: hoveredNb }, { hover: false })
         hoveredNb = undefined
+        if (b) { hoverPopup.current!.setLngLat(e.lngLat).setHTML(translateHtml(realTooltip(b))).addTo(m); return }
         if (!f) { hoverPopup.current!.remove(); return }
         if (f.layer.id === 'nb-fill') {
           hoveredNb = f.id
@@ -349,6 +360,13 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       })
       m.on('click', (e: MapMouseEvent) => {
         const f = m.queryRenderedFeatures(e.point, { layers: interactive.filter(l => m.getLayer(l)) })[0] as MapGeoJSONFeature | undefined
+        const b = !f || f.layer.id === 'nb-fill' || f.layer.id === 'buildings-3d' ? real.current?.pick(e.point) : null
+        if (b) {
+          const props = { h: b.h, est: !b.measured, lidar: b.measured, roof: ROOF_TR[b.roof], class: REAL_CLASS[b.cls] }
+          api.get<Any>(`/api/v1/geo/building?lon=${b.lng.toFixed(6)}&lat=${b.lat.toFixed(6)}`).catch(() => ({}))
+            .then(rec => onSelectRef.current({ kind: 'building', props: { ...rec, ...props, class: rec.class ?? props.class }, lngLat: [b.lng, b.lat] }))
+          return
+        }
         if (!f) { onSelectRef.current(null); return }
         const kind = f.layer.id === 'nb-fill' ? 'neighborhood' : f.layer.id === 'buildings-3d' ? 'building' : f.layer.id.replace(/s$/, '')
         onSelectRef.current({ kind, props: { ...f.properties, id: f.properties.id ?? f.id }, lngLat: [e.lngLat.lng, e.lngLat.lat] })
@@ -467,7 +485,33 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
       const kinds = [...(infraNets.includes('elek') ? ['ss', 'pp', 'gen'] : []), ...(infraNets.includes('ilet') ? ['ct'] : []), ...(infraNets.includes('su') ? ['dam'] : []), 'rs', 'bs']
       m.setFilter('infra-points', ['all', ['==', ['geometry-type'], 'Point'], ['in', ['get', 'kind'], ['literal', kinds]]])
     }
+    real.current?.layers(true)
   }, [ready, buildingMode, choro, layers, poiFilter, infraNets])
+
+  useEffect(() => {
+    const m = map.current
+    if (!ready || !m || !realCfg()) return
+    api.get<RealIndex>('/api/v1/geo/3d').then(ix => {
+      if (!Object.keys(ix.places).length) return
+      real.current = new Real3D(m, ix, setCredit, status => setRealError(status === 429 ? 'Bu ayın Google 3D sınırı doldu; görünüm ay başında yeniden açılır.' : '3D görünüm yüklenemedi.'))
+      setRealIndex(ix)
+    }).catch(() => { /* 3B paketi yoksa düğme görünmez */ })
+    return () => { real.current = null }
+  }, [ready])
+
+  const showReal = (mode: RealMode) => {
+    const m = map.current, r = real.current
+    if (!m || !r || !realIndex) return
+    setRealError(null)
+    setRealMode(mode)
+    r.set(mode).catch(() => { setRealError('3D görünüm yüklenemedi.'); setRealMode('off') })
+    if (mode === 'off') return
+    setIs3d(true)
+    if (!m.getTerrain()) m.setTerrain({ source: 'dem', exaggeration: 1 })
+    const c = m.getCenter(), inside = Object.values(realIndex.places).some(({ bbox: b }) => c.lng > b[0] && c.lng < b[2] && c.lat > b[1] && c.lat < b[3])
+    const v = realCfg()?.view ?? [...Object.values(realIndex.places)[0].center, 16.4]
+    if (!inside || m.getZoom() < 14.5) m.flyTo({ center: [v[0], v[1]], zoom: v[2], pitch: 64, bearing: -28, duration: 2200 })
+  }
 
   // Gece-gündüz çizgisi dakikada bir güncellenir
   useEffect(() => {
@@ -518,14 +562,21 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
     const next = !is3d
     setIs3d(next)
     m.easeTo({ pitch: next ? 62 : 0, bearing: next ? -22 : 0, duration: 900 })
-    m.setTerrain(next ? { source: 'dem', exaggeration: 1.35 } : null)
+    m.setTerrain(next ? { source: 'dem', exaggeration: real.current?.exaggeration ?? 1.35 } : null)
   }
 
   return (
     <div className="map-wrap">
       <div ref={el} className="map" />
       {city()?.ui?.address_search && <AddressSearch onGo={goTo} />}
+      {realMode !== 'off' && <div className="real-note">
+        {realError ? <b>{tr(realError)}</b> : realMode === 'city'
+          ? <><b>{tr('Syosset 3D denemesi')}</b> {tr('Bina yüksekliği, çatı ve ağaçlar ölçüldü (USGS, 2014). Duvar rengi ve pencereler temsilidir.')} <small>{realCfg()?.credit}</small></>
+          : <><b className="gmaps">Google Maps</b> {tr('Binalar, ağaçlar ve zemin: Google. Canlı veriler ve adlar: NassAI.')} <small>{credit}</small></>}
+      </div>}
       <div className="map-tools">
+        {realIndex && <button onClick={() => showReal(realMode === 'city' ? 'off' : 'city')} className={realMode === 'city' ? 'on' : ''} title={tr('Ölçülmüş binalarla gerçekçi 3D görünüm')}>{tr('Gerçekçi 3D')}</button>}
+        {realIndex?.photo.enabled && <button onClick={() => showReal(realMode === 'photo' ? 'off' : 'photo')} className={realMode === 'photo' ? 'on' : ''} title={tr('Google fotoğraflarından 3D görünüm')}>{tr('Fotoğraf 3D')}</button>}
         <button onClick={toggle3d} className={is3d ? 'on' : ''}>{is3d ? '3D' : '2D'}</button>
         <button onClick={() => setRotating(r => !r)} className={rotating ? 'on' : ''} title="Kamerayı döndür">⟳</button>
         <button onClick={() => map.current?.flyTo({ ...start(), duration: 1500 })} title="Başlangıç görünümü">⌂</button>
@@ -534,6 +585,13 @@ export default function MapView({ overlays, layers, buildingMode, choro, onSelec
   )
 }
 
+const ROOF_TR = ['düz', 'beşik', 'kırma']
+// Karo sınıf kodları (services/api/app/seed.py CLASS_CODES)
+const REAL_CLASS = [undefined, 'apartments', 'school', 'mosque', 'industrial', 'hospital', 'commercial', 'house', undefined, 'public']
+function realTooltip(b: Picked) {
+  const use = USE_TR[REAL_CLASS[b.cls] ?? '']
+  return `<b>${esc(use ?? 'Bina')}</b><br>${Math.round(b.h)} m${b.measured ? '' : ' (tahmini)'}`
+}
 function esc(s: unknown) {
   return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 }

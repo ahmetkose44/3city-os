@@ -36,6 +36,8 @@ small { color: var(--ink-2); }
 .map-wrap, .map, .map.maplibregl-map { position: absolute; inset: 0; }  /* maplibre-gl.css ayrı yüklendiğinde de geçerli */
 .map-tools { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; }
 .map-tools button { background: rgba(25, 25, 25, .92); min-width: 40px; font-weight: 700; }
+.real-note { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; max-width: min(620px, calc(100% - 340px)); padding: 6px 12px; border-radius: 8px; background: rgba(15, 17, 22, .82); font-size: 12px; line-height: 1.4; text-align: center; z-index: 2; }
+.real-note small { display: block; opacity: .75; } .real-note .gmaps { font: 500 16px Roboto, Arial, sans-serif; color: #fff; margin-right: 6px; }
 .map-tools button.on { border-color: var(--accent); color: var(--accent); }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
