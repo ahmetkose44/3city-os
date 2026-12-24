@@ -2101,5 +2101,7 @@
 "DNB_BRDF-Corrected_NTL veri kümesi bulunamadı": "the DNB_BRDF-Corrected_NTL dataset was not found",
 "{0}: indirilen dosya HDF5 değil (büyük olasılıkla giriş sayfası)": "{0}: the downloaded file is not HDF5 (most likely a sign-in page)",
 "çok fazla yönlendirme": "too many redirects",
-", Earthdata girişi": ", Earthdata sign-in"
+", Earthdata girişi": ", Earthdata sign-in",
+"NO₂ son 30 gün: %{0} ölçüm dolu": "NO₂ last 30 days: {0}% of measurements present",
+"bu ay {0} / {1} PU": "this month {0} / {1} PU"
 }

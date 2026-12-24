@@ -6,7 +6,12 @@ import EN_JSON from './i18n/en.json'
 import ES_JSON from './i18n/es.json'
 import { localUnits, setImperial } from './units'
 
-const DICT: Record<'en' | 'es', Record<string, string>> = { en: { ...EN_JSON }, es: { ...ES_JSON } }
+// "· son hata: {0}" gibi ayraçlı anahtarlar: aynı parça satır başında ya da tek başına da gelebilir, ayraçsız hali de eklenir
+// ({0} ile başlayanlar eklenmez: "{0} bekliyor" kendi karşılığı olan "inceleme bekliyor" gibi metinleri de yakalardı)
+const edge = (s: string) => s.replace(/^· | ·$/g, '')
+const load = (d: Record<string, string>): Record<string, string> =>
+  ({ ...Object.fromEntries(Object.entries(d).filter(([k]) => edge(k) !== k && !edge(k).startsWith('{')).map(([k, v]) => [edge(k), edge(v)])), ...d })
+const DICT: Record<'en' | 'es', Record<string, string>> = { en: load(EN_JSON), es: load(ES_JSON) }
 /** Seçili dilin sözlüğü (Türkçede kullanılmaz) */
 const dict = () => DICT[LOCALE === 'es' ? 'es' : 'en']
 
@@ -111,7 +116,7 @@ export function translate(s: string): string {
   if (hit != null) return wrap(hit)
   const p = pieces(core)
   // Kalıptan artan parça ayraçla başlayıp bitebilir: "· 2026-12-18 gecesi ·"
-  const inner = core.replace(/^· | ·$/g, '')
+  const inner = edge(core)
   if (p == null && inner !== core) return s.replace(inner, () => translate(inner))
   if (p == null && /[çğışÇĞİŞ]/.test(core)) missing.add(core)
   return wrap(p ?? core)
