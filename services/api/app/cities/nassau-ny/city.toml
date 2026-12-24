@@ -40,6 +40,11 @@ notice = "Demonstration. Not an official Nassau County website."
 "Zabıta" = "Control de códigos"
 
 [ui]
+# Left menu, most important first: overview, emergency and field response, daily conditions, services, planning, administration.
+# A section missing here goes to the end.
+menu_order = ["command", "emergency", "alerts", "complaints", "field", "traffic", "transit", "weather", "airports",
+              "water", "infra", "ops", "sensors", "grid", "decision", "social", "performance", "citizen", "media",
+              "mgmt", "tenders", "approvals"]
 address_search = true           # "Go to address" box (addresses.json.gz)
 street_labels = true            # street names on the map
 airports = true                 # "Airports" section and layer (airports.geojson, live aircraft, FAA status)
