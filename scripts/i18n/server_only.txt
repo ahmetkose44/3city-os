@@ -14,11 +14,6 @@ Malatya belediye     # yalnız Malatya haber araması
 Yeşilyurt Malatya     # yalnız Malatya haber araması
 İlhan Geçit     # yalnız Malatya haber araması
 Bayram Taşkın     # yalnız Malatya haber araması
-dosya adında karo yok: {0}     # indirme hatası, günlükte
-DNB_BRDF-Corrected_NTL veri kümesi bulunamadı     # indirme hatası, günlükte
-{0}: indirilen dosya HDF5 değil (büyük olasılıkla giriş sayfası)     # indirme hatası, günlükte
-çok fazla yönlendirme     # indirme hatası, günlükte
-, Earthdata girişi     # indirme hatası, günlükte
 Yanıtı Türkçe yaz.     # yapay zekâ komutu, yalnız ekran dili Türkçeyken
 Şehir özeti (JSON):\n{0}\n\nSoru: {1}     # yapay zekâ komutu
 : canli     # akış bağlantısı yorumu

@@ -46,7 +46,9 @@ const hasAirports = () => !!city()?.ui?.airports
 // Paket isterse her bölüm haritada yalnız kendi katmanlarını gösterir ([ui] section_layers)
 const bySection = () => !!city()?.ui?.section_layers
 const isSplit = () => !!city()?.ui?.split_weather_traffic
-const views = (): (readonly [View, string, string])[] => VIEWS.flatMap((v): (readonly [View, string, string])[] => (v[0] === 'mobility' && isSplit() ? [...SPLIT] : v[0] === 'transit' && hasAirports() ? [v, AIRPORTS] : [v]))
+// Sol menünün sırası pakette verilebilir ([ui] menu_order); listede olmayan bölüm sona kalır
+const rank = (v: View) => { const o = city()?.ui?.menu_order ?? [], i = o.indexOf(v); return i < 0 ? o.length : i }
+const views = (): (readonly [View, string, string])[] => VIEWS.flatMap((v): (readonly [View, string, string])[] => (v[0] === 'mobility' && isSplit() ? [...SPLIT] : v[0] === 'transit' && hasAirports() ? [v, AIRPORTS] : [v])).sort((a, b) => rank(a[0]) - rank(b[0]))
 const toView = (v: string): View => {
   const x = isSplit() ? (v === 'mobility' ? 'traffic' : v) : v === 'weather' || v === 'traffic' ? 'mobility' : v
   return views().some(k => k[0] === x) ? x as View : 'command'

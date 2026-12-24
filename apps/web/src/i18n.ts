@@ -91,6 +91,9 @@ function pieces(s: string): string | null {
     const a = m[1] ? translate(m[1]) : '', b = translate(m[2]), c = m[3] ? translate(m[3]) : ''
     if (a !== m[1] || b !== m[2] || c !== m[3]) return `${a}${m[1] && s[m[1].length] === ' ' ? ' ' : ''}(${b})${c}`
   }
+  // "RateLimited: …": sunucu hatasının önündeki tür adı kalır, iletinin tamamı çevrilir (içinde de ": " olabilir)
+  const err = /^([A-Z][a-z]+(?:[A-Z][a-z]+)+): (.+)$/s.exec(s), msg = err && translate(err[2])
+  if (err && msg !== err[2]) return `${err[1]}: ${msg}`
   return split(s, [' · ', '. ', ', ', ': '])
 }
 /** Metni seçili dile çevirir; tam karşılığı yoksa parçalarını, o da yoksa kendisini verir. */
@@ -107,6 +110,9 @@ export function translate(s: string): string {
   const wrap = (x: string) => s.slice(0, s.indexOf(core)) + x + s.slice(s.indexOf(core) + core.length)
   if (hit != null) return wrap(hit)
   const p = pieces(core)
+  // Kalıptan artan parça ayraçla başlayıp bitebilir: "· 2026-12-18 gecesi ·"
+  const inner = core.replace(/^· | ·$/g, '')
+  if (p == null && inner !== core) return s.replace(inner, () => translate(inner))
   if (p == null && /[çğışÇĞİŞ]/.test(core)) missing.add(core)
   return wrap(p ?? core)
 }
@@ -154,7 +160,7 @@ export type CityConfig = {
   admin: { unit: string; unit_label: Record<string, string>; officer_role: string; officer_label: Record<string, string> }
   brand?: { name: string; parts?: [string, string][]; subtitle?: string; notice?: string }
   terms?: Partial<Record<Locale, Record<string, string>>>
-  ui?: { split_weather_traffic?: boolean; address_search?: boolean; street_labels?: boolean; airports?: boolean; road_events?: boolean; section_layers?: boolean }
+  ui?: { split_weather_traffic?: boolean; address_search?: boolean; street_labels?: boolean; airports?: boolean; road_events?: boolean; section_layers?: boolean; menu_order?: string[] }
   hotline: { number: string; name: string }
 }
 let CITY: CityConfig | null = null

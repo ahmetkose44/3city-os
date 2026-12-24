@@ -93,7 +93,7 @@ export function HeatCard({ tenant, focus }: { tenant: string; focus: (c: [number
   const d = usePoll<Any>('/api/v1/env/heat', tenant, 3600000).data
   const st = usePoll<Any>('/api/v1/env/status', tenant, 600000).data
   return (
-    <Section title={`Yaz ısı adası (Landsat)${d?.period ? ' · ' + d.period.replace('-yaz', ' yazı') : ''}`} note={d?.note}>
+    <Section title={`Yaz ısı adası (Landsat)${d?.period ? ` · ${d.period.slice(0, 4)} yazı` : ''}`} note={d?.note}>
       {st && !st.cdse.enabled && !d?.period ? <SatOff what="Isı adası haritası" /> : !d?.period ? <p className="muted">Yaz bileşimi hesaplanıyor.</p> : (
         <>
           {d.total > 0 && d.measured < d.total && <p className="muted"><small>{d.measured}/{d.total} mahallenin değeri var; kalanlar sırayla alınıyor (dakika sınırına göre).</small></p>}
